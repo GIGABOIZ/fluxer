@@ -72,6 +72,7 @@ const SKIP_CONTENT_FILTER_PATH_PARTS = [
 	'/oauth2/',
 	'/premium/store/',
 	'/reports/dsa',
+	'/upload-relay/',
 	'/users/@me/authorized-ips',
 	'/users/@me/email-change/',
 	'/users/@me/mfa/',
@@ -125,6 +126,15 @@ const ContentFilterMiddleware = createMiddleware(async (ctx, next) => {
 		return next();
 	}
 	if (isMultipartUploadRequest(ctx)) {
+		return next();
+	}
+	const contentType = ctx.req.header('content-type')?.toLowerCase() ?? '';
+	if (
+		contentType.startsWith('image/') ||
+		contentType.startsWith('video/') ||
+		contentType.startsWith('audio/') ||
+		contentType.startsWith('application/octet-stream')
+	) {
 		return next();
 	}
 	const body = await readRequestJsonBody(ctx.req);

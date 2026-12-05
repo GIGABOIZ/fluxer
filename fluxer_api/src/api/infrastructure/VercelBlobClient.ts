@@ -50,6 +50,18 @@ export interface VercelBlobListItem {
 	etag: string;
 }
 
+export interface VercelBlobHeadResult {
+	url: string;
+	downloadUrl: string;
+	pathname: string;
+	size: number;
+	contentType: string;
+	contentDisposition: string;
+	cacheControl: string;
+	uploadedAt: string;
+	etag: string;
+}
+
 function getBlobToken(explicitToken?: string): string | null {
 	const raw = explicitToken?.trim() || process.env.BLOB_READ_WRITE_TOKEN?.trim();
 	return raw && raw.length > 0 ? raw : null;
@@ -178,6 +190,8 @@ export async function getBlobBuffer(
 	}
 	const headers: Record<string, string> = {
 		authorization: `Bearer ${token}`,
+		'accept-encoding': 'identity',
+		...(options?.useCache === false ? { 'cache-control': 'no-cache, no-store' } : {}),
 	};
 	if (options?.ifNoneMatch) {
 		headers['if-none-match'] = options.ifNoneMatch;
@@ -215,6 +229,45 @@ export async function getBlobBuffer(
 		etag: res.headers.get('etag') || '',
 		size: sizeHeader ? parseInt(sizeHeader, 10) : buffer.byteLength,
 	};
+}
+
+export async function headBlob(
+	pathname: string,
+	options?: {
+		token?: string;
+		signal?: AbortSignal;
+	},
+): Promise<VercelBlobHeadResult | null> {
+	const token = getBlobToken(options?.token);
+	if (!token) {
+		return null;
+	}
+	const storeId = parseStoreIdFromToken(token);
+	const cleanPath = pathname.replace(/^\/+/, '');
+	const targetUrl = buildPrivateBlobUrl(storeId, cleanPath);
+	const params = new URLSearchParams({ url: targetUrl });
+
+	const res = await fetch(`${getApiBaseUrl()}/?${params.toString()}`, {
+		method: 'GET',
+		headers: {
+			authorization: `Bearer ${token}`,
+			'x-api-version': BLOB_API_VERSION,
+			'x-vercel-blob-store-id': storeId,
+		},
+		signal: options?.signal,
+	});
+
+	if (res.status === 404) {
+		return null;
+	}
+	if (!res.ok) {
+		const errInfo = await parseErrorCode(res);
+		if (errInfo.code === 'not_found') {
+			return null;
+		}
+		throw new VercelBlobError(errInfo.message, res.status, errInfo.code);
+	}
+	return (await res.json()) as VercelBlobHeadResult;
 }
 
 export async function delBlobUrls(urls: Array<string>, options?: { token?: string }): Promise<void> {

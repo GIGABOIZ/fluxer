@@ -14,7 +14,12 @@ import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {SearchProvider} from '@app/api/infrastructure/SearchProvider';
 import {setInjectedUsersServiceClient} from '@app/api/infrastructure/UsersServiceClient';
 import {isVercelBlobConfigured, waitUntilVercel} from '@app/api/infrastructure/VercelBlobClient';
-import {inferMimeType, VercelBlobStorageService} from '@app/api/infrastructure/VercelBlobStorageService';
+import {
+	expandMediaPathCandidates,
+	inferMimeType,
+	inferMimeTypeFromBuffer,
+	VercelBlobStorageService,
+} from '@app/api/infrastructure/VercelBlobStorageService';
 import {initializeLogger, Logger} from '@app/api/Logger';
 import {loadConfig} from '@fluxer/config/src/ConfigLoader';
 import {createLogger} from '@fluxer/logger/src/Logger';
@@ -166,19 +171,24 @@ function registerSyncMediaAndRelayRoutes(
 			resolved = await storageService.resolveMediaBuffer(rawPath);
 		}
 		if (!resolved) {
-			const slashIdx = rawPath.indexOf('/');
+			const pathCandidates = expandMediaPathCandidates(rawPath);
 			const candidates: Array<{bucket: string; key: string}> = [];
-			if (slashIdx > 0) {
-				candidates.push({bucket: rawPath.slice(0, slashIdx), key: rawPath.slice(slashIdx + 1)});
+			for (const candidatePath of pathCandidates) {
+				const slashIdx = candidatePath.indexOf('/');
+				if (slashIdx > 0) {
+					candidates.push({bucket: candidatePath.slice(0, slashIdx), key: candidatePath.slice(slashIdx + 1)});
+				}
+				candidates.push({bucket: Config.s3.buckets.cdn, key: candidatePath});
+				candidates.push({bucket: Config.s3.buckets.uploads, key: candidatePath});
+				candidates.push({bucket: 'avatars', key: candidatePath});
 			}
-			candidates.push({bucket: Config.s3.buckets.cdn, key: rawPath});
-			candidates.push({bucket: Config.s3.buckets.uploads, key: rawPath});
 			for (const candidate of candidates) {
 				try {
 					const bytes = await storageService.readObject(candidate.bucket, candidate.key);
+					const detected = inferMimeTypeFromBuffer(bytes, rawPath);
 					resolved = {
 						buffer: Buffer.from(bytes),
-						contentType: inferMimeType(candidate.key),
+						contentType: detected !== 'application/octet-stream' ? detected : inferMimeType(candidate.key),
 						etag: `"${crypto.createHash('md5').update(bytes).digest('hex')}"`,
 					};
 					break;

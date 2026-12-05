@@ -5,6 +5,7 @@ import type {CallCaller, CallData} from '@app/api/infrastructure/IGatewayService
 import {
 	BlobPreconditionFailedError,
 	getBlobBuffer,
+	headBlob,
 	isVercelBlobConfigured,
 	putBlob,
 	VercelBlobError,
@@ -580,8 +581,11 @@ export class SyncRealtimeBus {
 				};
 				let currentEtag: string | null = this.remoteEtag;
 
-				if (attempt > 0 || !currentEtag) {
-					const remote = await getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch(() => null);
+				if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
+					const [remote, headMeta] = await Promise.all([
+						getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch(() => null),
+						headBlob(RT_BLOB_PATH).catch(() => null),
+					]);
 					if (remote && remote.statusCode === 200 && remote.buffer) {
 						const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
 						baseSnapshot = {
@@ -592,7 +596,9 @@ export class SyncRealtimeBus {
 							presences: parsed.presences ?? {},
 							events: parsed.events ?? [],
 						};
-						currentEtag = remote.etag || null;
+						currentEtag = headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
+					} else if (headMeta?.etag) {
+						currentEtag = headMeta.etag;
 					} else {
 						currentEtag = null;
 					}
@@ -651,7 +657,10 @@ export class SyncRealtimeBus {
 				} catch (error) {
 					const isCasConflict =
 						error instanceof BlobPreconditionFailedError ||
-						(error instanceof VercelBlobError && (error.status === 409 || error.status === 412));
+						(error instanceof VercelBlobError &&
+							(error.status === 409 ||
+								error.status === 412 ||
+								/already exists|precondition|etag/i.test(error.message)));
 					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
 						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot');
 						break;

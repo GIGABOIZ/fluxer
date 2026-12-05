@@ -97,6 +97,57 @@ export function inferMimeType(filePath: string): string {
 	}
 }
 
+export function inferMimeTypeFromBuffer(bytes: Uint8Array, filePath = ''): string {
+	if (bytes.byteLength >= 4) {
+		// PNG: 89 50 4E 47
+		if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+			return 'image/png';
+		}
+		// JPEG: FF D8 FF
+		if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+			return 'image/jpeg';
+		}
+		// GIF8
+		if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+			return 'image/gif';
+		}
+		// RIFF....WEBP
+		if (
+			bytes.byteLength >= 12 &&
+			bytes[0] === 0x52 &&
+			bytes[1] === 0x49 &&
+			bytes[2] === 0x46 &&
+			bytes[3] === 0x46 &&
+			bytes[8] === 0x57 &&
+			bytes[9] === 0x45 &&
+			bytes[10] === 0x42 &&
+			bytes[11] === 0x50
+		) {
+			return 'image/webp';
+		}
+	}
+	return filePath ? inferMimeType(filePath) : 'application/octet-stream';
+}
+
+export function expandMediaPathCandidates(rawPath: string): Array<string> {
+	const clean = rawPath.replace(/^\/+/, '');
+	if (!clean) return [];
+	const candidates = new Set<string>([clean]);
+	const strippedExt = clean.replace(/\.(?:webp|png|jpe?g|gif|avif|svg)$/i, '');
+	candidates.add(strippedExt);
+
+	// Animated hashed media (e.g. avatars/<id>/a_<hash>.webp) is stored under <hash> without `a_`.
+	for (const base of [clean, strippedExt]) {
+		const lastSlash = base.lastIndexOf('/');
+		const dir = lastSlash >= 0 ? base.slice(0, lastSlash + 1) : '';
+		const leaf = lastSlash >= 0 ? base.slice(lastSlash + 1) : base;
+		if (leaf.startsWith('a_')) {
+			candidates.add(`${dir}${leaf.slice(2)}`);
+		}
+	}
+	return [...candidates];
+}
+
 function parseByteRange(rangeHeader: string, totalSize: number): { start: number; end: number } | null {
 	const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
 	if (!match) return null;
@@ -145,10 +196,18 @@ export class VercelBlobStorageService implements IStorageService {
 		this.ramCache.set(key.replace(/^\/+/, ''), { buffer, contentType, etag });
 	}
 
-	async resolveMediaBuffer(rawPath: string): Promise<{ buffer: Buffer; contentType: string } | null> {
-		const clean = rawPath.replace(/^\/+/, '');
-		const cached = this.getInMemoryBuffer(clean);
-		if (cached) return cached;
+	async resolveMediaBuffer(rawPath: string): Promise<{ buffer: Buffer; contentType: string; etag?: string } | null> {
+		const pathCandidates = expandMediaPathCandidates(rawPath);
+		for (const candidate of pathCandidates) {
+			const cached = this.getInMemoryBuffer(candidate);
+			if (cached) {
+				const contentType =
+					cached.contentType !== 'application/octet-stream'
+						? cached.contentType
+						: inferMimeTypeFromBuffer(cached.buffer, rawPath);
+				return { buffer: cached.buffer, contentType };
+			}
+		}
 
 		const bucketCandidates = [
 			Config.s3.buckets.cdn,
@@ -160,38 +219,48 @@ export class VercelBlobStorageService implements IStorageService {
 			'attachments',
 		].filter((value, index, self) => Boolean(value) && self.indexOf(value) === index);
 
-		const directResult = await getBlobBuffer(`${MEDIA_BLOB_PREFIX}${clean}`, { useCache: true }).catch(() => null);
-		if (directResult?.statusCode === 200 && directResult.buffer) {
-			const inferred = inferMimeType(clean);
-			const contentType =
-				inferred !== 'application/octet-stream' ? inferred : (directResult.contentType || 'application/octet-stream');
-			this.setInMemoryBuffer(clean, directResult.buffer, contentType, directResult.etag);
-			return { buffer: directResult.buffer, contentType };
-		}
-
-		for (const bucket of bucketCandidates) {
-			const res = await getBlobBuffer(blobPathFor(bucket, clean), { useCache: true }).catch(() => null);
-			if (res?.statusCode === 200 && res.buffer) {
-				const inferred = inferMimeType(clean);
-				const contentType =
-					inferred !== 'application/octet-stream' ? inferred : (res.contentType || 'application/octet-stream');
-				this.setInMemoryBuffer(`${bucket}/${clean}`, res.buffer, contentType, res.etag);
-				return { buffer: res.buffer, contentType };
+		const blobPathSet = new Set<string>();
+		for (const candidate of pathCandidates) {
+			blobPathSet.add(`${MEDIA_BLOB_PREFIX}${candidate}`);
+			for (const bucket of bucketCandidates) {
+				blobPathSet.add(blobPathFor(bucket, candidate));
+			}
+			const slashIdx = candidate.indexOf('/');
+			if (slashIdx > 0) {
+				blobPathSet.add(blobPathFor(candidate.slice(0, slashIdx), candidate.slice(slashIdx + 1)));
 			}
 		}
 
+		const results = await Promise.all(
+			[...blobPathSet].map(async (blobPathname) => {
+				const res = await getBlobBuffer(blobPathname, { useCache: true }).catch(() => null);
+				return res?.statusCode === 200 && res.buffer ? { blobPathname, res } : null;
+			}),
+		);
+		const hit = results.find((entry) => entry !== null);
+		if (hit) {
+			const inferred = inferMimeTypeFromBuffer(hit.res.buffer!, rawPath);
+			const contentType =
+				inferred !== 'application/octet-stream' ? inferred : (hit.res.contentType || 'application/octet-stream');
+			const cacheKey = hit.blobPathname.slice(MEDIA_BLOB_PREFIX.length);
+			this.setInMemoryBuffer(cacheKey, hit.res.buffer!, contentType, hit.res.etag);
+			return { buffer: hit.res.buffer!, contentType, etag: hit.res.etag };
+		}
+
 		const listed = await listBlobs({ prefix: MEDIA_BLOB_PREFIX, limit: 200 }).catch(() => ({ blobs: [] }));
-		const matched = listed.blobs.find(
-			(item) => item.pathname.endsWith(`/${clean}`) || item.pathname === `${MEDIA_BLOB_PREFIX}${clean}`,
+		const matched = listed.blobs.find((item) =>
+			pathCandidates.some(
+				(candidate) => item.pathname.endsWith(`/${candidate}`) || item.pathname === `${MEDIA_BLOB_PREFIX}${candidate}`,
+			),
 		);
 		if (matched) {
 			const res = await getBlobBuffer(matched.pathname, { useCache: true }).catch(() => null);
 			if (res?.statusCode === 200 && res.buffer) {
-				const inferred = inferMimeType(matched.pathname);
+				const inferred = inferMimeTypeFromBuffer(res.buffer, rawPath);
 				const contentType =
 					inferred !== 'application/octet-stream' ? inferred : (res.contentType || 'application/octet-stream');
 				this.setInMemoryBuffer(matched.pathname.slice(MEDIA_BLOB_PREFIX.length), res.buffer, contentType, res.etag);
-				return { buffer: res.buffer, contentType };
+				return { buffer: res.buffer, contentType, etag: res.etag };
 			}
 		}
 		return null;
@@ -206,7 +275,7 @@ export class VercelBlobStorageService implements IStorageService {
 	}): Promise<void> {
 		const data = params.body instanceof Uint8Array ? params.body : await streamToBuffer(params.body);
 		const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
-		const inferred = inferMimeType(params.key);
+		const inferred = inferMimeTypeFromBuffer(buffer, params.key);
 		const contentType =
 			!params.contentType || params.contentType === 'application/octet-stream'
 				? inferred !== 'application/octet-stream'
@@ -383,16 +452,21 @@ export class VercelBlobStorageService implements IStorageService {
 	}
 
 	async uploadAvatar(params: { prefix: string; key: string; body: Uint8Array }): Promise<void> {
+		const contentType = inferMimeTypeFromBuffer(params.body, params.key);
 		await this.uploadObject({
-			bucket: 'avatars',
+			bucket: Config.s3.buckets.cdn,
 			key: `${params.prefix}/${params.key}`,
 			body: params.body,
-			contentType: inferMimeType(params.key) || 'image/png',
+			contentType: contentType !== 'application/octet-stream' ? contentType : 'image/png',
 		});
 	}
 
 	async deleteAvatar(params: { prefix: string; key: string }): Promise<void> {
-		await this.deleteObject('avatars', `${params.prefix}/${params.key}`);
+		const key = `${params.prefix}/${params.key}`;
+		await Promise.all([
+			this.deleteObject(Config.s3.buckets.cdn, key),
+			Config.s3.buckets.cdn !== 'avatars' ? this.deleteObject('avatars', key) : Promise.resolve(),
+		]);
 	}
 
 	async listObjects(params: { bucket: string; prefix: string; maxObjects?: number }): Promise<

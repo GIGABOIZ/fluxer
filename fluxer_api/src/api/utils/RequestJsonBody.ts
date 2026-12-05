@@ -18,7 +18,8 @@ export async function readRequestJsonBody(req: HonoRequest): Promise<RequestJson
 	if (cached) return cached;
 	let body: RequestJsonBody;
 	try {
-		const text = await req.text();
+		// Read as raw bytes first so Hono's bodyCache never corrupts binary requests into lossy UTF-8 text.
+		const text = new TextDecoder('utf-8').decode(await req.arrayBuffer());
 		body = {parsed: true, value: text.trim().length === 0 ? {} : parseJsonPreservingLargeIntegers(text)};
 	} catch {
 		body = {parsed: false, value: {}};

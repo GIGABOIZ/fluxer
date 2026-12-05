@@ -8,6 +8,7 @@ import {
 import {
 	BlobPreconditionFailedError,
 	getBlobBuffer,
+	headBlob,
 	listBlobs,
 	putBlob,
 	VercelBlobError,
@@ -114,19 +115,23 @@ export class VercelBlobQueryExecutor extends InMemoryCassandraQueryExecutor {
 		rows: Map<string, Row>;
 		etag: string | null;
 	}> {
+		const blobPath = tableBlobPath(tableName);
 		const existingMeta = this.tableMeta.get(tableName);
-		const res = await getBlobBuffer(tableBlobPath(tableName), {
-			ifNoneMatch: useIfNoneMatch ? existingMeta?.etag ?? undefined : undefined,
-			useCache: false,
-		});
+		const [res, headMeta] = await Promise.all([
+			getBlobBuffer(blobPath, {
+				ifNoneMatch: useIfNoneMatch ? existingMeta?.etag ?? undefined : undefined,
+				useCache: false,
+			}),
+			!useIfNoneMatch || !existingMeta?.etag ? headBlob(blobPath).catch(() => null) : Promise.resolve(null),
+		]);
 		if (!res) {
-			return {status: 'missing', rows: new Map(), etag: null};
+			return {status: 'missing', rows: new Map(), etag: headMeta?.etag || null};
 		}
 		if (res.statusCode === 304) {
 			return {
 				status: 'unchanged',
 				rows: this.tables.get(tableName) ?? new Map(),
-				etag: res.etag || existingMeta?.etag || null,
+				etag: headMeta?.etag || res.etag || existingMeta?.etag || null,
 			};
 		}
 		const rawJson = res.buffer ? res.buffer.toString('utf8') : '{}';
@@ -137,7 +142,9 @@ export class VercelBlobQueryExecutor extends InMemoryCassandraQueryExecutor {
 				rowMap.set(rowKey, rowData);
 			}
 		}
-		return {status: 'updated', rows: rowMap, etag: res.etag || null};
+		const authoritativeEtag =
+			headMeta?.etag || (res.etag && !res.etag.startsWith('W/') ? res.etag : null) || res.etag || null;
+		return {status: 'updated', rows: rowMap, etag: authoritativeEtag};
 	}
 
 	private async syncTable(tableName: string, force = false): Promise<void> {
@@ -275,7 +282,10 @@ export class VercelBlobQueryExecutor extends InMemoryCassandraQueryExecutor {
 				} catch (error) {
 					const isCasConflict =
 						error instanceof BlobPreconditionFailedError ||
-						(error instanceof VercelBlobError && (error.status === 409 || error.status === 412));
+						(error instanceof VercelBlobError &&
+							(error.status === 409 ||
+								error.status === 412 ||
+								/already exists|precondition|etag/i.test(error.message)));
 					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
 						Logger.error({error, tableName, attempt}, '[SYNC Blob DB] Failed to persist table');
 						throw error;

@@ -146,7 +146,10 @@ for (const [catalog, directory] of Object.entries(LOCALE_CATALOGS)) {
 	cpSync(directory, join(VERCEL_DIST_DIR, BUNDLED_LOCALES_DIR, catalog), {recursive: true});
 }
 cpSync(CERTIFICATE_FONTS, join(VERCEL_DIST_DIR, BUNDLED_FONTS_DIR), {recursive: true});
-cpSync(join(API_ROOT, 'src/api/words'), join(VERCEL_DIST_DIR, 'assets/words'), {recursive: true});
+cpSync(join(API_ROOT, 'src/api/words'), join(VERCEL_DIST_DIR, 'assets/words'), {
+	recursive: true,
+	filter: (src) => !src.endsWith('.ts'),
+});
 cpSync(
 	join(API_ROOT, 'src/api/openapi/openapi.json'),
 	join(VERCEL_DIST_DIR, 'assets/openapi/openapi.json'),
