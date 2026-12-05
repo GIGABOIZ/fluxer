@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { InMemoryCassandraQueryExecutor } from '../test/InMemoryCassandraQueryExecutor';
 import type { PreparedQuery } from './CassandraTypes';
@@ -58,7 +59,10 @@ export class PersistentDevQueryExecutor extends InMemoryCassandraQueryExecutor {
 
 	constructor(customDataDir?: string) {
 		super();
-		this.dataDir = customDataDir || process.env.SYNC_DATA_DIR || path.resolve(process.cwd(), '.sync_data');
+		this.dataDir =
+			customDataDir ||
+			process.env.SYNC_DATA_DIR ||
+			(process.env.VERCEL ? path.join(os.tmpdir(), '.sync_data') : path.resolve(process.cwd(), '.sync_data'));
 		this.dataFilePath = path.join(this.dataDir, 'sync_tables.json');
 		this.loadFromDisk();
 		this.registerProcessHandlers();
