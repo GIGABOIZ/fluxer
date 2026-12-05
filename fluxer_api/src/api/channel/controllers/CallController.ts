@@ -141,13 +141,9 @@ export function CallController(app: HonoApp) {
 			tags: 'Channels',
 		}),
 		async (ctx) => {
+			const user = ctx.get('user');
 			const channelId = createChannelID(ctx.req.valid('param').channel_id);
-			const gatewayService = ctx.get('gatewayService') as any;
-			if (typeof gatewayService.endCall === 'function') {
-				await gatewayService.endCall(channelId);
-			} else {
-				await gatewayService.stopRingingCallRecipients(channelId, []);
-			}
+			await ctx.get('channelService').calls.endCall({userId: user.id, channelId});
 			return ctx.body(null, 204);
 		},
 	);

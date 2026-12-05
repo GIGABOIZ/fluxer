@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import './SyncEnvSetup';
+import crypto from 'node:crypto';
+import type {Context} from 'hono';
+import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Config';
+import {createAPIApp} from '@app/api/App';
+import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
+import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
+import {VercelBlobQueryExecutor} from '@app/api/database/VercelBlobQueryExecutor';
+import {CatboxStorageService} from '@app/api/infrastructure/CatboxStorageService';
+import type {IStorageService} from '@app/api/infrastructure/IStorageService';
+import {SearchProvider} from '@app/api/infrastructure/SearchProvider';
+import {setInjectedUsersServiceClient} from '@app/api/infrastructure/UsersServiceClient';
+import {isVercelBlobConfigured, waitUntilVercel} from '@app/api/infrastructure/VercelBlobClient';
+import {inferMimeType, VercelBlobStorageService} from '@app/api/infrastructure/VercelBlobStorageService';
+import {initializeLogger, Logger} from '@app/api/Logger';
+import {loadConfig} from '@fluxer/config/src/ConfigLoader';
+import {createLogger} from '@fluxer/logger/src/Logger';
+import {
+	setInjectedBlueskyOAuthService,
+	setInjectedGatewayService,
+	setInjectedKVProvider,
+	setInjectedMediaService,
+	setInjectedSnowflakeService,
+	setInjectedWorkerService,
+} from '@app/api/middleware/ServiceRegistry';
+import {
+	getInstanceConfigRepository,
+	setInjectedGifService,
+	setInjectedStorageService,
+	setInjectedUnfurlerService,
+} from '@app/api/middleware/ServiceSingletons';
+import {setInjectedSearchProvider} from '@app/api/SearchFactory';
+import {MockBlueskyOAuthService} from '@app/api/test/mocks/MockBlueskyOAuthService';
+import {NoopUnfurlerService} from '@app/api/test/mocks/NoopUnfurlerService';
+import {RepositoryBackedMessageResponseDataService} from '@app/api/test/mocks/RepositoryBackedMessageResponseDataService';
+import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
+import {TestMediaService} from '@app/api/test/TestMediaService';
+import type {HonoApp, HonoEnv} from '@app/api/types/HonoEnv';
+import {SyncNoopGifProvider, SyncUsersServiceClient} from '@app/SyncInProcessServices';
+import {SyncGatewayService} from '@app/SyncGatewayService';
+import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
+import {SyncRealtimeBus} from '@app/SyncRealtimeBus';
+import {VOICE_P2P_MAX_PARTICIPANTS} from '@fluxer/constants/src/LimitConstants';
+import {DEFAULT_VOICE_P2P_CONFIG} from '@fluxer/schema/src/domains/admin/VoiceP2pSchemas';
+
+interface SyncStorageExtras {
+	resolveMediaBuffer?: (rawPath: string) => Promise<{buffer: Buffer; contentType: string; etag?: string} | null>;
+}
+
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function parseForwardedOrigin(request: Request): {origin: string; host: string; proto: string} {
+	const reqUrl = new URL(request.url);
+	const rawHost =
+		request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
+		request.headers.get('host')?.trim() ||
+		reqUrl.host;
+	const rawProto =
+		request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
+		reqUrl.protocol.replace(/:$/, '') ||
+		'https';
+	const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+	return {origin: `${proto}://${rawHost}`, host: rawHost, proto};
+}
+
+function isAllowedDynamicOrigin(origin: string): boolean {
+	try {
+		const url = new URL(origin);
+		if (
+			url.hostname === 'localhost' ||
+			url.hostname === '127.0.0.1' ||
+			url.hostname.endsWith('.vercel.app')
+		) {
+			return true;
+		}
+		if (Config.endpoints.webAppOrigins.includes(origin)) {
+			return true;
+		}
+	} catch {
+		return false;
+	}
+	return false;
+}
+
+function withCorsHeaders(response: Response, requestOrigin: string | null): Response {
+	if (!requestOrigin || !isAllowedDynamicOrigin(requestOrigin)) {
+		return response;
+	}
+	const headers = new Headers(response.headers);
+	if (!headers.has('Access-Control-Allow-Origin')) {
+		headers.set('Access-Control-Allow-Origin', requestOrigin);
+		headers.set('Access-Control-Allow-Credentials', 'true');
+		headers.set('Vary', 'Origin');
+	}
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
+function applyOriginDiscoveryEndpoints(
+	payload: Record<string, unknown>,
+	originInfo: {origin: string; host: string; proto: string},
+): Record<string, unknown> {
+	const wsProto = originInfo.proto === 'https' ? 'wss' : 'ws';
+	return {
+		...payload,
+		endpoints: {
+			...(typeof payload.endpoints === 'object' && payload.endpoints !== null ? payload.endpoints : {}),
+			api: `${originInfo.origin}/api`,
+			api_client: `${originInfo.origin}/api`,
+			api_public: `${originInfo.origin}/api`,
+			gateway: `${wsProto}://${originInfo.host}/gateway`,
+			media: `${originInfo.origin}/media`,
+			upload_relay: originInfo.origin,
+			static_cdn: `${originInfo.origin}/media`,
+			marketing: originInfo.origin,
+			admin: `${originInfo.origin}/admin`,
+			invite: `${originInfo.origin}/invite`,
+			gift: `${originInfo.origin}/gift`,
+			webapp: originInfo.origin,
+		},
+	};
+}
+
+function registerSyncMediaAndRelayRoutes(
+	app: HonoApp,
+	storageService: IStorageService & SyncStorageExtras,
+): void {
+	const handleUploadRelay = async (ctx: Context<HonoEnv>) => {
+		const reqUrl = new URL(ctx.req.url);
+		const prefixMatch = /^\/(?:api\/v1|api|v1)?\/?upload-relay\/([^/]+)\/(.+)$/.exec(reqUrl.pathname);
+		const bucket = prefixMatch?.[1] || ctx.req.param('bucket') || Config.s3.buckets.uploads;
+		const key = decodeURIComponent(prefixMatch?.[2] || ctx.req.param('key') || '');
+		if (!key) {
+			return ctx.json({code: 'INVALID_UPLOAD_KEY', message: 'Missing object key'}, 400);
+		}
+		const body = Buffer.from(await ctx.req.arrayBuffer());
+		const contentType = ctx.req.header('content-type') || inferMimeType(key);
+		await storageService.uploadObject({
+			bucket,
+			key,
+			body,
+			contentType,
+		});
+		const etag = `"${crypto.createHash('md5').update(body).digest('hex')}"`;
+		return ctx.json({ok: true, bucket, key, etag}, 200, {ETag: etag});
+	};
+
+	app.put('/upload-relay/:bucket/:key{.+}', handleUploadRelay);
+	app.post('/upload-relay/:bucket/:key{.+}', handleUploadRelay);
+
+	app.get('/media/:path{.+}', async (ctx) => {
+		const reqUrl = new URL(ctx.req.url);
+		const rawPath = decodeURIComponent(reqUrl.pathname.replace(/^\/(?:api\/v1|api|v1)?\/?media\/?/, ''));
+		if (!rawPath) {
+			return ctx.body(null, 404);
+		}
+
+		let resolved: {buffer: Buffer; contentType: string; etag?: string} | null = null;
+		if (typeof storageService.resolveMediaBuffer === 'function') {
+			resolved = await storageService.resolveMediaBuffer(rawPath);
+		}
+		if (!resolved) {
+			const slashIdx = rawPath.indexOf('/');
+			const candidates: Array<{bucket: string; key: string}> = [];
+			if (slashIdx > 0) {
+				candidates.push({bucket: rawPath.slice(0, slashIdx), key: rawPath.slice(slashIdx + 1)});
+			}
+			candidates.push({bucket: Config.s3.buckets.cdn, key: rawPath});
+			candidates.push({bucket: Config.s3.buckets.uploads, key: rawPath});
+			for (const candidate of candidates) {
+				try {
+					const bytes = await storageService.readObject(candidate.bucket, candidate.key);
+					resolved = {
+						buffer: Buffer.from(bytes),
+						contentType: inferMimeType(candidate.key),
+						etag: `"${crypto.createHash('md5').update(bytes).digest('hex')}"`,
+					};
+					break;
+				} catch {
+					// Try next bucket
+				}
+			}
+		}
+
+		if (!resolved) {
+			return ctx.json({code: 'UNKNOWN_MEDIA', message: 'Media not found'}, 404);
+		}
+
+		const headers: Record<string, string> = {
+			'Content-Type': resolved.contentType,
+			'Cache-Control': 'public, max-age=31536000, immutable',
+			'Access-Control-Allow-Origin': '*',
+			...(resolved.etag ? {ETag: resolved.etag} : {}),
+		};
+		const ifNoneMatch = ctx.req.header('if-none-match');
+		if (resolved.etag && ifNoneMatch && ifNoneMatch === resolved.etag) {
+			return new Response(null, {status: 304, headers});
+		}
+		return new Response(resolved.buffer, {status: 200, headers});
+	});
+}
+
+export class SyncRuntime {
+	readonly bus = new SyncRealtimeBus();
+	readonly gatewayService = new SyncGatewayService(this.bus);
+	private blobExecutor: VercelBlobQueryExecutor | null = null;
+	private devExecutor: PersistentDevQueryExecutor | null = null;
+	private app: HonoApp | null = null;
+	private initPromise: Promise<void> | null = null;
+	private shutdownApiFn: (() => Promise<void>) | null = null;
+
+	async ensureReady(): Promise<void> {
+		if (!this.initPromise) {
+			this.initPromise = this.initializeInternal();
+		}
+		await this.initPromise;
+	}
+
+	private async initializeInternal(): Promise<void> {
+		initializeLogger(createLogger('sync-api'));
+		const masterConfig = await loadConfig();
+		initializeConfig(buildAPIConfigFromMaster(masterConfig));
+
+		if (!process.env.FLUXER_POSTGRES_URL) {
+			if (isVercelBlobConfigured()) {
+				this.blobExecutor = new VercelBlobQueryExecutor();
+				setDatabaseQueryExecutor(this.blobExecutor);
+				await this.blobExecutor.ensurePreloaded();
+			} else {
+				this.devExecutor = new PersistentDevQueryExecutor();
+				setDatabaseQueryExecutor(this.devExecutor);
+			}
+		}
+
+		setInjectedKVProvider(new SyncKVProvider());
+		setInjectedSnowflakeService(new SyncSnowflakeService());
+		setInjectedGatewayService(this.gatewayService);
+		setInjectedWorkerService(new NoopWorkerService());
+
+		const storageService: IStorageService & SyncStorageExtras = isVercelBlobConfigured()
+			? new VercelBlobStorageService()
+			: (new CatboxStorageService() as unknown as IStorageService & SyncStorageExtras);
+		setInjectedStorageService(storageService);
+		setInjectedMediaService(new TestMediaService(storageService));
+
+		const searchProvider = new SearchProvider(null);
+		await searchProvider.initialize();
+		setInjectedSearchProvider(searchProvider);
+		setInjectedUnfurlerService(new NoopUnfurlerService());
+		setInjectedBlueskyOAuthService(new MockBlueskyOAuthService());
+		setInjectedUsersServiceClient(new SyncUsersServiceClient());
+		setInjectedMessageResponseDataService(new RepositoryBackedMessageResponseDataService());
+		setInjectedGifService(new SyncNoopGifProvider());
+
+		const corsOrigins = [...new Set([...Config.endpoints.webAppOrigins, 'http://localhost:5173', 'http://localhost:3000'])];
+		const api = await createAPIApp({
+			config: Config,
+			logger: Logger,
+			corsOrigins,
+			mountApiPrefix: true,
+			registerRoutes: (routes) => registerSyncMediaAndRelayRoutes(routes, storageService),
+			enableBackgroundQueue: false,
+		});
+
+		await api.initialize();
+		this.app = api.app;
+		this.shutdownApiFn = api.shutdown;
+
+		await this.bootstrapDefaultInstanceConfig();
+		await this.flushPersistence();
+	}
+
+	private async bootstrapDefaultInstanceConfig(): Promise<void> {
+		try {
+			const repo = getInstanceConfigRepository();
+			const currentPublic = await repo.getAppPublicConfig();
+			if (!currentPublic.setup.configured || currentPublic.branding.product_name !== 'SYNC') {
+				await repo.writeAppPublicConfig({
+					setup: {configured: true},
+					branding: {
+						product_name: 'SYNC',
+						theme_color: currentPublic.branding.theme_color || '#5865F2',
+					},
+				});
+			}
+
+			const voiceP2p = await repo.getVoiceP2pConfig();
+			if (!voiceP2p.enabled || voiceP2p.rollout_basis_points < 10000) {
+				await repo.setVoiceP2pConfig({
+					...DEFAULT_VOICE_P2P_CONFIG,
+					...voiceP2p,
+					enabled: true,
+					rollout_basis_points: 10000,
+					max_participants: Math.max(voiceP2p.max_participants, VOICE_P2P_MAX_PARTICIPANTS),
+				});
+			}
+
+			const configuredCaptcha = process.env.FLUXER_CAPTCHA_PROVIDER?.trim().toLowerCase();
+			if (configuredCaptcha === 'none' || configuredCaptcha === 'altcha') {
+				const captchaConfig = await repo.getCaptchaConfig();
+				if (captchaConfig.provider !== configuredCaptcha) {
+					await repo.updateCaptchaConfig({provider: configuredCaptcha});
+				}
+			}
+		} catch (error) {
+			Logger.warn({error}, '[SYNC Runtime] Default instance bootstrap completed with warnings');
+		}
+	}
+
+	async flushPersistence(): Promise<void> {
+		await Promise.all([
+			this.blobExecutor ? this.blobExecutor.flushPendingWrites() : Promise.resolve(),
+			this.bus.flushPendingWrites(),
+		]);
+		if (this.devExecutor) {
+			this.devExecutor.flush();
+		}
+	}
+
+	async handleHttpRequest(request: Request, env?: unknown): Promise<Response> {
+		await this.ensureReady();
+		if (!this.app) {
+			return new Response(JSON.stringify({message: 'SYNC server initializing'}), {
+				status: 503,
+				headers: {'Content-Type': 'application/json'},
+			});
+		}
+
+		const reqUrl = new URL(request.url);
+		const reqOrigin = request.headers.get('origin');
+		const originInfo = parseForwardedOrigin(request);
+		const shouldRewriteDiscovery =
+			!process.env.SYNC_BACKEND_URL?.trim() &&
+			reqUrl.pathname.endsWith('/.well-known/fluxer') &&
+			isAllowedDynamicOrigin(originInfo.origin);
+
+		let forwardReq = request;
+		let clientIfNoneMatch: string | null = null;
+		if (shouldRewriteDiscovery) {
+			clientIfNoneMatch = request.headers.get('if-none-match');
+			if (clientIfNoneMatch) {
+				const strippedHeaders = new Headers(request.headers);
+				strippedHeaders.delete('if-none-match');
+				forwardReq = new Request(request, {headers: strippedHeaders});
+			}
+		}
+
+		// Ensure Config.mediaProxy.uploadRelay.endpoint matches the active origin on presign requests
+		if (!process.env.SYNC_BACKEND_URL?.trim() && isAllowedDynamicOrigin(originInfo.origin)) {
+			Config.mediaProxy.uploadRelay.endpoint = originInfo.origin;
+		}
+
+		if (request.method === 'OPTIONS' && reqOrigin && isAllowedDynamicOrigin(reqOrigin)) {
+			const res = new Response(null, {
+				status: 204,
+				headers: {
+					'Access-Control-Allow-Origin': reqOrigin,
+					'Access-Control-Allow-Credentials': 'true',
+					'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+					'Access-Control-Allow-Headers':
+						request.headers.get('access-control-request-headers') ||
+						'Authorization, Content-Type, X-Super-Properties, X-Fluxer-Locale, X-Audit-Log-Reason, X-Sudo-Token',
+					'Access-Control-Max-Age': '86400',
+					Vary: 'Origin',
+				},
+			});
+			return res;
+		}
+
+		let response = await this.app.fetch(forwardReq, env as Record<string, unknown> | undefined);
+
+		if (
+			shouldRewriteDiscovery &&
+			response.status === 200 &&
+			(response.headers.get('content-type') || '').includes('application/json')
+		) {
+			const rawJson = (await response.json()) as Record<string, unknown>;
+			const rewritten = applyOriginDiscoveryEndpoints(rawJson, originInfo);
+			const bodyText = JSON.stringify(rewritten);
+			const etag = `"${crypto.createHash('sha256').update(bodyText).digest('base64url').slice(0, 27)}"`;
+			const headers = new Headers(response.headers);
+			headers.set('ETag', etag);
+			headers.delete('content-length');
+			if (clientIfNoneMatch && clientIfNoneMatch === etag) {
+				response = new Response(null, {status: 304, headers});
+			} else {
+				response = new Response(bodyText, {status: 200, headers});
+			}
+		}
+
+		if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+			await this.flushPersistence();
+		} else {
+			waitUntilVercel(this.flushPersistence());
+		}
+
+		return withCorsHeaders(response, reqOrigin);
+	}
+
+	async shutdown(): Promise<void> {
+		await this.flushPersistence();
+		if (this.shutdownApiFn) {
+			await this.shutdownApiFn();
+		}
+	}
+}
+
+let sharedRuntime: SyncRuntime | null = null;
+
+export function getSyncRuntime(): SyncRuntime {
+	if (!sharedRuntime) {
+		sharedRuntime = new SyncRuntime();
+	}
+	return sharedRuntime;
+}

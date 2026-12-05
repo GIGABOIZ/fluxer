@@ -84,6 +84,7 @@ function buildDiscoveryStaticInput(
 		auth: AuthConfig;
 		accounts: AccountsConfig;
 		instantAccountAvailability: InstantAccountAvailability;
+		voiceP2pEnabled: boolean;
 	},
 ): DiscoveryStaticInput {
 	const signIn = resolveIdentifierFirst({
@@ -126,7 +127,7 @@ function buildDiscoveryStaticInput(
 			provider: runtime.captcha.provider,
 		},
 		features: {
-			voice_enabled: Config.voice.enabled,
+			voice_enabled: Config.voice.enabled || runtime.voiceP2pEnabled,
 			stripe_enabled: isBillingActive(),
 			premium_enabled: isPremiumTieringActive(),
 			stripe_serviceable: isStripeServiceable(),
@@ -282,6 +283,7 @@ export function InstanceController(app: Hono<HonoEnv>) {
 				badgeHead,
 				builtInBadgeImages,
 				hiddenBuiltInBadges,
+				voiceP2p,
 			] = await Promise.all([
 				instanceConfigRepository.getRegistrationPublicConfig(),
 				instanceConfigRepository.getInstanceCommunityPublicConfig(),
@@ -298,6 +300,7 @@ export function InstanceController(app: Hono<HonoEnv>) {
 				getCustomBadgeCatalog().readDiscoveryHead(),
 				instanceConfigRepository.getBuiltInBadgeImages(),
 				instanceConfigRepository.getHiddenBuiltInBadges(),
+				instanceConfigRepository.getVoiceP2pConfig(),
 			]);
 			const statusPageInstatus = await getStatusPageDetector().isInstatus(appPublicConfig.branding.status_page_url);
 			const lockReason =
@@ -331,6 +334,7 @@ export function InstanceController(app: Hono<HonoEnv>) {
 						auth,
 						accounts,
 						instantAccountAvailability,
+						voiceP2pEnabled: voiceP2p.enabled,
 					},
 				),
 				{

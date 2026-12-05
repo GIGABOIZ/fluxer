@@ -115,7 +115,7 @@ export class TestMediaService extends IMediaService {
 		const bytes = await this.storageService.readObject(source.bucket, source.key);
 		await fs.promises.writeFile(outputPath, bytes);
 		const format = this.detectImageFormat(Buffer.from(bytes)) ?? this.getFormatFromFilename(source.key);
-		const dimensions = this.readMediaDimensions(Buffer.from(bytes), format);
+		const dimensions = this.readMediaDimensions(Buffer.from(bytes), format ?? 'png');
 		return {contentType, width: dimensions.width, height: dimensions.height};
 	}
 

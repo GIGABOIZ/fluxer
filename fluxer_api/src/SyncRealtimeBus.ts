@@ -1,0 +1,664 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import crypto from 'node:crypto';
+import type {CallCaller, CallData} from '@app/api/infrastructure/IGatewayService';
+import {
+	BlobPreconditionFailedError,
+	getBlobBuffer,
+	isVercelBlobConfigured,
+	putBlob,
+	VercelBlobError,
+} from '@app/api/infrastructure/VercelBlobClient';
+import {Logger} from '@app/api/Logger';
+
+export interface SyncIceServer {
+	urls: string | Array<string>;
+	username?: string;
+	credential?: string;
+}
+
+export interface SyncVoiceStateRecord {
+	guildId: string | null;
+	channelId: string;
+	userId: string;
+	connectionId: string;
+	sessionId: string;
+	mute: boolean;
+	deaf: boolean;
+	selfMute: boolean;
+	selfDeaf: boolean;
+	selfVideo: boolean;
+	selfStream: boolean;
+	suppress: boolean;
+	p2p: boolean;
+	viewerStreamKeys?: Array<string>;
+	member?: unknown;
+	joinedAt: number;
+}
+
+export interface SyncPresenceRecord {
+	userId: string;
+	status: string;
+	afk: boolean;
+	customStatus: unknown | null;
+	updatedAt: number;
+}
+
+export type SyncRealtimeTarget =
+	| {kind: 'user'; userId: string}
+	| {kind: 'users'; userIds: Array<string>}
+	| {kind: 'guild'; guildId: string};
+
+export interface SyncRealtimeEvent {
+	id: string;
+	seq: number;
+	originInstanceId: string;
+	createdAt: number;
+	target: SyncRealtimeTarget;
+	event: string;
+	data: unknown;
+}
+
+export interface SyncGatewaySubscriber {
+	sessionId: string;
+	userId: string | null;
+	guildIds: ReadonlySet<string>;
+	addGuild: (guildId: string) => void;
+	removeGuild: (guildId: string) => void;
+	onRealtimeEvent: (event: SyncRealtimeEvent) => void;
+	terminateIfMatches?: (sessionIdHashes?: ReadonlyArray<string>) => void;
+}
+
+interface SyncRealtimeSnapshot {
+	version: number;
+	seq: number;
+	voiceStates: Record<string, SyncVoiceStateRecord>;
+	calls: Record<string, CallData>;
+	presences: Record<string, SyncPresenceRecord>;
+	events: Array<SyncRealtimeEvent>;
+}
+
+type PendingVoiceOp =
+	| {kind: 'set'; key: string; record: SyncVoiceStateRecord}
+	| {kind: 'delete'; key: string};
+
+type PendingCallOp =
+	| {kind: 'set'; channelId: string; call: CallData}
+	| {kind: 'delete'; channelId: string};
+
+type PendingPresenceOp =
+	| {kind: 'set'; userId: string; record: SyncPresenceRecord}
+	| {kind: 'delete'; userId: string};
+
+const RT_BLOB_PATH = '_sync_rt/v1/state.json';
+const MAX_EVENT_TAIL = 160;
+const EVENT_TTL_MS = 90_000;
+const VOICE_STALE_MS = 35 * 60_000;
+const PRESENCE_STALE_MS = 10 * 60_000;
+const REMOTE_POLL_INTERVAL_MS = 450;
+const READ_FRESHNESS_MS = 200;
+const MAX_CAS_RETRIES = 6;
+const DEFAULT_STUN_URLS = [
+	'stun:stun.l.google.com:19302',
+	'stun:stun1.l.google.com:19302',
+	'stun:stun2.l.google.com:19302',
+	'stun:stun.cloudflare.com:3478',
+];
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
+	const rawStun = process.env.FLUXER_VOICE_P2P_STUN_URLS?.trim();
+	const stunUrls = rawStun
+		? rawStun
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean)
+		: DEFAULT_STUN_URLS;
+
+	const servers: Array<SyncIceServer> = [{urls: stunUrls.length > 0 ? stunUrls : DEFAULT_STUN_URLS}];
+
+	const rawTurnUrls = process.env.SYNC_TURN_URL?.trim();
+	if (rawTurnUrls) {
+		const turnUrls = rawTurnUrls
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const turnSecret = process.env.SYNC_TURN_SECRET?.trim();
+		const turnUsername = process.env.SYNC_TURN_USERNAME?.trim();
+		const turnCredential = process.env.SYNC_TURN_CREDENTIAL?.trim();
+
+		if (turnUrls.length > 0 && turnSecret) {
+			const ttlSeconds = 24 * 60 * 60;
+			const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;
+			const username = `${expiry}:${userId || 'sync'}`;
+			const credential = crypto.createHmac('sha1', turnSecret).update(username).digest('base64');
+			servers.push({urls: turnUrls, username, credential});
+		} else if (turnUrls.length > 0 && turnUsername && turnCredential) {
+			servers.push({urls: turnUrls, username: turnUsername, credential: turnCredential});
+		}
+	}
+
+	return servers;
+}
+
+export function serializeVoiceStateWire(record: SyncVoiceStateRecord): Record<string, unknown> {
+	return {
+		guild_id: record.guildId ?? undefined,
+		channel_id: record.channelId,
+		user_id: record.userId,
+		connection_id: record.connectionId,
+		session_id: record.sessionId,
+		mute: record.mute,
+		deaf: record.deaf,
+		self_mute: record.selfMute,
+		self_deaf: record.selfDeaf,
+		self_video: record.selfVideo,
+		self_stream: record.selfStream,
+		suppress: record.suppress,
+		p2p: record.p2p,
+		...(record.viewerStreamKeys ? {viewer_stream_keys: record.viewerStreamKeys} : {}),
+		...(record.member ? {member: record.member} : {}),
+	};
+}
+
+function voiceStateKey(channelId: string, userId: string): string {
+	return `${channelId}:${userId}`;
+}
+
+export class SyncRealtimeBus {
+	readonly instanceId = crypto.randomBytes(6).toString('hex');
+	private readonly subscribers = new Set<SyncGatewaySubscriber>();
+	private readonly voiceStates = new Map<string, SyncVoiceStateRecord>();
+	private readonly calls = new Map<string, CallData>();
+	private readonly presences = new Map<string, SyncPresenceRecord>();
+	private readonly callCallers = new Map<string, CallCaller>();
+	private readonly seenEventIds = new Set<string>();
+	private readonly recentEvents: Array<SyncRealtimeEvent> = [];
+
+	private pendingVoiceOps: Array<PendingVoiceOp> = [];
+	private pendingCallOps: Array<PendingCallOp> = [];
+	private pendingPresenceOps: Array<PendingPresenceOp> = [];
+	private pendingEvents: Array<SyncRealtimeEvent> = [];
+
+	private seq = 0;
+	private remoteEtag: string | null = null;
+	private lastSyncedAt = 0;
+	private dirty = false;
+	private pollTimer: NodeJS.Timeout | null = null;
+	private syncInFlight: Promise<void> | null = null;
+	private flushInFlight: Promise<void> | null = null;
+	private debouncedFlushTimer: NodeJS.Timeout | null = null;
+
+	subscribe(client: SyncGatewaySubscriber): void {
+		this.subscribers.add(client);
+		this.ensurePollLoop();
+	}
+
+	unsubscribe(client: SyncGatewaySubscriber): void {
+		this.subscribers.delete(client);
+		if (this.subscribers.size === 0 && this.pollTimer) {
+			clearInterval(this.pollTimer);
+			this.pollTimer = null;
+		}
+	}
+
+	private ensurePollLoop(): void {
+		if (!isVercelBlobConfigured() || this.pollTimer || this.subscribers.size === 0) {
+			return;
+		}
+		this.pollTimer = setInterval(() => {
+			void this.syncFromRemote(false);
+		}, REMOTE_POLL_INTERVAL_MS);
+	}
+
+	private recordSeenEvent(event: SyncRealtimeEvent): boolean {
+		if (this.seenEventIds.has(event.id)) {
+			return false;
+		}
+		this.seenEventIds.add(event.id);
+		if (this.seenEventIds.size > 1000) {
+			const cutoff = Date.now() - EVENT_TTL_MS;
+			for (let i = 0; i < this.recentEvents.length; i++) {
+				if (this.recentEvents[i]!.createdAt < cutoff) {
+					this.seenEventIds.delete(this.recentEvents[i]!.id);
+				}
+			}
+			while (this.recentEvents.length > MAX_EVENT_TAIL) {
+				const removed = this.recentEvents.shift();
+				if (removed) this.seenEventIds.delete(removed.id);
+			}
+		}
+		this.recentEvents.push(event);
+		if (this.recentEvents.length > MAX_EVENT_TAIL) {
+			this.recentEvents.shift();
+		}
+		return true;
+	}
+
+	private dispatchLocal(event: SyncRealtimeEvent): void {
+		if (event.event === '__SYNC_TERMINATE_SESSION__') {
+			const payload = event.data as {userId: string; sessionIdHashes?: Array<string>};
+			for (const sub of this.subscribers) {
+				if (sub.userId === payload.userId && sub.terminateIfMatches) {
+					sub.terminateIfMatches(payload.sessionIdHashes);
+				}
+			}
+			return;
+		}
+		if (event.event === 'GUILD_CREATE') {
+			const guildId = (event.data as {id?: string} | null)?.id;
+			if (guildId && event.target.kind === 'user') {
+				for (const sub of this.subscribers) {
+					if (sub.userId === event.target.userId) {
+						sub.addGuild(guildId);
+					}
+				}
+			}
+		} else if (event.event === 'GUILD_DELETE') {
+			const guildId = (event.data as {id?: string} | null)?.id;
+			if (guildId && event.target.kind === 'user') {
+				for (const sub of this.subscribers) {
+					if (sub.userId === event.target.userId) {
+						sub.removeGuild(guildId);
+					}
+				}
+			}
+		}
+		for (const sub of this.subscribers) {
+			if (!sub.userId) continue;
+			if (event.target.kind === 'user' && sub.userId === event.target.userId) {
+				sub.onRealtimeEvent(event);
+			} else if (event.target.kind === 'users' && event.target.userIds.includes(sub.userId)) {
+				sub.onRealtimeEvent(event);
+			} else if (event.target.kind === 'guild' && sub.guildIds.has(event.target.guildId)) {
+				sub.onRealtimeEvent(event);
+			}
+		}
+	}
+
+	async syncFromRemote(force = false): Promise<void> {
+		if (!isVercelBlobConfigured()) {
+			return;
+		}
+		if (!force && Date.now() - this.lastSyncedAt < READ_FRESHNESS_MS) {
+			return;
+		}
+		if (this.syncInFlight) {
+			await this.syncInFlight;
+			return;
+		}
+		const run = (async () => {
+			try {
+				const res = await getBlobBuffer(RT_BLOB_PATH, {
+					ifNoneMatch: !force && this.remoteEtag ? this.remoteEtag : undefined,
+					useCache: false,
+				});
+				this.lastSyncedAt = Date.now();
+				if (!res || res.statusCode === 304 || !res.buffer) {
+					if (res?.etag) this.remoteEtag = res.etag;
+					return;
+				}
+				this.remoteEtag = res.etag || null;
+				const parsed = JSON.parse(res.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
+				this.applyRemoteSnapshot(parsed);
+			} catch (error) {
+				Logger.warn({error}, '[SYNC Realtime] Remote sync failed');
+			} finally {
+				this.syncInFlight = null;
+			}
+		})();
+		this.syncInFlight = run;
+		await run;
+	}
+
+	private applyRemoteSnapshot(snapshot: Partial<SyncRealtimeSnapshot>): void {
+		if (typeof snapshot.seq === 'number' && snapshot.seq > this.seq) {
+			this.seq = snapshot.seq;
+		}
+		const now = Date.now();
+		if (!this.dirty) {
+			this.voiceStates.clear();
+			for (const [k, record] of Object.entries(snapshot.voiceStates ?? {})) {
+				if (now - record.joinedAt <= VOICE_STALE_MS) {
+					this.voiceStates.set(k, record);
+				}
+			}
+			this.calls.clear();
+			for (const [channelId, call] of Object.entries(snapshot.calls ?? {})) {
+				this.calls.set(channelId, call);
+			}
+			this.presences.clear();
+			for (const [userId, presence] of Object.entries(snapshot.presences ?? {})) {
+				if (now - presence.updatedAt <= PRESENCE_STALE_MS) {
+					this.presences.set(userId, presence);
+				}
+			}
+		}
+
+		for (const event of snapshot.events ?? []) {
+			if (now - event.createdAt > EVENT_TTL_MS) {
+				continue;
+			}
+			const isNew = this.recordSeenEvent(event);
+			if (isNew && event.originInstanceId !== this.instanceId) {
+				this.dispatchLocal(event);
+			}
+		}
+	}
+
+	private scheduleBackgroundFlush(): void {
+		this.dirty = true;
+		if (!isVercelBlobConfigured()) {
+			return;
+		}
+		if (this.debouncedFlushTimer) {
+			return;
+		}
+		this.debouncedFlushTimer = setTimeout(() => {
+			this.debouncedFlushTimer = null;
+			void this.flushPendingWrites();
+		}, 40);
+	}
+
+	publishEvent(params: {
+		target: SyncRealtimeTarget;
+		event: string;
+		data: unknown;
+		persist?: boolean;
+	}): SyncRealtimeEvent {
+		const evt: SyncRealtimeEvent = {
+			id: `${this.instanceId}-${++this.seq}-${Date.now()}`,
+			seq: this.seq,
+			originInstanceId: this.instanceId,
+			createdAt: Date.now(),
+			target: params.target,
+			event: params.event,
+			data: params.data,
+		};
+		this.recordSeenEvent(evt);
+		this.dispatchLocal(evt);
+		if (isVercelBlobConfigured() && params.persist !== false) {
+			this.pendingEvents.push(evt);
+			this.scheduleBackgroundFlush();
+		}
+		return evt;
+	}
+
+	setVoiceState(record: SyncVoiceStateRecord): void {
+		const key = voiceStateKey(record.channelId, record.userId);
+		this.voiceStates.set(key, record);
+		if (isVercelBlobConfigured()) {
+			this.pendingVoiceOps.push({kind: 'set', key, record});
+			this.scheduleBackgroundFlush();
+		}
+	}
+
+	deleteVoiceState(channelId: string, userId: string): SyncVoiceStateRecord | null {
+		const key = voiceStateKey(channelId, userId);
+		const existing = this.voiceStates.get(key) ?? null;
+		this.voiceStates.delete(key);
+		if (existing && isVercelBlobConfigured()) {
+			this.pendingVoiceOps.push({kind: 'delete', key});
+			this.scheduleBackgroundFlush();
+		}
+		return existing;
+	}
+
+	deleteUserVoiceStates(userId: string): Array<SyncVoiceStateRecord> {
+		const removed: Array<SyncVoiceStateRecord> = [];
+		for (const [key, record] of this.voiceStates.entries()) {
+			if (record.userId === userId) {
+				removed.push(record);
+				this.voiceStates.delete(key);
+				if (isVercelBlobConfigured()) {
+					this.pendingVoiceOps.push({kind: 'delete', key});
+				}
+			}
+		}
+		if (removed.length > 0 && isVercelBlobConfigured()) {
+			this.scheduleBackgroundFlush();
+		}
+		return removed;
+	}
+
+	getVoiceStateByChannelUser(channelId: string, userId: string): SyncVoiceStateRecord | null {
+		return this.voiceStates.get(voiceStateKey(channelId, userId)) ?? null;
+	}
+
+	getUserActiveVoiceState(userId: string, guildId?: string | null): SyncVoiceStateRecord | null {
+		for (const record of this.voiceStates.values()) {
+			if (record.userId === userId && (guildId === undefined || record.guildId === guildId)) {
+				return record;
+			}
+		}
+		return null;
+	}
+
+	getVoiceStateByConnectionId(channelId: string, connectionId: string): SyncVoiceStateRecord | null {
+		for (const record of this.voiceStates.values()) {
+			if (record.channelId === channelId && record.connectionId === connectionId) {
+				return record;
+			}
+		}
+		return null;
+	}
+
+	getChannelVoiceStates(channelId: string): Array<SyncVoiceStateRecord> {
+		const list: Array<SyncVoiceStateRecord> = [];
+		for (const record of this.voiceStates.values()) {
+			if (record.channelId === channelId) {
+				list.push(record);
+			}
+		}
+		return list;
+	}
+
+	getGuildVoiceStates(guildId: string): Array<SyncVoiceStateRecord> {
+		const list: Array<SyncVoiceStateRecord> = [];
+		for (const record of this.voiceStates.values()) {
+			if (record.guildId === guildId) {
+				list.push(record);
+			}
+		}
+		return list;
+	}
+
+	getAllVoiceStates(): Array<SyncVoiceStateRecord> {
+		return [...this.voiceStates.values()];
+	}
+
+	setCall(channelId: string, call: CallData, caller?: CallCaller): void {
+		this.calls.set(channelId, call);
+		if (caller) {
+			this.callCallers.set(channelId, caller);
+		}
+		if (isVercelBlobConfigured()) {
+			this.pendingCallOps.push({kind: 'set', channelId, call});
+			this.scheduleBackgroundFlush();
+		}
+	}
+
+	getCall(channelId: string): CallData | null {
+		return this.calls.get(channelId) ?? null;
+	}
+
+	getCallCaller(channelId: string): CallCaller | undefined {
+		return this.callCallers.get(channelId);
+	}
+
+	deleteCall(channelId: string): CallData | null {
+		const existing = this.calls.get(channelId) ?? null;
+		this.calls.delete(channelId);
+		this.callCallers.delete(channelId);
+		if (existing && isVercelBlobConfigured()) {
+			this.pendingCallOps.push({kind: 'delete', channelId});
+			this.scheduleBackgroundFlush();
+		}
+		return existing;
+	}
+
+	setPresence(record: SyncPresenceRecord): void {
+		this.presences.set(record.userId, record);
+		if (isVercelBlobConfigured()) {
+			this.pendingPresenceOps.push({kind: 'set', userId: record.userId, record});
+			this.scheduleBackgroundFlush();
+		}
+	}
+
+	deletePresence(userId: string): void {
+		this.presences.delete(userId);
+		if (isVercelBlobConfigured()) {
+			this.pendingPresenceOps.push({kind: 'delete', userId});
+			this.scheduleBackgroundFlush();
+		}
+	}
+
+	getPresence(userId: string): SyncPresenceRecord | null {
+		return this.presences.get(userId) ?? null;
+	}
+
+	hasLocalSubscriber(userId: string): boolean {
+		for (const sub of this.subscribers) {
+			if (sub.userId === userId) return true;
+		}
+		return false;
+	}
+
+	async flushPendingWrites(): Promise<void> {
+		if (!isVercelBlobConfigured()) {
+			this.dirty = false;
+			this.pendingVoiceOps.length = 0;
+			this.pendingCallOps.length = 0;
+			this.pendingPresenceOps.length = 0;
+			this.pendingEvents.length = 0;
+			return;
+		}
+		if (this.debouncedFlushTimer) {
+			clearTimeout(this.debouncedFlushTimer);
+			this.debouncedFlushTimer = null;
+		}
+		if (this.flushInFlight) {
+			await this.flushInFlight;
+			if (!this.dirty) return;
+		}
+		const run = this.performFlush().finally(() => {
+			if (this.flushInFlight === run) {
+				this.flushInFlight = null;
+			}
+		});
+		this.flushInFlight = run;
+		await run;
+	}
+
+	private async performFlush(): Promise<void> {
+		while (this.dirty) {
+			this.dirty = false;
+			const voiceOps = this.pendingVoiceOps;
+			const callOps = this.pendingCallOps;
+			const presenceOps = this.pendingPresenceOps;
+			const eventOps = this.pendingEvents;
+			this.pendingVoiceOps = [];
+			this.pendingCallOps = [];
+			this.pendingPresenceOps = [];
+			this.pendingEvents = [];
+
+			if (voiceOps.length === 0 && callOps.length === 0 && presenceOps.length === 0 && eventOps.length === 0) {
+				continue;
+			}
+
+			for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
+				let baseSnapshot: SyncRealtimeSnapshot = {
+					version: 1,
+					seq: this.seq,
+					voiceStates: {},
+					calls: {},
+					presences: {},
+					events: [],
+				};
+				let currentEtag: string | null = this.remoteEtag;
+
+				if (attempt > 0 || !currentEtag) {
+					const remote = await getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch(() => null);
+					if (remote && remote.statusCode === 200 && remote.buffer) {
+						const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
+						baseSnapshot = {
+							version: 1,
+							seq: parsed.seq ?? 0,
+							voiceStates: parsed.voiceStates ?? {},
+							calls: parsed.calls ?? {},
+							presences: parsed.presences ?? {},
+							events: parsed.events ?? [],
+						};
+						currentEtag = remote.etag || null;
+					} else {
+						currentEtag = null;
+					}
+				} else {
+					for (const [k, v] of this.voiceStates.entries()) baseSnapshot.voiceStates[k] = v;
+					for (const [k, v] of this.calls.entries()) baseSnapshot.calls[k] = v;
+					for (const [k, v] of this.presences.entries()) baseSnapshot.presences[k] = v;
+					baseSnapshot.events = [...this.recentEvents];
+				}
+
+				const now = Date.now();
+				for (const [k, v] of Object.entries(baseSnapshot.voiceStates)) {
+					if (now - v.joinedAt > VOICE_STALE_MS) delete baseSnapshot.voiceStates[k];
+				}
+				for (const [k, v] of Object.entries(baseSnapshot.presences)) {
+					if (now - v.updatedAt > PRESENCE_STALE_MS) delete baseSnapshot.presences[k];
+				}
+
+				for (const op of voiceOps) {
+					if (op.kind === 'set') baseSnapshot.voiceStates[op.key] = op.record;
+					else delete baseSnapshot.voiceStates[op.key];
+				}
+				for (const op of callOps) {
+					if (op.kind === 'set') baseSnapshot.calls[op.channelId] = op.call;
+					else delete baseSnapshot.calls[op.channelId];
+				}
+				for (const op of presenceOps) {
+					if (op.kind === 'set') baseSnapshot.presences[op.userId] = op.record;
+					else delete baseSnapshot.presences[op.userId];
+				}
+
+				const mergedEvents = new Map<string, SyncRealtimeEvent>();
+				for (const evt of baseSnapshot.events) {
+					if (now - evt.createdAt <= EVENT_TTL_MS) {
+						mergedEvents.set(evt.id, evt);
+					}
+				}
+				for (const evt of eventOps) {
+					mergedEvents.set(evt.id, evt);
+				}
+				baseSnapshot.events = [...mergedEvents.values()]
+					.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq)
+					.slice(-MAX_EVENT_TAIL);
+				baseSnapshot.seq = Math.max(baseSnapshot.seq, this.seq);
+
+				try {
+					const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
+						access: 'private',
+						allowOverwrite: currentEtag !== null,
+						contentType: 'application/json',
+						...(currentEtag ? {ifMatch: currentEtag} : {}),
+					});
+					this.remoteEtag = putRes.etag;
+					this.lastSyncedAt = Date.now();
+					break;
+				} catch (error) {
+					const isCasConflict =
+						error instanceof BlobPreconditionFailedError ||
+						(error instanceof VercelBlobError && (error.status === 409 || error.status === 412));
+					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
+						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot');
+						break;
+					}
+					await sleep(15 + attempt * 20 + Math.floor(Math.random() * 15));
+				}
+			}
+		}
+	}
+}

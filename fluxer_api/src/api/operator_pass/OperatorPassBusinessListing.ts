@@ -7,9 +7,10 @@ import {
 	resolveOperatorPassHolder,
 } from '@app/api/operator_pass/OperatorPassEntitlementService';
 import type {OperatorPassRepository} from '@app/api/operator_pass/OperatorPassRepository';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 import {MS_PER_DAY} from '@fluxer/date_utils/src/DateConstants';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
-import sharp, {type Metadata} from 'sharp';
+import type {Metadata} from 'sharp';
 import type Stripe from 'stripe';
 
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -67,6 +68,10 @@ export async function validateOperatorPassBusinessLogo(bytes: Uint8Array): Promi
 	}
 	if (format === 'png' && isAnimatedPng(bytes)) {
 		throw invalidLogo('The logo must not be animated');
+	}
+	const sharp = await loadSharp();
+	if (!sharp) {
+		return;
 	}
 	let metadata: Metadata;
 	try {

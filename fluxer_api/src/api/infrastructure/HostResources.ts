@@ -2,8 +2,8 @@
 
 import {availableParallelism, totalmem} from 'node:os';
 import {getHeapStatistics} from 'node:v8';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 import type {LoggerInterface} from '@fluxer/logger/src/LoggerInterface';
-import sharp from 'sharp';
 
 const MIB = 1024 * 1024;
 const SHARP_CACHE_MEMORY_MB = 8;
@@ -25,17 +25,22 @@ function detectHostResources(): HostResources {
 
 export function sizeProcessForHost(logger: Pick<LoggerInterface, 'info'>): HostResources {
 	const resources = detectHostResources();
-	sharp.cache({memory: SHARP_CACHE_MEMORY_MB, items: SHARP_CACHE_ITEMS, files: 0});
-	const sharpConcurrency = sharp.concurrency(Math.min(sharp.concurrency(), resources.cores));
-	logger.info(
-		{
-			cores: resources.cores,
-			memoryMb: Math.round(resources.memoryBytes / MIB),
-			heapLimitMb: Math.round(getHeapStatistics().heap_size_limit / MIB),
-			sharpConcurrency,
-			sharpCacheMb: SHARP_CACHE_MEMORY_MB,
-		},
-		'Sized the process for the host',
-	);
+	void loadSharp().then((sharp) => {
+		if (!sharp) {
+			return;
+		}
+		sharp.cache({memory: SHARP_CACHE_MEMORY_MB, items: SHARP_CACHE_ITEMS, files: 0});
+		const sharpConcurrency = sharp.concurrency(Math.min(sharp.concurrency(), resources.cores));
+		logger.info(
+			{
+				cores: resources.cores,
+				memoryMb: Math.round(resources.memoryBytes / MIB),
+				heapLimitMb: Math.round(getHeapStatistics().heap_size_limit / MIB),
+				sharpConcurrency,
+				sharpCacheMb: SHARP_CACHE_MEMORY_MB,
+			},
+			'Sized the process for the host',
+		);
+	});
 	return resources;
 }

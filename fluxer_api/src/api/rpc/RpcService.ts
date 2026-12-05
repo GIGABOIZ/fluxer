@@ -137,8 +137,8 @@ import type {RelationshipResponse} from '@fluxer/schema/src/domains/user/UserRes
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import type {IRateLimitService} from '@pkgs/rate_limit/src/IRateLimitService';
 import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 import {ms} from 'itty-time';
-import sharp from 'sharp';
 import {uint8ArrayToBase64} from 'uint8array-extras';
 
 interface HandleRpcRequestParams {
@@ -836,7 +836,7 @@ export class RpcService {
 			});
 	}
 
-	private async handleSessionRequest({
+	public async handleSessionRequest({
 		token,
 		version,
 		requestCache,
@@ -1873,6 +1873,8 @@ export class RpcService {
 		if (!hash || (guild[`${asset}Width`] != null && guild[`${asset}Height`] != null)) return guild;
 		const s3Key = `${prefix}/${guild.id}/${stripAnimationPrefix(hash)}`;
 		try {
+			const sharp = await loadSharp();
+			if (!sharp) return guild;
 			const object = await this.storageService.readObject(Config.s3.buckets.cdn, s3Key);
 			const metadata = await sharp(object).metadata();
 			const height = metadata.height ?? null;

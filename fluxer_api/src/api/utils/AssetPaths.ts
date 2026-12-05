@@ -16,8 +16,17 @@ function findPackageRoot(startDir: string): string {
 	return current;
 }
 
-const PACKAGE_ROOT = findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
+const PACKAGE_ROOT = findPackageRoot(CURRENT_DIR);
 
 export function resolveAssetPath(...segments: Array<string>): string {
+	const bundledPath = join(CURRENT_DIR, 'assets', ...segments);
+	if (existsSync(bundledPath)) {
+		return bundledPath;
+	}
+	const workspaceSubpkgPath = join(PACKAGE_ROOT, 'fluxer_api', 'src', 'api', ...segments);
+	if (existsSync(workspaceSubpkgPath)) {
+		return workspaceSubpkgPath;
+	}
 	return join(PACKAGE_ROOT, 'src', 'api', ...segments);
 }

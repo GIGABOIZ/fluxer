@@ -17,7 +17,7 @@ export interface RequestCache {
 	clear(): void;
 }
 
-class RequestCacheImpl implements RequestCache {
+export class RequestCacheImpl implements RequestCache {
 	userPartials = new Map<bigint, UserPartialResponse>();
 	messageMentionChannels = new Map<string, Array<{id: string; name: string; type: number}>>();
 	channels = new Map<ChannelID, Channel | null>();

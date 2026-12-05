@@ -126,7 +126,7 @@ export class InMemoryCassandraQueryExecutor implements CassandraQueryExecutorFor
 		return table;
 	}
 
-	private meta(query: PreparedQuery): KvQueryMeta<Row> {
+	protected meta(query: PreparedQuery): KvQueryMeta<Row> {
 		const meta = (query.kvMeta ?? getKvMeta(query.cql) ?? parseRawMeta(query.cql)) as KvQueryMeta<Row> | null;
 		if (!meta) {
 			throw new Error(`In-memory Cassandra does not understand query: ${query.cql}`);

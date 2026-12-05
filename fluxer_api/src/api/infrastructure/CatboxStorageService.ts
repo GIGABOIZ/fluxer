@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path, {dirname} from 'node:path';
 import {Readable} from 'node:stream';
 import {fileURLToPath} from 'node:url';
+import {Config} from '@app/api/Config';
 import {
 	type IStorageService,
 	StorageObjectListingOverflowError,
@@ -210,7 +211,7 @@ export class CatboxStorageService implements IStorageService {
 	private async uploadToCatbox(bytes: Uint8Array, filename: string): Promise<string> {
 		const form = new FormData();
 		form.append('reqtype', 'fileupload');
-		const blob = new Blob([bytes]);
+		const blob = new Blob([Buffer.from(bytes)]);
 		form.append('fileToUpload', blob, filename);
 
 		console.log(`[CatboxStorageService] Uploading ${filename} (${bytes.length} bytes) to Catbox...`);
@@ -457,7 +458,8 @@ export class CatboxStorageService implements IStorageService {
 		contentLength?: number;
 		expiresIn?: number;
 	}): Promise<string> {
-		return `http://localhost:3000/upload-relay/${params.bucket}/${params.key}`;
+		const baseUrl = Config.mediaProxy.uploadRelay.endpoint.replace(/\/+$/, '');
+		return `${baseUrl}/upload-relay/${params.bucket}/${params.key}`;
 	}
 
 	async getPresignedUploadPartURL(params: {
@@ -468,7 +470,8 @@ export class CatboxStorageService implements IStorageService {
 		contentLength?: number;
 		expiresIn?: number;
 	}): Promise<string> {
-		return `http://localhost:3000/upload-relay/${params.bucket}/${params.key}?uploadId=${params.uploadId}&partNumber=${params.partNumber}`;
+		const baseUrl = Config.mediaProxy.uploadRelay.endpoint.replace(/\/+$/, '');
+		return `${baseUrl}/upload-relay/${params.bucket}/${params.key}?uploadId=${params.uploadId}&partNumber=${params.partNumber}`;
 	}
 
 	async uploadAvatar(params: {prefix: string; key: string; body: Uint8Array}): Promise<void> {

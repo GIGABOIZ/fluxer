@@ -24,6 +24,7 @@ interface CreateAPIAppOptions extends ServiceSingletonDependencies {
 	corsOrigins?: CorsOrigins;
 	mountApiPrefix?: boolean;
 	registerRoutes?: (routes: HonoApp) => void;
+	enableBackgroundQueue?: boolean;
 }
 
 interface APIAppResult {
@@ -80,7 +81,12 @@ export async function createAPIApp(options: CreateAPIAppOptions): Promise<APIApp
 	app.notFound(AppNotFoundHandler);
 	return {
 		app,
-		initialize: createInitializer(config, logger, {operatorPassWallPublisher: options.operatorPassWallPublisher}),
+		initialize: createInitializer(
+			config,
+			logger,
+			{operatorPassWallPublisher: options.operatorPassWallPublisher},
+			{enableBackgroundQueue: options.enableBackgroundQueue},
+		),
 		shutdown: shutdownApiLifecycle,
 	};
 }

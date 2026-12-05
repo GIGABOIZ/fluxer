@@ -78,7 +78,7 @@ export interface VoiceServerUpdateData {
 	guild_id?: string;
 	channel_id?: string;
 	e2ee_key?: string | null;
-	ice_servers?: Array<Pick<RTCIceServer, 'urls'>>;
+	ice_servers?: Array<RTCIceServer>;
 }
 
 interface VoiceConnectionState {

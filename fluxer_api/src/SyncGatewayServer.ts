@@ -1,0 +1,891 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import crypto from 'node:crypto';
+import type http from 'node:http';
+import {type ChannelID, createChannelID, createGuildID, createUserID, type GuildID} from '@app/api/BrandedTypes';
+import {ChannelDataRepository} from '@app/api/channel/repositories/ChannelDataRepository';
+import {createApiContext} from '@app/api/CreateApiContext';
+import {waitUntilVercel} from '@app/api/infrastructure/VercelBlobClient';
+import {Logger} from '@app/api/Logger';
+import {RequestCacheImpl} from '@app/api/middleware/RequestCacheMiddleware';
+import {createGatewayRpcService} from '@app/api/middleware/ServiceMiddleware';
+import {getUserRepository} from '@app/api/middleware/ServiceSingletons';
+import {buildGuildReadyPayload} from '@app/SyncGuildPayload';
+import type {SyncGatewayService} from '@app/SyncGatewayService';
+import {
+	resolveSyncIceServers,
+	serializeVoiceStateWire,
+	type SyncGatewaySubscriber,
+	type SyncRealtimeBus,
+	type SyncRealtimeEvent,
+	type SyncVoiceStateRecord,
+} from '@app/SyncRealtimeBus';
+import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {GatewayCloseCodes, GatewayErrorCodes, GatewayOpcodes} from '@fluxer/constants/src/GatewayConstants';
+import {type RawData, WebSocket, WebSocketServer} from 'ws';
+
+interface SocketState {
+	ws: WebSocket;
+	sessionId: string;
+	userId: string | null;
+	sessionIdHashBase64: string | null;
+	guildIds: Set<string>;
+	friendIds: Set<string>;
+	seq: number;
+	clientIp: string | null;
+	activeVoiceChannelId: string | null;
+	activeVoiceGuildId: string | null;
+	activeVoiceConnectionId: string | null;
+	reconnectTimer: NodeJS.Timeout | null;
+	subscriber: SyncGatewaySubscriber | null;
+}
+
+export interface SyncGatewayRuntimeHandle {
+	bus: SyncRealtimeBus;
+	gatewayService: SyncGatewayService;
+	ensureReady: () => Promise<void>;
+	flushPersistence: () => Promise<void>;
+}
+
+const HEARTBEAT_INTERVAL_MS = 41250;
+// Trigger a clean Gateway RECONNECT before Vercel's 300s maxDuration ends
+const SERVERLESS_RECONNECT_MS = 255_000;
+
+function extractClientIp(req: http.IncomingMessage): string | null {
+	const forwarded = req.headers['x-forwarded-for'];
+	const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
+	return first?.trim() || req.socket.remoteAddress || null;
+}
+
+function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
+	if (ws.readyState !== WebSocket.OPEN) {
+		return;
+	}
+	ws.send(JSON.stringify(payload));
+}
+
+function sendDispatch(state: SocketState, event: string, data: unknown): void {
+	state.seq += 1;
+	sendJson(state.ws, {
+		op: GatewayOpcodes.DISPATCH,
+		s: state.seq,
+		t: event,
+		d: data,
+	});
+}
+
+function sendGatewayError(ws: WebSocket, code: string, message: string): void {
+	sendJson(ws, {
+		op: GatewayOpcodes.GATEWAY_ERROR,
+		d: {code, message},
+	});
+}
+
+function schedulePersistenceFlush(runtime: SyncGatewayRuntimeHandle): void {
+	waitUntilVercel(runtime.flushPersistence());
+	void runtime.flushPersistence().catch((error) => {
+		Logger.warn({error}, '[SYNC Gateway] Failed to flush persistence');
+	});
+}
+
+async function broadcastPresenceToPeers(params: {
+	bus: SyncRealtimeBus;
+	state: SocketState;
+	userPartial: Record<string, unknown>;
+	status: string;
+	afk: boolean;
+	customStatus: unknown | null;
+}): Promise<void> {
+	const {bus, state, userPartial, status, afk, customStatus} = params;
+	if (!state.userId) return;
+
+	for (const guildId of state.guildIds) {
+		bus.publishEvent({
+			target: {kind: 'guild', guildId},
+			event: 'PRESENCE_UPDATE',
+			data: {
+				guild_id: guildId,
+				user: userPartial,
+				status,
+				afk,
+				custom_status: customStatus,
+			},
+		});
+	}
+
+	const recipients = [state.userId, ...state.friendIds];
+	bus.publishEvent({
+		target: {kind: 'users', userIds: recipients},
+		event: 'PRESENCE_UPDATE',
+		data: {
+			user: userPartial,
+			status,
+			afk,
+			custom_status: customStatus,
+		},
+	});
+}
+
+async function leaveActiveVoice(runtime: SyncGatewayRuntimeHandle, state: SocketState): Promise<void> {
+	if (!state.userId || !state.activeVoiceChannelId) {
+		return;
+	}
+	const prevChannelId = state.activeVoiceChannelId;
+	const prevGuildId = state.activeVoiceGuildId;
+	const prevConnectionId = state.activeVoiceConnectionId;
+
+	state.activeVoiceChannelId = null;
+	state.activeVoiceGuildId = null;
+	state.activeVoiceConnectionId = null;
+
+	await runtime.gatewayService.disconnectVoiceUserIfInChannel({
+		guildId: prevGuildId ? createGuildID(BigInt(prevGuildId)) : undefined,
+		channelId: createChannelID(BigInt(prevChannelId)),
+		userId: createUserID(BigInt(state.userId)),
+		connectionId: prevConnectionId ?? undefined,
+	});
+	schedulePersistenceFlush(runtime);
+}
+
+async function handleIdentify(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+): Promise<void> {
+	const token = typeof d.token === 'string' ? d.token.trim() : '';
+	if (!token) {
+		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Missing authentication token');
+		return;
+	}
+
+	const apiContext = createApiContext({
+		requestId: crypto.randomUUID(),
+		clientIp: state.clientIp,
+		userAgent: null,
+		locale: 'en-US',
+		blockedNetworkSignIn: null,
+	});
+	const requestCache = new RequestCacheImpl();
+	let sessionData: Record<string, unknown>;
+	try {
+		const rpc = createGatewayRpcService(apiContext, requestCache);
+		sessionData = (await rpc.handleSessionRequest({
+			token,
+			version: 1,
+			requestCache,
+			ip: state.clientIp ?? undefined,
+			threadChannelsCapable: true,
+			guildVisitsCapable: true,
+		})) as Record<string, unknown>;
+	} catch (error) {
+		Logger.warn({error}, '[SYNC Gateway] IDENTIFY rejected');
+		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Authentication failed');
+		return;
+	} finally {
+		requestCache.clear();
+	}
+
+	await runtime.bus.syncFromRemote();
+
+	const sessionUser = sessionData.user as Record<string, unknown> & {id: string};
+	const uidStr = sessionUser.id;
+	const uid = createUserID(BigInt(uidStr));
+	state.userId = uidStr;
+	state.sessionIdHashBase64 = crypto
+		.createHash('sha256')
+		.update(token)
+		.digest('base64url');
+
+	const rawGuilds = (sessionData.guilds as Array<{id: string}> | undefined) ?? [];
+	const builtGuilds = (
+		await Promise.all(
+			rawGuilds.map((g) =>
+				buildGuildReadyPayload({
+					guildId: createGuildID(BigInt(g.id)),
+					userId: uid,
+					gatewayService: runtime.gatewayService,
+					bus: runtime.bus,
+				}),
+			),
+		)
+	).filter((g): g is NonNullable<typeof g> => g !== null);
+
+	state.guildIds.clear();
+	for (const g of builtGuilds) {
+		state.guildIds.add(g.id);
+	}
+
+	const relationships = (sessionData.relationships as Array<{id?: string; user?: {id: string}}> | undefined) ?? [];
+	state.friendIds.clear();
+	for (const rel of relationships) {
+		const fid = rel.user?.id ?? rel.id;
+		if (fid && fid !== uidStr) {
+			state.friendIds.add(fid);
+		}
+	}
+
+	const privateChannels =
+		(sessionData.private_channels as Array<{id: string; recipients?: Array<{id: string}>}> | undefined) ?? [];
+
+	const initialPresenceData = d.presence as
+		| {status?: string; afk?: boolean; custom_status?: unknown}
+		| undefined;
+	const userSettings = sessionData.user_settings as
+		| {status?: string; custom_status?: unknown}
+		| null
+		| undefined;
+	const initialStatus = initialPresenceData?.status || userSettings?.status || 'online';
+	const initialCustomStatus = initialPresenceData?.custom_status ?? userSettings?.custom_status ?? null;
+	const initialAfk = Boolean(initialPresenceData?.afk);
+
+	runtime.bus.setPresence({
+		userId: uidStr,
+		status: initialStatus,
+		afk: initialAfk,
+		customStatus: initialCustomStatus,
+		updatedAt: Date.now(),
+	});
+
+	if (state.subscriber) {
+		runtime.bus.unsubscribe(state.subscriber);
+	}
+	const subscriber: SyncGatewaySubscriber = {
+		sessionId: state.sessionId,
+		userId: uidStr,
+		guildIds: state.guildIds,
+		addGuild: (guildId: string) => state.guildIds.add(guildId),
+		removeGuild: (guildId: string) => state.guildIds.delete(guildId),
+		onRealtimeEvent: (evt: SyncRealtimeEvent) => {
+			sendDispatch(state, evt.event, evt.data);
+		},
+		terminateIfMatches: (sessionIdHashes?: ReadonlyArray<string>) => {
+			if (
+				!sessionIdHashes ||
+				sessionIdHashes.length === 0 ||
+				(state.sessionIdHashBase64 && sessionIdHashes.includes(state.sessionIdHashBase64))
+			) {
+				state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Session terminated');
+			}
+		},
+	};
+	state.subscriber = subscriber;
+	runtime.bus.subscribe(subscriber);
+
+	const readyPresences: Array<Record<string, unknown>> = [];
+	const userRepo = getUserRepository();
+	const userPartial: Record<string, unknown> = {
+		id: sessionUser.id,
+		username: sessionUser.username,
+		discriminator: sessionUser.discriminator,
+		avatar: sessionUser.avatar ?? null,
+		avatar_color: sessionUser.avatar_color ?? null,
+		global_name: sessionUser.global_name ?? null,
+		bot: Boolean(sessionUser.bot),
+		system: Boolean(sessionUser.system),
+		flags: sessionUser.flags ?? 0,
+	};
+
+	const peerUserIds = new Set<string>(state.friendIds);
+	for (const ch of privateChannels) {
+		for (const recipient of ch.recipients ?? []) {
+			peerUserIds.add(recipient.id);
+		}
+	}
+	for (const peerId of peerUserIds) {
+		const peerPresence = runtime.bus.getPresence(peerId);
+		const isOnline = peerPresence ? peerPresence.status !== 'offline' : runtime.bus.hasLocalSubscriber(peerId);
+		if (isOnline) {
+			const peerUser = await userRepo.findUnique(createUserID(BigInt(peerId))).catch(() => null);
+			if (peerUser) {
+				readyPresences.push({
+					user: {
+						id: peerUser.id.toString(),
+						username: peerUser.username,
+						discriminator: peerUser.discriminator.toString().padStart(4, '0'),
+						avatar: peerUser.avatarHash ?? null,
+						avatar_color: peerUser.avatarColor ?? null,
+						global_name: peerUser.globalName ?? null,
+						bot: peerUser.isBot,
+						system: peerUser.isSystem,
+						flags: Number(peerUser.flags ?? 0n),
+					},
+					status: peerPresence?.status ?? 'online',
+					afk: peerPresence?.afk ?? false,
+					custom_status: peerPresence?.customStatus ?? null,
+				});
+			}
+		}
+	}
+
+	readyPresences.push({
+		user: userPartial,
+		status: initialStatus,
+		afk: initialAfk,
+		custom_status: initialCustomStatus,
+	});
+
+	sendDispatch(state, 'READY', {
+		...sessionData,
+		session_id: state.sessionId,
+		guilds: builtGuilds,
+		presences: readyPresences,
+	});
+
+	for (const ch of privateChannels) {
+		const activeCall = runtime.bus.getCall(ch.id);
+		if (activeCall) {
+			sendDispatch(state, 'CALL_CREATE', {
+				channel_id: activeCall.channel_id,
+				message_id: activeCall.message_id,
+				region: activeCall.region,
+				ringing: activeCall.ringing,
+				voice_states: activeCall.voice_states,
+			});
+		}
+	}
+
+	await broadcastPresenceToPeers({
+		bus: runtime.bus,
+		state,
+		userPartial,
+		status: initialStatus,
+		afk: initialAfk,
+		customStatus: initialCustomStatus,
+	});
+	schedulePersistenceFlush(runtime);
+}
+
+async function handleVoiceStateUpdate(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+): Promise<void> {
+	if (!state.userId) {
+		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_USER_MISMATCH, 'Not authenticated');
+		return;
+	}
+	await runtime.bus.syncFromRemote();
+
+	const rawChannelId = typeof d.channel_id === 'string' && d.channel_id.trim() ? d.channel_id.trim() : null;
+	const rawGuildId = typeof d.guild_id === 'string' && d.guild_id.trim() ? d.guild_id.trim() : null;
+	if (!rawChannelId) {
+		await leaveActiveVoice(runtime, state);
+		return;
+	}
+
+	let channelId: ChannelID;
+	try {
+		channelId = createChannelID(BigInt(rawChannelId));
+	} catch {
+		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_CHANNEL_ID, 'Invalid channel ID');
+		return;
+	}
+
+	const channelRepo = new ChannelDataRepository();
+	const channel = await channelRepo.findUnique(channelId);
+	if (!channel) {
+		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_CHANNEL_NOT_FOUND, 'Unknown channel');
+		return;
+	}
+
+	const uid = createUserID(BigInt(state.userId));
+	const resolvedGuildId = channel.guildId ? channel.guildId.toString() : null;
+	let memberData: unknown;
+
+	if (resolvedGuildId) {
+		if (rawGuildId && rawGuildId !== resolvedGuildId) {
+			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_GUILD_ID, 'Guild mismatch for channel');
+			return;
+		}
+		const guildId = channel.guildId as GuildID;
+		const isMember = await runtime.gatewayService.hasGuildMember({guildId, userId: uid});
+		if (!isMember) {
+			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_MEMBER_NOT_FOUND, 'Not a member of this guild');
+			return;
+		}
+		const canConnect = await runtime.gatewayService.checkPermission({
+			guildId,
+			userId: uid,
+			channelId,
+			permission: Permissions.VIEW_CHANNEL | Permissions.CONNECT,
+		});
+		if (!canConnect) {
+			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_PERMISSION_DENIED, 'Missing voice connect permission');
+			return;
+		}
+		const memberLookup = await runtime.gatewayService.getGuildMember({guildId, userId: uid});
+		memberData = memberLookup.memberData;
+	} else if (channel.type === ChannelTypes.DM || channel.type === ChannelTypes.GROUP_DM) {
+		if (!channel.recipientIds.has(uid)) {
+			sendGatewayError(state.ws, GatewayErrorCodes.DM_NOT_RECIPIENT, 'Not a participant of this conversation');
+			return;
+		}
+	} else {
+		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_CHANNEL_TYPE, 'Unsupported voice channel type');
+		return;
+	}
+
+	const switchingChannel = state.activeVoiceChannelId !== null && state.activeVoiceChannelId !== rawChannelId;
+	if (switchingChannel) {
+		await leaveActiveVoice(runtime, state);
+	}
+
+	const existingState = runtime.bus.getVoiceStateByChannelUser(rawChannelId, state.userId);
+	const isNewJoin = existingState === null || state.activeVoiceChannelId !== rawChannelId;
+	const requestedConnectionId =
+		typeof d.connection_id === 'string' && d.connection_id.trim() ? d.connection_id.trim() : null;
+	const connectionId =
+		requestedConnectionId ||
+		(state.activeVoiceChannelId === rawChannelId && state.activeVoiceConnectionId
+			? state.activeVoiceConnectionId
+			: null) ||
+		existingState?.connectionId ||
+		crypto.randomBytes(8).toString('hex');
+
+	state.activeVoiceChannelId = rawChannelId;
+	state.activeVoiceGuildId = resolvedGuildId;
+	state.activeVoiceConnectionId = connectionId;
+
+	const record: SyncVoiceStateRecord = {
+		guildId: resolvedGuildId,
+		channelId: rawChannelId,
+		userId: state.userId,
+		connectionId,
+		sessionId: state.sessionId,
+		mute: existingState?.mute ?? false,
+		deaf: existingState?.deaf ?? false,
+		selfMute: Boolean(d.self_mute),
+		selfDeaf: Boolean(d.self_deaf),
+		selfVideo: Boolean(d.self_video),
+		selfStream: Boolean(d.self_stream),
+		suppress: false,
+		p2p: true,
+		viewerStreamKeys: Array.isArray(d.viewer_stream_keys)
+			? (d.viewer_stream_keys as Array<string>)
+			: undefined,
+		member: memberData,
+		joinedAt: existingState?.joinedAt ?? Date.now(),
+	};
+	runtime.bus.setVoiceState(record);
+
+	const wireVoiceState = serializeVoiceStateWire(record);
+	if (resolvedGuildId) {
+		runtime.bus.publishEvent({
+			target: {kind: 'guild', guildId: resolvedGuildId},
+			event: 'VOICE_STATE_UPDATE',
+			data: wireVoiceState,
+		});
+	} else {
+		const recipients = Array.from(channel.recipientIds).map((id) => id.toString());
+		runtime.bus.publishEvent({
+			target: {kind: 'users', userIds: recipients},
+			event: 'VOICE_STATE_UPDATE',
+			data: wireVoiceState,
+		});
+
+		const activeCall = runtime.bus.getCall(rawChannelId);
+		if (activeCall) {
+			activeCall.ringing = activeCall.ringing.filter((id) => id !== state.userId);
+			const nextVoiceStates = activeCall.voice_states.filter((vs) => vs.user_id !== state.userId);
+			nextVoiceStates.push({
+				user_id: state.userId,
+				session_id: state.sessionId,
+				self_mute: record.selfMute,
+				self_deaf: record.selfDeaf,
+				self_video: record.selfVideo,
+				...(record.viewerStreamKeys ? {viewer_stream_keys: record.viewerStreamKeys} : {}),
+			});
+			activeCall.voice_states = nextVoiceStates;
+			runtime.bus.setCall(rawChannelId, activeCall);
+			runtime.bus.publishEvent({
+				target: {kind: 'users', userIds: activeCall.recipients},
+				event: 'CALL_UPDATE',
+				data: {
+					channel_id: activeCall.channel_id,
+					message_id: activeCall.message_id,
+					region: activeCall.region,
+					ringing: activeCall.ringing,
+					voice_states: activeCall.voice_states,
+				},
+			});
+		}
+	}
+
+	if (isNewJoin) {
+		// Provide existing channel peers to newly joined client immediately
+		for (const peer of runtime.bus.getChannelVoiceStates(rawChannelId)) {
+			if (peer.userId !== state.userId) {
+				sendDispatch(state, 'VOICE_STATE_UPDATE', serializeVoiceStateWire(peer));
+			}
+		}
+		sendDispatch(state, 'VOICE_SERVER_UPDATE', {
+			p2p: true,
+			ice_servers: resolveSyncIceServers(state.userId),
+			connection_id: connectionId,
+			...(resolvedGuildId ? {guild_id: resolvedGuildId} : {}),
+			channel_id: rawChannelId,
+		});
+	}
+
+	schedulePersistenceFlush(runtime);
+}
+
+async function handleVoiceSignal(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+): Promise<void> {
+	if (!state.userId) return;
+	const channelId = typeof d.channel_id === 'string' ? d.channel_id : '';
+	const to = typeof d.to === 'string' ? d.to : '';
+	if (!channelId || !to || d.data === undefined) return;
+
+	await runtime.bus.syncFromRemote();
+	const senderState = runtime.bus.getVoiceStateByChannelUser(channelId, state.userId);
+	if (!senderState) {
+		return;
+	}
+	const targetState =
+		runtime.bus.getVoiceStateByConnectionId(channelId, to) ??
+		runtime.bus.getVoiceStateByChannelUser(channelId, to);
+	if (!targetState) {
+		return;
+	}
+
+	runtime.bus.publishEvent({
+		target: {kind: 'user', userId: targetState.userId},
+		event: 'VOICE_SIGNAL',
+		data: {
+			...(targetState.guildId ? {guild_id: targetState.guildId} : {}),
+			channel_id: channelId,
+			from: senderState.connectionId,
+			user_id: state.userId,
+			data: d.data,
+		},
+	});
+	waitUntilVercel(runtime.bus.flushPendingWrites());
+	void runtime.bus.flushPendingWrites().catch(() => {});
+}
+
+interface ParsedLazySubscriptionTarget {
+	guildId: string;
+	channelIds: Array<string>;
+}
+
+function extractGuildRequestTargets(op: number, d: Record<string, unknown>): Array<ParsedLazySubscriptionTarget> {
+	if (op === GatewayOpcodes.LAZY_REQUEST && d.subscriptions && typeof d.subscriptions === 'object') {
+		const targets: Array<ParsedLazySubscriptionTarget> = [];
+		for (const [guildId, rawSub] of Object.entries(d.subscriptions as Record<string, unknown>)) {
+			if (!guildId || !rawSub || typeof rawSub !== 'object') continue;
+			const sub = rawSub as Record<string, unknown>;
+			const channelMap =
+				(sub.member_list_channels && typeof sub.member_list_channels === 'object'
+					? (sub.member_list_channels as Record<string, unknown>)
+					: null) ??
+				(sub.channels && typeof sub.channels === 'object' ? (sub.channels as Record<string, unknown>) : null);
+			const channelIds = channelMap ? Object.keys(channelMap).filter(Boolean) : [];
+			targets.push({guildId, channelIds});
+		}
+		return targets;
+	}
+	const rawGuildId = typeof d.guild_id === 'string' ? d.guild_id : '';
+	if (!rawGuildId) return [];
+	const channelId = typeof d.channel_id === 'string' && d.channel_id ? [d.channel_id] : [];
+	return [{guildId: rawGuildId, channelIds: channelId}];
+}
+
+async function handleGuildMemberRequest(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	op: number,
+	d: Record<string, unknown>,
+): Promise<void> {
+	if (!state.userId) return;
+	const targets = extractGuildRequestTargets(op, d);
+	if (targets.length === 0) return;
+
+	const uid = createUserID(BigInt(state.userId));
+	for (const target of targets) {
+		const rawGuildId = target.guildId;
+		let guildId: GuildID;
+		try {
+			guildId = createGuildID(BigInt(rawGuildId));
+		} catch {
+			continue;
+		}
+		if (!(await runtime.gatewayService.hasGuildMember({guildId, userId: uid}))) {
+			continue;
+		}
+
+		const {members} = await runtime.gatewayService.listGuildMembers({guildId, limit: 1000, offset: 0});
+		const presences = members
+			.map((member) => {
+				const presence = runtime.bus.getPresence(member.user.id);
+				const isOnline = presence ? presence.status !== 'offline' : runtime.bus.hasLocalSubscriber(member.user.id);
+				if (!isOnline) return null;
+				return {
+					guild_id: rawGuildId,
+					user: member.user,
+					status: presence?.status ?? 'online',
+					afk: presence?.afk ?? false,
+					custom_status: presence?.customStatus ?? null,
+				};
+			})
+			.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+		if (op === GatewayOpcodes.REQUEST_GUILD_MEMBERS) {
+			const nonce = typeof d.nonce === 'string' ? d.nonce : undefined;
+			sendDispatch(state, 'GUILD_MEMBERS_CHUNK', {
+				guild_id: rawGuildId,
+				members,
+				chunk_index: 0,
+				chunk_count: 1,
+				presences,
+				...(nonce ? {nonce} : {}),
+			});
+			continue;
+		}
+
+		// LAZY_REQUEST (op 14) -> populate MemberSidebar groups & sorted items
+		const onlineMembers: Array<Record<string, unknown>> = [];
+		const offlineMembers: Array<Record<string, unknown>> = [];
+		for (const member of members) {
+			const presence = runtime.bus.getPresence(member.user.id);
+			const isOnline = presence ? presence.status !== 'offline' : runtime.bus.hasLocalSubscriber(member.user.id);
+			if (isOnline) {
+				onlineMembers.push({
+					member: {
+						...member,
+						presence: {
+							status: presence?.status ?? 'online',
+							custom_status: presence?.customStatus ?? null,
+						},
+					},
+				});
+			} else {
+				offlineMembers.push({
+					member: {
+						...member,
+						presence: {status: 'offline', custom_status: null},
+					},
+				});
+			}
+		}
+
+		const items: Array<Record<string, unknown>> = [];
+		const groups: Array<{id: string; count: number}> = [];
+		if (onlineMembers.length > 0) {
+			groups.push({id: 'online', count: onlineMembers.length});
+			items.push({group: {id: 'online', count: onlineMembers.length}});
+			items.push(...onlineMembers);
+		}
+		if (offlineMembers.length > 0) {
+			groups.push({id: 'offline', count: offlineMembers.length});
+			items.push({group: {id: 'offline', count: offlineMembers.length}});
+			items.push(...offlineMembers);
+		}
+
+		const listChannels = target.channelIds.length > 0 ? target.channelIds : [undefined];
+		for (const channelId of listChannels) {
+			sendDispatch(state, 'GUILD_MEMBER_LIST_UPDATE', {
+				guild_id: rawGuildId,
+				id: 'everyone',
+				...(channelId ? {channel_id: channelId} : {}),
+				member_count: members.length,
+				online_count: onlineMembers.length,
+				groups,
+				ops:
+					items.length > 0
+						? [{op: 'SYNC', range: [0, Math.min(items.length - 1, 99)], items: items.slice(0, 100)}]
+						: [],
+			});
+		}
+	}
+}
+
+export function attachSyncGatewayServer(params: {
+	server: http.Server;
+	runtime: SyncGatewayRuntimeHandle;
+}): WebSocketServer {
+	const {server, runtime} = params;
+	const wss = new WebSocketServer({noServer: true});
+
+	server.on('upgrade', (req, socket, head) => {
+		try {
+			const parsed = new URL(req.url || '/', 'http://localhost');
+			const rewrittenPath = parsed.searchParams.get('__sync_path');
+			if (rewrittenPath) {
+				parsed.searchParams.delete('__sync_path');
+				const search = parsed.searchParams.toString();
+				req.url = `${rewrittenPath}${search ? `?${search}` : ''}`;
+			}
+			const pathname = new URL(req.url || '/', 'http://localhost').pathname.replace(/\/+$/, '');
+			if (pathname === '/gateway' || pathname === '/api/gateway') {
+				wss.handleUpgrade(req, socket, head, (ws) => {
+					wss.emit('connection', ws, req);
+				});
+				return;
+			}
+		} catch {
+			// Invalid upgrade URL
+		}
+		socket.destroy();
+	});
+
+	wss.on('connection', async (ws, req) => {
+		const state: SocketState = {
+			ws,
+			sessionId: crypto.randomUUID().replace(/-/g, ''),
+			userId: null,
+			sessionIdHashBase64: null,
+			guildIds: new Set(),
+			friendIds: new Set(),
+			seq: 0,
+			clientIp: extractClientIp(req),
+			activeVoiceChannelId: null,
+			activeVoiceGuildId: null,
+			activeVoiceConnectionId: null,
+			reconnectTimer: null,
+			subscriber: null,
+		};
+
+		sendJson(ws, {
+			op: GatewayOpcodes.HELLO,
+			d: {heartbeat_interval: HEARTBEAT_INTERVAL_MS},
+		});
+
+		if (process.env.VERCEL) {
+			state.reconnectTimer = setTimeout(() => {
+				sendJson(ws, {op: GatewayOpcodes.RECONNECT, d: null});
+			}, SERVERLESS_RECONNECT_MS);
+		}
+
+		let readyCalled = false;
+		const ensureReadyOnce = async () => {
+			if (!readyCalled) {
+				readyCalled = true;
+				await runtime.ensureReady();
+			}
+		};
+
+		ws.on('message', async (raw: RawData) => {
+			let msg: {op?: number; d?: Record<string, unknown>};
+			try {
+				const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+				msg = JSON.parse(text) as {op?: number; d?: Record<string, unknown>};
+			} catch {
+				return;
+			}
+
+			try {
+				await ensureReadyOnce();
+				const d = msg.d && typeof msg.d === 'object' ? msg.d : {};
+				switch (msg.op) {
+					case GatewayOpcodes.HEARTBEAT:
+						sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
+						break;
+					case GatewayOpcodes.IDENTIFY:
+					case GatewayOpcodes.RESUME:
+						await handleIdentify(runtime, state, d);
+						break;
+					case GatewayOpcodes.PRESENCE_UPDATE: {
+						if (!state.userId) break;
+						const status = typeof d.status === 'string' ? d.status : 'online';
+						const afk = Boolean(d.afk);
+						const customStatus = d.custom_status ?? null;
+						runtime.bus.setPresence({
+							userId: state.userId,
+							status,
+							afk,
+							customStatus,
+							updatedAt: Date.now(),
+						});
+						const user = await getUserRepository().findUnique(createUserID(BigInt(state.userId)));
+						if (user) {
+							await broadcastPresenceToPeers({
+								bus: runtime.bus,
+								state,
+								userPartial: {
+									id: user.id.toString(),
+									username: user.username,
+									discriminator: user.discriminator.toString().padStart(4, '0'),
+									avatar: user.avatarHash ?? null,
+									avatar_color: user.avatarColor ?? null,
+									global_name: user.globalName ?? null,
+									bot: user.isBot,
+									system: user.isSystem,
+									flags: Number(user.flags ?? 0n),
+								},
+								status,
+								afk,
+								customStatus,
+							});
+							schedulePersistenceFlush(runtime);
+						}
+						break;
+					}
+					case GatewayOpcodes.VOICE_STATE_UPDATE:
+						await handleVoiceStateUpdate(runtime, state, d);
+						break;
+					case GatewayOpcodes.VOICE_SIGNAL:
+						await handleVoiceSignal(runtime, state, d);
+						break;
+					case GatewayOpcodes.REQUEST_GUILD_MEMBERS:
+					case GatewayOpcodes.LAZY_REQUEST:
+						await handleGuildMemberRequest(runtime, state, msg.op, d);
+						break;
+					default:
+						break;
+				}
+			} catch (error) {
+				Logger.error({error, op: msg.op}, '[SYNC Gateway] Message handling error');
+			}
+		});
+
+		ws.on('close', () => {
+			if (state.reconnectTimer) {
+				clearTimeout(state.reconnectTimer);
+				state.reconnectTimer = null;
+			}
+			if (state.subscriber) {
+				runtime.bus.unsubscribe(state.subscriber);
+				state.subscriber = null;
+			}
+			if (state.userId) {
+				const uidStr = state.userId;
+				void (async () => {
+					await leaveActiveVoice(runtime, state);
+					if (!runtime.bus.hasLocalSubscriber(uidStr)) {
+						runtime.bus.deletePresence(uidStr);
+						const user = await getUserRepository()
+							.findUnique(createUserID(BigInt(uidStr)))
+							.catch(() => null);
+						if (user) {
+							await broadcastPresenceToPeers({
+								bus: runtime.bus,
+								state,
+								userPartial: {
+									id: user.id.toString(),
+									username: user.username,
+									discriminator: user.discriminator.toString().padStart(4, '0'),
+									avatar: user.avatarHash ?? null,
+									avatar_color: user.avatarColor ?? null,
+									global_name: user.globalName ?? null,
+									bot: user.isBot,
+									system: user.isSystem,
+									flags: Number(user.flags ?? 0n),
+								},
+								status: 'offline',
+								afk: false,
+								customStatus: null,
+							});
+						}
+						schedulePersistenceFlush(runtime);
+					}
+				})().catch(() => {});
+			}
+		});
+	});
+
+	return wss;
+}

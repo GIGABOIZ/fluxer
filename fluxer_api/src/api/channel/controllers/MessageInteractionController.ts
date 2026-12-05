@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createChannelID, createMessageID, createUserID} from '@app/api/BrandedTypes';
+import {Config} from '@app/api/Config';
 import {isPersonalNotesChannelId} from '@app/api/channel/services/PersonalNotesChannelRepair';
 import {SYSTEM_USER_ID} from '@app/api/constants/Core';
 import {THREAD_FEATURE_CHANNEL_TYPES, viewerActive, viewerFromCtx} from '@app/api/experiment/ChannelThreadsGate';
@@ -275,12 +276,11 @@ export function MessageInteractionController(app: HonoApp) {
 				assertTierAllows(user, TierGatedActions.REACTION, NO_TIER_CONTEXT);
 			}
 			if (!user.isBot && user.id !== SYSTEM_USER_ID && !(user.flags & UserFlags.HAS_SESSION_STARTED)) {
-				if (Config.selfHosted) {
-					await ctx.get('userRepository').atomicUpdateFlags(
-						user.id,
-						(flags) => flags | UserFlags.HAS_SESSION_STARTED,
-					).catch(() => undefined);
-					user.flags |= UserFlags.HAS_SESSION_STARTED;
+				if (Config.instance.selfHosted) {
+					await ctx
+						.get('userRepository')
+						.patchUpsert(user.id, {flags: user.flags | UserFlags.HAS_SESSION_STARTED}, user.toRow())
+						.catch(() => undefined);
 				} else {
 					throw InputValidationError.fromCode('emoji', ValidationErrorCodes.MUST_START_SESSION_BEFORE_SENDING);
 				}

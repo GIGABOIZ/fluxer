@@ -443,6 +443,16 @@ export class CallService {
 		);
 	}
 
+	async endCall({userId, channelId}: {userId: UserID; channelId: ChannelID}): Promise<void> {
+		await this.requireCallChannel(channelId, userId);
+		const gateway = this.gatewayService as IGatewayService & {endCall?: (id: ChannelID) => Promise<void>};
+		if (typeof gateway.endCall === 'function') {
+			await gateway.endCall(channelId);
+		} else {
+			await this.gatewayService.stopRingingCallRecipients(channelId, []);
+		}
+	}
+
 	private ensureCallRegionAccessible(userId: UserID, region: string): void {
 		if (this.voiceAvailabilityService === null) {
 			return;

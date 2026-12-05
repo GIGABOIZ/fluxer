@@ -65,7 +65,7 @@ const CAMERA_BUDGET_BPS = 4_000_000;
 const MESH_VIDEO_CODEC_MIME_TYPES = ['video/H264', 'video/VP8'];
 
 export interface VoiceMeshTarget {
-	iceServers: Array<Pick<RTCIceServer, 'urls'>>;
+	iceServers: Array<RTCIceServer>;
 	guildId: string | null;
 	channelId: string;
 	connectionId: string;
@@ -168,7 +168,7 @@ export class VoiceMeshEngine extends RTCEngine {
 		return undefined;
 	}
 
-	get iceServers(): Array<Pick<RTCIceServer, 'urls'>> {
+	get iceServers(): Array<RTCIceServer> {
 		return this.target.iceServers;
 	}
 

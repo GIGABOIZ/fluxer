@@ -7,8 +7,8 @@ import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {Logger} from '@app/api/Logger';
 import type {User} from '@app/api/models/User';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 import {S3ServiceException} from '@aws-sdk/client-s3';
-import sharp from 'sharp';
 
 const OPERATOR_PASS_WALL_AVATAR_BASE_SIZE = 48;
 
@@ -67,11 +67,14 @@ export class OperatorPassWallAvatarStore {
 		const sha256 = crypto.createHash('sha256').update(source).digest('hex');
 		const key = operatorPassWallPrivateAvatarKey(sha256);
 		if (!(await this.exists(Config.s3.buckets.uploads, key))) {
-			const body = await sharp(Buffer.from(source), {animated: false})
-				.rotate()
-				.resize(PRIVATE_SIZE, PRIVATE_SIZE, {fit: 'cover', position: 'centre'})
-				.webp({quality: 92})
-				.toBuffer();
+			const sharp = await loadSharp();
+			const body = sharp
+				? await sharp(Buffer.from(source), {animated: false})
+						.rotate()
+						.resize(PRIVATE_SIZE, PRIVATE_SIZE, {fit: 'cover', position: 'centre'})
+						.webp({quality: 92})
+						.toBuffer()
+				: source;
 			await this.storage.uploadObject({bucket: Config.s3.buckets.uploads, key, body, contentType: 'image/webp'});
 		}
 		return sha256;
@@ -103,12 +106,15 @@ export class OperatorPassWallAvatarStore {
 		if (!source) {
 			return false;
 		}
+		const sharp = await loadSharp();
 		for (const size of OPERATOR_PASS_WALL_AVATAR_SIZES) {
 			const key = operatorPassWallAvatarKey(sha256, size);
 			if (await this.exists(Config.s3.buckets.cdn, key)) {
 				continue;
 			}
-			const body = await sharp(Buffer.from(source)).resize(size, size, {fit: 'cover'}).webp({quality: 90}).toBuffer();
+			const body = sharp
+				? await sharp(Buffer.from(source)).resize(size, size, {fit: 'cover'}).webp({quality: 90}).toBuffer()
+				: source;
 			await this.storage.uploadObject({bucket: Config.s3.buckets.cdn, key, body, contentType: 'image/webp'});
 		}
 		return true;

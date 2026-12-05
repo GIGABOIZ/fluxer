@@ -6,7 +6,7 @@ import { InMemoryCassandraQueryExecutor } from '../test/InMemoryCassandraQueryEx
 import type { PreparedQuery } from './CassandraTypes';
 import { Logger } from '../Logger';
 
-function serializeReplacer(_key: string, value: unknown): unknown {
+export function serializeReplacer(_key: string, value: unknown): unknown {
 	if (typeof value === 'bigint') {
 		return { __sync_type: 'bigint', value: value.toString() };
 	}
@@ -25,7 +25,7 @@ function serializeReplacer(_key: string, value: unknown): unknown {
 	return value;
 }
 
-function deserializeReviver(_key: string, value: unknown): unknown {
+export function deserializeReviver(_key: string, value: unknown): unknown {
 	if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/i.test(value)) {
 		return new Date(value);
 	}
@@ -149,11 +149,22 @@ export class PersistentDevQueryExecutor extends InMemoryCassandraQueryExecutor {
 			cql.startsWith('DELETE') ||
 			query.kvMeta?.action === 'upsert' ||
 			query.kvMeta?.action === 'patch' ||
-			query.kvMeta?.action === 'delete'
+			query.kvMeta?.action === 'delete' ||
+			query.kvMeta?.action === 'batch'
 		) {
 			this.scheduleSave();
 		}
 		return result;
+	}
+
+	override async executeBatch(
+		queries: Array<{query: string; params: object; meta?: any}>,
+		atomic?: boolean,
+	): Promise<void> {
+		await super.executeBatch(queries, atomic);
+		if (queries.length > 0) {
+			this.scheduleSave();
+		}
 	}
 
 	public flush(): void {

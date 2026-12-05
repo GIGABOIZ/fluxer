@@ -17,7 +17,6 @@ import {
 	InstanceDiscoveryUnreachableError,
 	InvalidInstanceDiscoveryDocumentError,
 } from '@fluxer/instance_bootstrap/src/Discovery';
-import {ph} from '@lingui/core/macro';
 import {Trans} from '@lingui/react/macro';
 import type React from 'react';
 import {type FormEvent, useEffect, useRef, useState} from 'react';
@@ -118,7 +117,7 @@ export function AuthRouteLoadError({error, retry}: LoadableErrorProps): React.JS
 		<div className={styles.errorContainer} data-flx="auth.flow.auth-route-load-error.container">
 			<div className={styles.errorTitle} data-flx="auth.flow.auth-route-load-error.title">
 				{discoveryError ? (
-					<Trans>Connect to {ph({productName})}</Trans>
+					`Connect to ${productName}`
 				) : (
 					<Trans>Could not load this page</Trans>
 				)}
@@ -126,21 +125,12 @@ export function AuthRouteLoadError({error, retry}: LoadableErrorProps): React.JS
 			<div className={styles.errorText} data-flx="auth.flow.auth-route-load-error.text">
 				{discoveryError ? (
 					activeTargetOrigin ? (
-						<Trans>
-							Could not reach the {ph({productName})} backend server at {ph({origin: activeTargetOrigin})}.
-							Check that the server is online, or enter another backend URL below.
-						</Trans>
+						`Could not reach the ${productName} backend server at ${activeTargetOrigin}. Check that the server is online, or enter another backend URL below.`
 					) : (
-						<Trans>
-							This web frontend is not connected to a {ph({productName})} backend server yet. Enter your
-							hosted backend URL (Railway, Render, VPS, or local server) below, or configure
-							SYNC_BACKEND_URL in Vercel.
-						</Trans>
+						`This web frontend is not connected to a ${productName} backend server yet. Enter your hosted backend URL below, or reconnect to SYNC.`
 					)
 				) : (
-					<Trans>
-						Try again, or refresh {ph({productName})} if the problem continues.
-					</Trans>
+					`Try again, or refresh ${productName} if the problem continues.`
 				)}
 			</div>
 			{discoveryError && (

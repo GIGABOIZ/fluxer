@@ -1,12 +1,55 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
-  "buildCommand": "pnpm --filter fluxer_app build",
+  "fluid": true,
+  "buildCommand": "pnpm --filter fluxer_app build && pnpm --filter fluxer_api build:vercel",
   "outputDirectory": "fluxer_app/dist",
   "framework": null,
+  "functions": {
+    "api/server.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "api/dist/**"
+    }
+  },
   "rewrites": [
     {
-      "source": "/((?!assets/|web/).*)",
+      "source": "/.well-known/fluxer",
+      "destination": "/api/server?__sync_path=/.well-known/fluxer"
+    },
+    {
+      "source": "/_health",
+      "destination": "/api/server?__sync_path=/_health"
+    },
+    {
+      "source": "/_metrics",
+      "destination": "/api/server?__sync_path=/_metrics"
+    },
+    {
+      "source": "/gateway",
+      "destination": "/api/server?__sync_path=/gateway"
+    },
+    {
+      "source": "/gateway/:path*",
+      "destination": "/api/server?__sync_path=/gateway/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/server?__sync_path=/api/:path*"
+    },
+    {
+      "source": "/v1/:path*",
+      "destination": "/api/server?__sync_path=/v1/:path*"
+    },
+    {
+      "source": "/media/:path*",
+      "destination": "/api/server?__sync_path=/media/:path*"
+    },
+    {
+      "source": "/upload-relay/:path*",
+      "destination": "/api/server?__sync_path=/upload-relay/:path*"
+    },
+    {
+      "source": "/((?!assets/|web/|api/|manifest\\.json$|sw\\.js$).*)",
       "destination": "/index.html"
     }
   ],

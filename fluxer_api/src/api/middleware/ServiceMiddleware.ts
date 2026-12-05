@@ -976,6 +976,10 @@ class RequestServices implements RequestScopedServices {
 	}
 }
 
+export function createGatewayRpcService(apiContext: ApiContext, requestCache: RequestCache): RpcService {
+	return new RequestServices(apiContext, null, requestCache).rpcService;
+}
+
 export const ServiceMiddleware = createMiddleware<HonoEnv>(async (ctx, next) => {
 	const apiContext = createApiContext({
 		requestId: ctx.get('requestId') ?? crypto.randomUUID(),

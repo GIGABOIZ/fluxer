@@ -12,12 +12,12 @@ import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import type {User} from '@app/api/models/User';
 import {awaitAll} from '@app/api/utils/ConcurrencyUtils';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 import {type AssetKind, getPolicy} from '@fluxer/constants/src/AssetFormatPolicy';
 import {AVATAR_MAX_SIZE} from '@fluxer/constants/src/LimitConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {ms} from 'itty-time';
-import sharp from 'sharp';
 
 type AssetType =
 	| 'avatar'
@@ -202,7 +202,8 @@ export class EntityAssetService {
 		let uploadBuffer: Uint8Array = imageBuffer;
 		try {
 			const isJpeg = format === 'jpg' || format === 'jpeg';
-			const stripped = isJpeg
+			const sharp = isJpeg ? await loadSharp() : null;
+			const stripped = sharp
 				? await sharp(imageBuffer).jpeg({quality: 100}).toBuffer()
 				: await this.mediaService.stripImageMetadata(imageBuffer);
 			if (stripped) {

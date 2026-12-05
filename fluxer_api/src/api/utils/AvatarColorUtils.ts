@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import sharp from 'sharp';
+import {loadSharp} from '@app/api/utils/OptionalSharp';
 
 const FALLBACK_AVATAR_COLOR = 0x4641d9;
 const LOW_CHROMA_THRESHOLD = 18;
@@ -80,6 +80,10 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
 
 export async function deriveDominantAvatarColor(imageBuffer: Uint8Array): Promise<number> {
 	try {
+		const sharp = await loadSharp();
+		if (!sharp) {
+			return FALLBACK_AVATAR_COLOR;
+		}
 		const {data, info} = await sharp(Buffer.from(imageBuffer))
 			.resize(64, 64, {fit: 'inside'})
 			.ensureAlpha()

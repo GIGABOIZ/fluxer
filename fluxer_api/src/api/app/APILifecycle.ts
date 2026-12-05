@@ -180,10 +180,15 @@ function scheduleSearchInitRetry(
 	}, delay);
 }
 
+export interface LifecycleInitOptions {
+	enableBackgroundQueue?: boolean;
+}
+
 export function createInitializer(
 	config: APIConfig,
 	logger: LoggerInterface,
 	dependencies: ServiceSingletonDependencies = {},
+	options: LifecycleInitOptions = {},
 ): () => Promise<void> {
 	return async (): Promise<void> => {
 		try {
@@ -270,7 +275,8 @@ export function createInitializer(
 			logger.info('Service singletons initialized');
 			await getCustomBadgeCatalog().initialize();
 			logger.info('Custom badge catalog initialized');
-			if (!config.dev.testModeEnabled) {
+			const enableBackgroundQueue = options.enableBackgroundQueue ?? true;
+			if (!config.dev.testModeEnabled && enableBackgroundQueue) {
 				jsConnectionManager = new JetStreamConnectionManager({
 					url: config.nats.jetStreamUrl,
 					token: config.nats.authToken || undefined,

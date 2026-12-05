@@ -4,6 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "node scripts/build.mjs",
+		"build:vercel": "node scripts/build-vercel.mjs",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit",
 		"dev": "tsx watch --clear-screen=false src/AppEntrypoint.ts",
@@ -90,10 +91,12 @@
 		"uint8array-extras": "catalog:",
 		"undici": "catalog:",
 		"validator": "catalog:",
+		"ws": "^8.23.1",
 		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"@types/archiver": "catalog:",
+		"@types/ws": "^8.18.2",
 		"esbuild": "catalog:",
 		"fflate": "^0.8.3",
 		"msw": "catalog:",

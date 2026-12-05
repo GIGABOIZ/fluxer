@@ -16,7 +16,7 @@ interface VoiceServerUpdateSfuPayload {
 
 interface VoiceServerUpdateP2pPayload {
 	p2p: true;
-	ice_servers: Array<Pick<RTCIceServer, 'urls'>>;
+	ice_servers: Array<RTCIceServer>;
 	connection_id: string;
 	guild_id?: string;
 	channel_id?: string;

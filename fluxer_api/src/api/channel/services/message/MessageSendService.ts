@@ -283,12 +283,10 @@ export class MessageSendService {
 		data: MessageRequest;
 	}): Promise<void> {
 		if (!user.isBot && user.id !== SYSTEM_USER_ID && !(user.flags & UserFlags.HAS_SESSION_STARTED)) {
-			if (Config.selfHosted) {
-				await this.deps.userRepository.atomicUpdateFlags(
-					user.id,
-					(flags) => flags | UserFlags.HAS_SESSION_STARTED,
-				).catch(() => undefined);
-				user.flags |= UserFlags.HAS_SESSION_STARTED;
+			if (Config.instance.selfHosted) {
+				await this.deps.userRepository
+					.patchUpsert(user.id, {flags: user.flags | UserFlags.HAS_SESSION_STARTED}, user.toRow())
+					.catch(() => undefined);
 			} else {
 				throw InputValidationError.fromCode('content', ValidationErrorCodes.MUST_START_SESSION_BEFORE_SENDING);
 			}
@@ -634,12 +632,10 @@ export class MessageSendService {
 			channelId,
 		});
 		if (!user.isBot && user.id !== SYSTEM_USER_ID && !(user.flags & UserFlags.HAS_SESSION_STARTED)) {
-			if (Config.selfHosted) {
-				await this.deps.userRepository.atomicUpdateFlags(
-					user.id,
-					(flags) => flags | UserFlags.HAS_SESSION_STARTED,
-				).catch(() => undefined);
-				user.flags |= UserFlags.HAS_SESSION_STARTED;
+			if (Config.instance.selfHosted) {
+				await this.deps.userRepository
+					.patchUpsert(user.id, {flags: user.flags | UserFlags.HAS_SESSION_STARTED}, user.toRow())
+					.catch(() => undefined);
 			} else {
 				throw InputValidationError.fromCode('content', ValidationErrorCodes.MUST_START_SESSION_BEFORE_SENDING);
 			}
