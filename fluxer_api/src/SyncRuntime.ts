@@ -54,7 +54,16 @@ import {VOICE_P2P_MAX_PARTICIPANTS} from '@fluxer/constants/src/LimitConstants';
 import {DEFAULT_VOICE_P2P_CONFIG} from '@fluxer/schema/src/domains/admin/VoiceP2pSchemas';
 
 interface SyncStorageExtras {
-	resolveMediaBuffer?: (rawPath: string) => Promise<{buffer: Buffer; contentType: string; etag?: string} | null>;
+	resolveMediaBuffer?: (
+		rawPath: string,
+	) => Promise<{buffer?: Buffer; redirectUrl?: string; contentType: string; etag?: string} | null>;
+	uploadPart?: (params: {
+		bucket: string;
+		key: string;
+		uploadId: string;
+		partNumber: number;
+		body: Buffer;
+	}) => Promise<string>;
 }
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -134,32 +143,109 @@ function applyOriginDiscoveryEndpoints(
 	};
 }
 
+function parseVerifiedRelayToken(
+	token: string,
+): {b: string; k: string; u?: string; p?: number; ct?: string; mb?: number; e?: number} | null {
+	try {
+		const [payloadB64, sigB64] = token.split('.');
+		if (!payloadB64 || !sigB64) return null;
+		const secret = Buffer.from(Config.mediaProxy.uploadRelay.relaySecretBase64, 'base64');
+		const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+		if (
+			sigB64.length !== expectedSig.length ||
+			!crypto.timingSafeEqual(Buffer.from(sigB64), Buffer.from(expectedSig))
+		) {
+			return null;
+		}
+		const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+			b?: string;
+			k?: string;
+			u?: string;
+			p?: number;
+			ct?: string;
+			mb?: number;
+			e?: number;
+		};
+		if (!payload.b || !payload.k) return null;
+		if (payload.e && Math.floor(Date.now() / 1000) > payload.e + 60) return null;
+		return {
+			b: payload.b,
+			k: payload.k,
+			u: payload.u,
+			p: payload.p,
+			ct: payload.ct,
+			mb: payload.mb,
+			e: payload.e,
+		};
+	} catch {
+		return null;
+	}
+}
+
 function registerSyncMediaAndRelayRoutes(
 	app: HonoApp,
 	storageService: IStorageService & SyncStorageExtras,
 ): void {
 	const handleUploadRelay = async (ctx: Context<HonoEnv>) => {
 		const reqUrl = new URL(ctx.req.url);
+		const tokenParam = reqUrl.searchParams.get('t');
+		const tokenPayload = tokenParam ? parseVerifiedRelayToken(tokenParam) : null;
+		if (tokenParam && !tokenPayload) {
+			return ctx.json({code: 'INVALID_RELAY_TOKEN', message: 'Invalid or expired upload relay token'}, 403);
+		}
+
 		const prefixMatch = /^\/(?:api\/v1|api|v1)?\/?upload-relay\/([^/]+)\/(.+)$/.exec(reqUrl.pathname);
-		const bucket = prefixMatch?.[1] || ctx.req.param('bucket') || Config.s3.buckets.uploads;
-		const key = decodeURIComponent(prefixMatch?.[2] || ctx.req.param('key') || '');
+		const bucket = tokenPayload?.b || prefixMatch?.[1] || ctx.req.param('bucket') || Config.s3.buckets.uploads;
+		const key = decodeURIComponent(tokenPayload?.k || prefixMatch?.[2] || ctx.req.param('key') || '');
 		if (!key) {
 			return ctx.json({code: 'INVALID_UPLOAD_KEY', message: 'Missing object key'}, 400);
 		}
 		const body = Buffer.from(await ctx.req.arrayBuffer());
-		const contentType = ctx.req.header('content-type') || inferMimeType(key);
-		await storageService.uploadObject({
-			bucket,
-			key,
-			body,
-			contentType,
+		if (tokenPayload?.mb && body.byteLength > tokenPayload.mb) {
+			return ctx.json({code: 'PAYLOAD_TOO_LARGE', message: 'Upload exceeds signed limit'}, 413);
+		}
+		const uploadId = tokenPayload?.u || reqUrl.searchParams.get('uploadId') || undefined;
+		const partNumRaw = tokenPayload?.p ?? reqUrl.searchParams.get('partNumber');
+		const partNumber = partNumRaw != null ? Number(partNumRaw) : undefined;
+		const contentType = tokenPayload?.ct || ctx.req.header('content-type') || inferMimeType(key);
+
+		let etag: string;
+		if (
+			uploadId &&
+			partNumber &&
+			Number.isInteger(partNumber) &&
+			partNumber > 0 &&
+			storageService.uploadPart
+		) {
+			etag = await storageService.uploadPart({
+				bucket,
+				key,
+				uploadId,
+				partNumber,
+				body,
+			});
+		} else {
+			await storageService.uploadObject({
+				bucket,
+				key,
+				body,
+				contentType,
+			});
+			etag = `"${crypto.createHash('md5').update(body).digest('hex')}"`;
+		}
+		return ctx.json({ok: true, bucket, key, etag}, 200, {
+			ETag: etag,
+			'Access-Control-Allow-Origin': '*',
+			'Access-Control-Expose-Headers': 'ETag',
 		});
-		const etag = `"${crypto.createHash('md5').update(body).digest('hex')}"`;
-		return ctx.json({ok: true, bucket, key, etag}, 200, {ETag: etag});
 	};
 
 	app.put('/upload-relay/:bucket/:key{.+}', handleUploadRelay);
 	app.post('/upload-relay/:bucket/:key{.+}', handleUploadRelay);
+	app.put('/v1/relay/:key{.+}', handleUploadRelay);
+	app.post('/v1/relay/:key{.+}', handleUploadRelay);
+	app.put('/relay/:key{.+}', handleUploadRelay);
+	app.post('/relay/:key{.+}', handleUploadRelay);
 
 	app.get('/media/:path{.+}', async (ctx) => {
 		const reqUrl = new URL(ctx.req.url);
@@ -168,7 +254,7 @@ function registerSyncMediaAndRelayRoutes(
 			return ctx.body(null, 404);
 		}
 
-		let resolved: {buffer: Buffer; contentType: string; etag?: string} | null = null;
+		let resolved: {buffer?: Buffer; redirectUrl?: string; contentType: string; etag?: string} | null = null;
 		if (typeof storageService.resolveMediaBuffer === 'function') {
 			resolved = await storageService.resolveMediaBuffer(rawPath);
 		}
@@ -232,6 +318,18 @@ function registerSyncMediaAndRelayRoutes(
 			return ctx.json({code: 'UNKNOWN_MEDIA', message: 'Media not found'}, 404);
 		}
 
+		if (resolved.redirectUrl && !resolved.buffer) {
+			return new Response(null, {
+				status: 302,
+				headers: {
+					Location: resolved.redirectUrl,
+					'Cache-Control': 'public, max-age=3600',
+					'Access-Control-Allow-Origin': '*',
+					...(resolved.etag ? {ETag: resolved.etag} : {}),
+				},
+			});
+		}
+
 		const headers: Record<string, string> = {
 			'Content-Type': resolved.contentType,
 			'Cache-Control': 'public, max-age=31536000, immutable',
@@ -242,7 +340,7 @@ function registerSyncMediaAndRelayRoutes(
 		if (resolved.etag && ifNoneMatch && ifNoneMatch === resolved.etag) {
 			return new Response(null, {status: 304, headers});
 		}
-		return new Response(resolved.buffer, {status: 200, headers});
+		return new Response(resolved.buffer ?? Buffer.alloc(0), {status: 200, headers});
 	});
 }
 
@@ -283,9 +381,11 @@ export class SyncRuntime {
 		setInjectedGatewayService(this.gatewayService);
 		setInjectedWorkerService(new NoopWorkerService());
 
-		const storageService: IStorageService & SyncStorageExtras = isVercelBlobConfigured()
-			? new VercelBlobStorageService()
-			: (new CatboxStorageService() as unknown as IStorageService & SyncStorageExtras);
+		const storageBackend = process.env.SYNC_STORAGE_BACKEND?.trim().toLowerCase();
+		const storageService: IStorageService & SyncStorageExtras =
+			storageBackend === 'blob' && isVercelBlobConfigured()
+				? new VercelBlobStorageService()
+				: (new CatboxStorageService() as unknown as IStorageService & SyncStorageExtras);
 		setInjectedStorageService(storageService);
 		setInjectedMediaService(new TestMediaService(storageService));
 

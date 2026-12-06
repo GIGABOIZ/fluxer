@@ -2,24 +2,114 @@
 
 import crypto, {createHash} from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path, {dirname} from 'node:path';
 import {Readable} from 'node:stream';
 import {fileURLToPath} from 'node:url';
 import {Config} from '@app/api/Config';
 import {
+	deleteOneOrMany,
+	fetchMany,
+	fetchOne,
+	hasDatabaseQueryExecutor,
+	upsertOne,
+} from '@app/api/database/CassandraQueryExecution';
+import {defineTable} from '@app/api/database/CassandraTableDsl';
+import {
 	type IStorageService,
 	StorageObjectListingOverflowError,
-	StorageObjectRangeNotSatisfiableError,
 } from '@app/api/infrastructure/IStorageService';
+import {
+	expandMediaPathCandidates,
+	inferMimeTypeFromBuffer,
+} from '@app/api/infrastructure/VercelBlobStorageService';
+import {Logger} from '@app/api/Logger';
 import {compareText} from '@app/api/utils/StringComparison';
 import {S3ServiceException} from '@aws-sdk/client-s3';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const OBJECT_ID_SEPARATOR = '\u0000';
-const CATBOX_API_ENDPOINT = 'https://catbox.moe/user/api.php';
-const PERSIST_FILE_PATH = path.resolve(__dirname, '../../../.sync_data/catbox_objects.json');
+const LEGACY_OBJECT_ID_SEPARATOR = '\u0000';
+const MULTIPART_PART_BUCKET = '__sync_catbox_parts';
+const MAX_RAM_CACHE_BYTES = 4 * 1024 * 1024;
+const DIRECT_REDIRECT_THRESHOLD_BYTES = 4 * 1024 * 1024;
+const DB_LIST_CACHE_TTL_MS = 500;
+
+interface SyncCatboxObjectRow {
+	object_id: string;
+	bucket: string;
+	key: string;
+	url: string;
+	size: number;
+	content_type: string;
+	etag: string;
+	sha256: string;
+	last_modified: string;
+}
+
+const SYNC_CATBOX_OBJECT_COLUMNS = [
+	'object_id',
+	'bucket',
+	'key',
+	'url',
+	'size',
+	'content_type',
+	'etag',
+	'sha256',
+	'last_modified',
+] as const satisfies ReadonlyArray<keyof SyncCatboxObjectRow>;
+
+const SyncCatboxObjects = defineTable<SyncCatboxObjectRow, 'object_id'>({
+	name: 'sync_catbox_objects',
+	columns: SYNC_CATBOX_OBJECT_COLUMNS,
+	primaryKey: ['object_id'],
+});
+
+const GET_CATBOX_OBJECT_QUERY = SyncCatboxObjects.select({
+	where: SyncCatboxObjects.where.eq('object_id'),
+	limit: 1,
+});
+const LIST_CATBOX_OBJECTS_QUERY = SyncCatboxObjects.select();
+
+function normalizeBucket(bucket: string): string {
+	return bucket.replace(/^\/+|\/+$/g, '');
+}
+
+function normalizeKey(key: string): string {
+	return key.replace(/^\/+/, '');
+}
+
+function objectIdFor(bucket: string, key: string): string {
+	return `${normalizeBucket(bucket)}:${normalizeKey(key)}`;
+}
+
+function getCatboxEndpoint(): string {
+	return process.env.SYNC_CATBOX_API_URL?.trim() || 'https://catbox.moe/user/api.php';
+}
+
+function getCatboxUserhash(): string | undefined {
+	return process.env.SYNC_CATBOX_USERHASH?.trim() || process.env.FLUXER_CATBOX_USERHASH?.trim() || undefined;
+}
+
+function resolveCatboxPersistPath(): string {
+	if (process.env.SYNC_DATA_DIR?.trim()) {
+		return path.resolve(process.env.SYNC_DATA_DIR.trim(), 'catbox_objects.json');
+	}
+	if (process.env.VERCEL) {
+		return path.join(os.tmpdir(), '.sync_data', 'catbox_objects.json');
+	}
+	return path.resolve(process.cwd(), '.sync_data', 'catbox_objects.json');
+}
+
+function resolveCatboxLoadPaths(): Array<string> {
+	const primary = resolveCatboxPersistPath();
+	if (process.env.VERCEL || process.env.SYNC_DATA_DIR?.trim()) {
+		return [primary];
+	}
+	const legacy = path.resolve(__dirname, '../../../.sync_data/catbox_objects.json');
+	return legacy === primary ? [primary] : [primary, legacy];
+}
 
 export interface CatboxStoredObject {
 	bucket: string;
@@ -30,6 +120,33 @@ export interface CatboxStoredObject {
 	etag: string;
 	sha256: string;
 	lastModified: string;
+}
+
+function rowToStoredObject(row: SyncCatboxObjectRow): CatboxStoredObject {
+	return {
+		bucket: row.bucket,
+		key: row.key,
+		url: row.url,
+		size: Number(row.size),
+		contentType: row.content_type || 'application/octet-stream',
+		etag: row.etag || '',
+		sha256: row.sha256 || '',
+		lastModified: row.last_modified || new Date().toISOString(),
+	};
+}
+
+function storedObjectToRow(obj: CatboxStoredObject): SyncCatboxObjectRow {
+	return {
+		object_id: objectIdFor(obj.bucket, obj.key),
+		bucket: normalizeBucket(obj.bucket),
+		key: normalizeKey(obj.key),
+		url: obj.url,
+		size: obj.size,
+		content_type: obj.contentType,
+		etag: obj.etag,
+		sha256: obj.sha256,
+		last_modified: obj.lastModified,
+	};
 }
 
 function computeEtag(data: Uint8Array): string {
@@ -59,7 +176,7 @@ async function streamToBuffer(readable: Readable): Promise<Buffer> {
 
 export class CatboxStorageService implements IStorageService {
 	private objects: Map<string, CatboxStoredObject> = new Map();
-	private ramCache: Map<string, { buffer: Buffer; contentType: string }> = new Map();
+	private ramCache: Map<string, { buffer: Buffer; contentType: string; etag?: string }> = new Map();
 	private multipartUploads: Map<
 		string,
 		{
@@ -69,30 +186,48 @@ export class CatboxStorageService implements IStorageService {
 			contentType?: string;
 		}
 	> = new Map();
-	private saveTimer: NodeJS.Timeout | null = null;
+	private lastDbSyncAt = 0;
 
 	constructor() {
 		this.loadFromDisk();
 	}
 
 	private loadFromDisk(): void {
-		try {
-			if (fs.existsSync(PERSIST_FILE_PATH)) {
-				const raw = fs.readFileSync(PERSIST_FILE_PATH, 'utf-8');
-				const data = JSON.parse(raw) as Record<string, CatboxStoredObject>;
-				for (const [k, v] of Object.entries(data)) {
-					this.objects.set(k, v);
+		for (const filePath of resolveCatboxLoadPaths()) {
+			try {
+				if (!fs.existsSync(filePath)) {
+					continue;
 				}
-				console.log(`[CatboxStorageService] Loaded ${this.objects.size} stored file mappings from disk.`);
+				const raw = fs.readFileSync(filePath, 'utf-8');
+				const data = JSON.parse(raw) as Record<string, CatboxStoredObject>;
+				for (const [rawKey, v] of Object.entries(data)) {
+					if (!v || !v.url) continue;
+					let bucket = v.bucket;
+					let key = v.key;
+					if ((!bucket || !key) && rawKey.includes(LEGACY_OBJECT_ID_SEPARATOR)) {
+						const parts = rawKey.split(LEGACY_OBJECT_ID_SEPARATOR);
+						bucket = bucket || parts[0] || 'default';
+						key = key || parts.slice(1).join(LEGACY_OBJECT_ID_SEPARATOR);
+					}
+					if (!bucket || !key) continue;
+					const normalized: CatboxStoredObject = {
+						...v,
+						bucket: normalizeBucket(bucket),
+						key: normalizeKey(key),
+					};
+					this.objects.set(objectIdFor(normalized.bucket, normalized.key), normalized);
+				}
+				return;
+			} catch (err) {
+				Logger.warn({err, filePath}, '[CatboxStorageService] Could not load persisted catbox_objects.json');
 			}
-		} catch (err) {
-			console.warn('[CatboxStorageService] Could not load persisted catbox_objects.json:', err);
 		}
 	}
 
 	private saveToDisk(): void {
 		try {
-			const dir = path.dirname(PERSIST_FILE_PATH);
+			const filePath = resolveCatboxPersistPath();
+			const dir = path.dirname(filePath);
 			if (!fs.existsSync(dir)) {
 				fs.mkdirSync(dir, {recursive: true});
 			}
@@ -100,52 +235,200 @@ export class CatboxStorageService implements IStorageService {
 			for (const [k, v] of this.objects.entries()) {
 				data[k] = v;
 			}
-			fs.writeFileSync(PERSIST_FILE_PATH, JSON.stringify(data, null, 2), 'utf-8');
+			fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
 		} catch (err) {
-			console.error('[CatboxStorageService] Failed to persist catbox objects:', err);
+			Logger.warn({err}, '[CatboxStorageService] Failed to persist catbox objects to local disk');
 		}
 	}
 
-	private lookupInMemory(keyOrPath: string): string | null {
-		for (const obj of this.objects.values()) {
-			if (obj.key === keyOrPath || keyOrPath.endsWith(obj.key) || obj.key.endsWith(keyOrPath)) {
-				return obj.url;
+	private async syncAllFromDatabase(force = false): Promise<void> {
+		if (!hasDatabaseQueryExecutor()) return;
+		if (!force && Date.now() - this.lastDbSyncAt < DB_LIST_CACHE_TTL_MS) return;
+		try {
+			const rows = await fetchMany<SyncCatboxObjectRow>(LIST_CATBOX_OBJECTS_QUERY.bind({}));
+			this.lastDbSyncAt = Date.now();
+			for (const row of rows) {
+				const obj = rowToStoredObject(row);
+				this.objects.set(objectIdFor(obj.bucket, obj.key), obj);
+			}
+		} catch (err) {
+			Logger.warn({err}, '[CatboxStorageService] Failed to sync object index from database');
+		}
+	}
+
+	private async getStoredObject(bucket: string, key: string): Promise<CatboxStoredObject | null> {
+		const id = objectIdFor(bucket, key);
+		const local = this.objects.get(id);
+		if (local) return local;
+		if (hasDatabaseQueryExecutor()) {
+			try {
+				const row = await fetchOne<SyncCatboxObjectRow>(GET_CATBOX_OBJECT_QUERY.bind({object_id: id}));
+				if (row) {
+					const obj = rowToStoredObject(row);
+					this.objects.set(id, obj);
+					return obj;
+				}
+			} catch (err) {
+				Logger.warn({err, id}, '[CatboxStorageService] Failed to lookup object in database');
 			}
 		}
-		const segments = keyOrPath.split('/');
-		const filename = segments[segments.length - 1];
+		return null;
+	}
+
+	private async persistStoredObject(obj: CatboxStoredObject): Promise<void> {
+		const normalized: CatboxStoredObject = {
+			...obj,
+			bucket: normalizeBucket(obj.bucket),
+			key: normalizeKey(obj.key),
+		};
+		this.objects.set(objectIdFor(normalized.bucket, normalized.key), normalized);
+		this.saveToDisk();
+		if (hasDatabaseQueryExecutor()) {
+			await upsertOne(SyncCatboxObjects.insert(storedObjectToRow(normalized)));
+		}
+	}
+
+	private async removeStoredObject(bucket: string, key: string): Promise<void> {
+		const id = objectIdFor(bucket, key);
+		const cleanKey = normalizeKey(key);
+		this.objects.delete(id);
+		this.ramCache.delete(cleanKey);
+		this.ramCache.delete(`${normalizeBucket(bucket)}/${cleanKey}`);
+		this.saveToDisk();
+		if (hasDatabaseQueryExecutor()) {
+			await deleteOneOrMany(SyncCatboxObjects.deleteByPk({object_id: id}));
+		}
+	}
+
+	private lookupInMemory(keyOrPath: string): CatboxStoredObject | null {
+		const clean = normalizeKey(keyOrPath);
 		for (const obj of this.objects.values()) {
-			if (obj.key.endsWith(`/${filename}`) || obj.key === filename) {
-				return obj.url;
+			if (obj.bucket === MULTIPART_PART_BUCKET) continue;
+			if (obj.key === clean || clean.endsWith(`/${obj.key}`) || obj.key.endsWith(`/${clean}`) || obj.key.endsWith(clean)) {
+				return obj;
+			}
+		}
+		const filename = path.posix.basename(clean);
+		if (filename) {
+			for (const obj of this.objects.values()) {
+				if (obj.bucket === MULTIPART_PART_BUCKET) continue;
+				if (obj.key === filename || obj.key.endsWith(`/${filename}`)) {
+					return obj;
+				}
 			}
 		}
 		return null;
 	}
 
 	/**
-	 * In-memory RAM buffer for instant playback without writing to disk
+	 * In-memory RAM buffer for instant playback without redundant fetches
 	 */
-	getInMemoryBuffer(keyOrPath: string): { buffer: Buffer; contentType: string } | null {
+	getInMemoryBuffer(keyOrPath: string): { buffer: Buffer; contentType: string; etag?: string } | null {
+		const clean = normalizeKey(keyOrPath);
 		for (const [k, v] of this.ramCache.entries()) {
-			if (k === keyOrPath || keyOrPath.endsWith(k) || k.endsWith(keyOrPath)) {
-				return v;
-			}
-		}
-		const filename = path.basename(keyOrPath);
-		for (const [k, v] of this.ramCache.entries()) {
-			if (k.endsWith(`/${filename}`) || k === filename) {
+			if (k === clean || clean.endsWith(`/${k}`) || k.endsWith(`/${clean}`) || k.endsWith(clean)) {
 				return v;
 			}
 		}
 		return null;
 	}
 
-	setInMemoryBuffer(key: string, buffer: Buffer, contentType: string): void {
-		if (this.ramCache.size > 50) {
+	setInMemoryBuffer(key: string, buffer: Buffer, contentType: string, etag?: string): void {
+		if (buffer.byteLength > MAX_RAM_CACHE_BYTES) {
+			return;
+		}
+		const clean = normalizeKey(key);
+		if (this.ramCache.size > 60) {
 			const firstKey = this.ramCache.keys().next().value;
 			if (firstKey) this.ramCache.delete(firstKey);
 		}
-		this.ramCache.set(key, { buffer, contentType });
+		this.ramCache.set(clean, { buffer, contentType, etag });
+	}
+
+	async resolveMediaBuffer(
+		rawPath: string,
+	): Promise<{ buffer?: Buffer; redirectUrl?: string; contentType: string; etag?: string } | null> {
+		const pathCandidates = expandMediaPathCandidates(rawPath);
+		for (const candidate of pathCandidates) {
+			const cached = this.getInMemoryBuffer(candidate);
+			if (cached) {
+				const contentType =
+					cached.contentType !== 'application/octet-stream'
+						? cached.contentType
+						: inferMimeTypeFromBuffer(cached.buffer, rawPath);
+				return { buffer: cached.buffer, contentType, etag: cached.etag };
+			}
+		}
+
+		const bucketCandidates = [
+			Config.s3.buckets.cdn,
+			Config.s3.buckets.uploads,
+			'avatars',
+			'fluxer',
+			'cdn',
+			'uploads',
+			'attachments',
+		].filter((value, index, self) => Boolean(value) && self.indexOf(value) === index);
+
+		const lookups: Array<{ bucket: string; key: string }> = [];
+		for (const candidate of pathCandidates) {
+			for (const bucket of bucketCandidates) {
+				lookups.push({ bucket, key: candidate });
+			}
+			const slashIdx = candidate.indexOf('/');
+			if (slashIdx > 0) {
+				lookups.push({ bucket: candidate.slice(0, slashIdx), key: candidate.slice(slashIdx + 1) });
+			}
+		}
+
+		let matched: CatboxStoredObject | null = null;
+		const exactResults = await Promise.all(lookups.map((item) => this.getStoredObject(item.bucket, item.key)));
+		matched = exactResults.find((item): item is CatboxStoredObject => item !== null) ?? null;
+
+		if (!matched) {
+			for (const candidate of pathCandidates) {
+				matched = this.lookupInMemory(candidate);
+				if (matched) break;
+			}
+		}
+
+		if (!matched && hasDatabaseQueryExecutor()) {
+			await this.syncAllFromDatabase(true);
+			const refreshedResults = await Promise.all(lookups.map((item) => this.getStoredObject(item.bucket, item.key)));
+			matched = refreshedResults.find((item): item is CatboxStoredObject => item !== null) ?? null;
+			if (!matched) {
+				for (const candidate of pathCandidates) {
+					matched = this.lookupInMemory(candidate);
+					if (matched) break;
+				}
+			}
+		}
+
+		if (!matched) {
+			return null;
+		}
+
+		if (process.env.VERCEL && matched.size > DIRECT_REDIRECT_THRESHOLD_BYTES) {
+			return {
+				redirectUrl: matched.url,
+				contentType: matched.contentType,
+				etag: matched.etag,
+			};
+		}
+
+		const res = await fetch(matched.url).catch(() => null);
+		if (!res || !res.ok) {
+			return null;
+		}
+		const buffer = Buffer.from(await res.arrayBuffer());
+		const inferred = inferMimeTypeFromBuffer(buffer, rawPath);
+		const contentType =
+			inferred !== 'application/octet-stream'
+				? inferred
+				: matched.contentType || res.headers.get('content-type') || 'application/octet-stream';
+		const etag = matched.etag || computeEtag(buffer);
+		this.setInMemoryBuffer(`${matched.bucket}/${matched.key}`, buffer, contentType, etag);
+		return { buffer, contentType, etag };
 	}
 
 	/**
@@ -205,29 +488,54 @@ export class CatboxStorageService implements IStorageService {
 			this.loadFromDisk();
 			match = this.lookupInMemory(keyOrPath);
 		}
-		return match;
+		return match?.url ?? null;
 	}
 
 	private async uploadToCatbox(bytes: Uint8Array, filename: string): Promise<string> {
 		const form = new FormData();
 		form.append('reqtype', 'fileupload');
+		const userhash = getCatboxUserhash();
+		if (userhash) {
+			form.append('userhash', userhash);
+		}
 		const blob = new Blob([Buffer.from(bytes)]);
 		form.append('fileToUpload', blob, filename);
 
-		console.log(`[CatboxStorageService] Uploading ${filename} (${bytes.length} bytes) to Catbox...`);
-		const response = await fetch(CATBOX_API_ENDPOINT, {
+		Logger.info({filename, byteLength: bytes.length}, '[CatboxStorageService] Uploading object to Catbox');
+		const response = await fetch(getCatboxEndpoint(), {
 			method: 'POST',
 			body: form,
 		});
 
 		const rawText = (await response.text()).trim();
 		if (rawText.startsWith('http://') || rawText.startsWith('https://')) {
-			console.log(`[CatboxStorageService] Successfully uploaded ${filename} -> ${rawText}`);
+			if (bytes.length > 0) {
+				try {
+					const verifyRes = await fetch(rawText, {method: 'HEAD'});
+					const contentLen = verifyRes.headers.get('content-length');
+					if (verifyRes.ok && contentLen === '0') {
+						throw new Error(
+							`Catbox returned a 0-byte file (${rawText}) for non-empty upload (${bytes.length} bytes)`,
+						);
+					}
+				} catch (verifyErr) {
+					if (verifyErr instanceof Error && verifyErr.message.includes('0-byte file')) {
+						throw verifyErr;
+					}
+				}
+			}
+			Logger.info({filename, url: rawText}, '[CatboxStorageService] Uploaded object to Catbox');
 			return rawText;
 		}
 
 		if (!response.ok) {
 			throw new Error(`Catbox upload failed with status ${response.status}: ${rawText}`);
+		}
+
+		if (!rawText) {
+			throw new Error(
+				'Catbox upload returned an empty response (catbox.moe uploads may be paused or experiencing storage issues)',
+			);
 		}
 
 		throw new Error(`Catbox returned invalid response: ${rawText}`);
@@ -240,36 +548,34 @@ export class CatboxStorageService implements IStorageService {
 		contentType?: string;
 		expiresAt?: Date;
 	}): Promise<void> {
-		let data: Uint8Array;
-		if (params.body instanceof Uint8Array) {
-			data = params.body;
-		} else {
-			data = await streamToBuffer(params.body);
-		}
-
-		const filename = path.basename(params.key) || 'attachment.bin';
+		const data = params.body instanceof Uint8Array ? params.body : await streamToBuffer(params.body);
+		const cleanBucket = normalizeBucket(params.bucket);
+		const cleanKey = normalizeKey(params.key);
+		const filename = path.posix.basename(cleanKey) || 'attachment.bin';
 		const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
-		const inferred = this.inferMimeType(filename);
-		const cType = (!params.contentType || params.contentType === 'application/octet-stream')
-			? (inferred !== 'application/octet-stream' ? inferred : (params.contentType || 'application/octet-stream'))
-			: params.contentType;
-		this.setInMemoryBuffer(params.key, buffer, cType);
-		const directUrl = await this.uploadToCatbox(data, filename);
+		const inferred = inferMimeTypeFromBuffer(buffer, filename);
+		const cType =
+			!params.contentType || params.contentType === 'application/octet-stream'
+				? inferred !== 'application/octet-stream'
+					? inferred
+					: params.contentType || 'application/octet-stream'
+				: params.contentType;
+		const etag = computeEtag(buffer);
+		this.setInMemoryBuffer(`${cleanBucket}/${cleanKey}`, buffer, cType, etag);
+		const directUrl = await this.uploadToCatbox(buffer, filename);
 
 		const obj: CatboxStoredObject = {
-			bucket: params.bucket,
-			key: params.key,
+			bucket: cleanBucket,
+			key: cleanKey,
 			url: directUrl,
-			size: data.length,
+			size: buffer.length,
 			contentType: cType,
-			etag: computeEtag(data),
-			sha256: computeSha256(data),
+			etag,
+			sha256: computeSha256(buffer),
 			lastModified: new Date().toISOString(),
 		};
 
-		const objectId = `${params.bucket}${OBJECT_ID_SEPARATOR}${params.key}`;
-		this.objects.set(objectId, obj);
-		this.saveToDisk();
+		await this.persistStoredObject(obj);
 	}
 
 	async uploadObjectFromFile(params: {
@@ -281,33 +587,17 @@ export class CatboxStorageService implements IStorageService {
 		expiresAt?: Date;
 	}): Promise<void> {
 		const data = await fs.promises.readFile(params.filePath);
-		const filename = path.basename(params.key) || path.basename(params.filePath);
-		const directUrl = await this.uploadToCatbox(data, filename);
-		const inferred = this.inferMimeType(filename);
-		const cType = (!params.contentType || params.contentType === 'application/octet-stream')
-			? (inferred !== 'application/octet-stream' ? inferred : (params.contentType || 'application/octet-stream'))
-			: params.contentType;
-
-		const obj: CatboxStoredObject = {
+		await this.uploadObject({
 			bucket: params.bucket,
 			key: params.key,
-			url: directUrl,
-			size: data.length,
-			contentType: cType,
-			etag: computeEtag(data),
-			sha256: computeSha256(data),
-			lastModified: new Date().toISOString(),
-		};
-
-		const objectId = `${params.bucket}${OBJECT_ID_SEPARATOR}${params.key}`;
-		this.objects.set(objectId, obj);
-		this.saveToDisk();
+			body: data,
+			contentType: params.contentType,
+			expiresAt: params.expiresAt,
+		});
 	}
 
 	async deleteObject(bucket: string, key: string): Promise<void> {
-		const objectId = `${bucket}${OBJECT_ID_SEPARATOR}${key}`;
-		this.objects.delete(objectId);
-		this.saveToDisk();
+		await this.removeStoredObject(bucket, key);
 	}
 
 	async getObjectMetadata(
@@ -319,8 +609,7 @@ export class CatboxStorageService implements IStorageService {
 		etag?: string;
 		lastModified?: Date;
 	} | null> {
-		const objectId = `${bucket}${OBJECT_ID_SEPARATOR}${key}`;
-		const obj = this.objects.get(objectId);
+		const obj = await this.getStoredObject(bucket, key);
 		if (!obj) return null;
 		return {
 			contentLength: obj.size,
@@ -331,20 +620,24 @@ export class CatboxStorageService implements IStorageService {
 	}
 
 	async computeObjectSha256(bucket: string, key: string): Promise<string> {
-		const objectId = `${bucket}${OBJECT_ID_SEPARATOR}${key}`;
-		const obj = this.objects.get(objectId);
+		const obj = await this.getStoredObject(bucket, key);
 		if (!obj) throw noSuchKeyError(key);
 		if (obj.sha256) return obj.sha256;
 
 		const bytes = await this.readObject(bucket, key);
 		obj.sha256 = computeSha256(bytes);
-		this.saveToDisk();
+		await this.persistStoredObject(obj);
 		return obj.sha256;
 	}
 
 	async readObject(bucket: string, key: string, maxBytes?: number): Promise<Uint8Array> {
-		const objectId = `${bucket}${OBJECT_ID_SEPARATOR}${key}`;
-		const obj = this.objects.get(objectId);
+		const cached = this.getInMemoryBuffer(`${normalizeBucket(bucket)}/${normalizeKey(key)}`);
+		if (cached) {
+			return maxBytes !== undefined && cached.buffer.length > maxBytes
+				? cached.buffer.subarray(0, maxBytes)
+				: cached.buffer;
+		}
+		const obj = await this.getStoredObject(bucket, key);
 		if (!obj) throw noSuchKeyError(key);
 
 		const res = await fetch(obj.url);
@@ -352,7 +645,9 @@ export class CatboxStorageService implements IStorageService {
 			throw new Error(`Failed to fetch from Catbox (${obj.url}): status ${res.status}`);
 		}
 		const ab = await res.arrayBuffer();
-		let result = new Uint8Array(ab);
+		const fullBuffer = Buffer.from(ab);
+		this.setInMemoryBuffer(`${obj.bucket}/${obj.key}`, fullBuffer, obj.contentType, obj.etag);
+		let result = new Uint8Array(fullBuffer);
 		if (maxBytes !== undefined && result.length > maxBytes) {
 			result = result.subarray(0, maxBytes);
 		}
@@ -367,8 +662,7 @@ export class CatboxStorageService implements IStorageService {
 		etag?: string | null;
 		lastModified?: Date | null;
 	} | null> {
-		const objectId = `${params.bucket}${OBJECT_ID_SEPARATOR}${params.key}`;
-		const obj = this.objects.get(objectId);
+		const obj = await this.getStoredObject(params.bucket, params.key);
 		if (!obj) return null;
 
 		const headers: Record<string, string> = {};
@@ -381,7 +675,7 @@ export class CatboxStorageService implements IStorageService {
 			throw new Error(`Catbox stream error (${obj.url}): HTTP ${res.status}`);
 		}
 
-		const body = Readable.fromWeb(res.body as any);
+		const body = Readable.fromWeb(res.body as unknown as Parameters<typeof Readable.fromWeb>[0]);
 		return {
 			body,
 			contentLength: Number(res.headers.get('content-length') || obj.size),
@@ -393,18 +687,12 @@ export class CatboxStorageService implements IStorageService {
 	}
 
 	async writeObjectToDisk(bucket: string, key: string, filePath: string): Promise<void> {
-		const objectId = `${bucket}${OBJECT_ID_SEPARATOR}${key}`;
-		const obj = this.objects.get(objectId);
-		if (!obj) throw noSuchKeyError(key);
-
+		const bytes = await this.readObject(bucket, key);
 		const dir = path.dirname(filePath);
 		if (!fs.existsSync(dir)) {
 			await fs.promises.mkdir(dir, {recursive: true});
 		}
-
-		const res = await fetch(obj.url);
-		const arrayBuffer = await res.arrayBuffer();
-		await fs.promises.writeFile(filePath, Buffer.from(arrayBuffer));
+		await fs.promises.writeFile(filePath, Buffer.from(bytes));
 	}
 
 	async copyObject(params: {
@@ -414,15 +702,14 @@ export class CatboxStorageService implements IStorageService {
 		destinationKey: string;
 		newContentType?: string;
 	}): Promise<void> {
-		const sourceObjectId = `${params.sourceBucket}${OBJECT_ID_SEPARATOR}${params.sourceKey}`;
-		const src = this.objects.get(sourceObjectId);
+		const src = await this.getStoredObject(params.sourceBucket, params.sourceKey);
 		if (!src) {
 			throw noSuchKeyError(params.sourceKey);
 		}
 
 		const destObj: CatboxStoredObject = {
-			bucket: params.destinationBucket,
-			key: params.destinationKey,
+			bucket: normalizeBucket(params.destinationBucket),
+			key: normalizeKey(params.destinationKey),
 			url: src.url,
 			size: src.size,
 			contentType: params.newContentType || src.contentType,
@@ -431,9 +718,7 @@ export class CatboxStorageService implements IStorageService {
 			lastModified: new Date().toISOString(),
 		};
 
-		const destObjectId = `${params.destinationBucket}${OBJECT_ID_SEPARATOR}${params.destinationKey}`;
-		this.objects.set(destObjectId, destObj);
-		this.saveToDisk();
+		await this.persistStoredObject(destObj);
 	}
 
 	async getPresignedDownloadURL(params: {
@@ -443,12 +728,12 @@ export class CatboxStorageService implements IStorageService {
 		responseContentType?: string;
 		responseContentDisposition?: string;
 	}): Promise<string> {
-		const objectId = `${params.bucket}${OBJECT_ID_SEPARATOR}${params.key}`;
-		const obj = this.objects.get(objectId);
+		const obj = await this.getStoredObject(params.bucket, params.key);
 		if (obj) {
 			return obj.url;
 		}
-		return `https://files.catbox.moe/${path.basename(params.key)}`;
+		const base = Config.endpoints.media.replace(/\/+$/, '');
+		return `${base}/${normalizeKey(params.key)}`;
 	}
 
 	async getPresignedUploadURL(params: {
@@ -475,16 +760,22 @@ export class CatboxStorageService implements IStorageService {
 	}
 
 	async uploadAvatar(params: {prefix: string; key: string; body: Uint8Array}): Promise<void> {
+		const cleanKey = normalizeKey(`${params.prefix}/${params.key}`);
+		const inferred = inferMimeTypeFromBuffer(params.body, params.key);
 		await this.uploadObject({
-			bucket: 'avatars',
-			key: `${params.prefix}/${params.key}`,
+			bucket: Config.s3.buckets.cdn,
+			key: cleanKey,
 			body: params.body,
-			contentType: 'image/png',
+			contentType: inferred !== 'application/octet-stream' ? inferred : 'image/png',
 		});
 	}
 
 	async deleteAvatar(params: {prefix: string; key: string}): Promise<void> {
-		await this.deleteObject('avatars', `${params.prefix}/${params.key}`);
+		const cleanKey = normalizeKey(`${params.prefix}/${params.key}`);
+		await Promise.all([
+			this.deleteObject(Config.s3.buckets.cdn, cleanKey),
+			Config.s3.buckets.cdn !== 'avatars' ? this.deleteObject('avatars', cleanKey) : Promise.resolve(),
+		]);
 	}
 
 	async listObjects(params: {bucket: string; prefix: string; maxObjects?: number}): Promise<
@@ -493,15 +784,17 @@ export class CatboxStorageService implements IStorageService {
 			lastModified?: Date;
 		}>
 	> {
-		const prefix = params.prefix;
+		await this.syncAllFromDatabase(false);
+		const cleanBucket = normalizeBucket(params.bucket);
+		const cleanPrefix = normalizeKey(params.prefix);
 		const max = params.maxObjects ?? 1000;
 		const matches: Array<{key: string; lastModified: Date}> = [];
 
 		for (const obj of this.objects.values()) {
-			if (obj.bucket === params.bucket && obj.key.startsWith(prefix)) {
+			if (obj.bucket === cleanBucket && obj.key.startsWith(cleanPrefix)) {
 				matches.push({key: obj.key, lastModified: new Date(obj.lastModified)});
 				if (matches.length > max) {
-					throw new StorageObjectListingOverflowError(params.bucket, prefix, max);
+					throw new StorageObjectListingOverflowError(params.bucket, cleanPrefix, max);
 				}
 			}
 		}
@@ -514,12 +807,27 @@ export class CatboxStorageService implements IStorageService {
 		uploadId: string;
 	}> {
 		const uploadId = crypto.randomUUID();
+		const meta: CatboxStoredObject = {
+			bucket: MULTIPART_PART_BUCKET,
+			key: `${uploadId}/__meta`,
+			url: `sync://multipart/${uploadId}`,
+			size: 0,
+			contentType: JSON.stringify({
+				bucket: normalizeBucket(params.bucket),
+				key: normalizeKey(params.key),
+				contentType: params.contentType,
+			}),
+			etag: '',
+			sha256: '',
+			lastModified: new Date().toISOString(),
+		};
 		this.multipartUploads.set(uploadId, {
 			parts: new Map(),
-			key: params.key,
-			bucket: params.bucket,
+			key: normalizeKey(params.key),
+			bucket: normalizeBucket(params.bucket),
 			contentType: params.contentType,
 		});
+		await this.persistStoredObject(meta);
 		return {uploadId};
 	}
 
@@ -530,18 +838,28 @@ export class CatboxStorageService implements IStorageService {
 			size?: number;
 		}>
 	> {
+		await this.syncAllFromDatabase(true);
+		const partsMap = new Map<number, {partNumber: number; etag: string; size?: number}>();
 		const upload = this.multipartUploads.get(params.uploadId);
-		if (!upload) return [];
-		const parts: Array<{partNumber: number; etag: string; size?: number}> = [];
-		for (const [partNumber, partData] of upload.parts.entries()) {
-			parts.push({
-				partNumber,
-				etag: computeEtag(partData),
-				size: partData.length,
-			});
+		if (upload) {
+			for (const [partNumber, partData] of upload.parts.entries()) {
+				partsMap.set(partNumber, {
+					partNumber,
+					etag: computeEtag(partData),
+					size: partData.length,
+				});
+			}
 		}
-		parts.sort((a, b) => a.partNumber - b.partNumber);
-		return parts;
+		const partPrefix = `${params.uploadId}/part_`;
+		for (const obj of this.objects.values()) {
+			if (obj.bucket === MULTIPART_PART_BUCKET && obj.key.startsWith(partPrefix)) {
+				const partNumber = Number(obj.key.slice(partPrefix.length));
+				if (Number.isInteger(partNumber) && partNumber > 0 && !partsMap.has(partNumber)) {
+					partsMap.set(partNumber, {partNumber, etag: obj.etag, size: obj.size});
+				}
+			}
+		}
+		return [...partsMap.values()].sort((a, b) => a.partNumber - b.partNumber);
 	}
 
 	async uploadPart(params: {
@@ -551,16 +869,33 @@ export class CatboxStorageService implements IStorageService {
 		partNumber: number;
 		body: Uint8Array | Readable;
 	}): Promise<string> {
-		const upload = this.multipartUploads.get(params.uploadId);
-		if (!upload) throw new Error(`Invalid uploadId: ${params.uploadId}`);
-		let data: Uint8Array;
-		if (params.body instanceof Uint8Array) {
-			data = params.body;
-		} else {
-			data = await streamToBuffer(params.body);
+		const data = params.body instanceof Uint8Array ? params.body : await streamToBuffer(params.body);
+		const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+		const etag = computeEtag(buffer);
+		let upload = this.multipartUploads.get(params.uploadId);
+		if (!upload) {
+			const metaObj = await this.getStoredObject(MULTIPART_PART_BUCKET, `${params.uploadId}/__meta`);
+			if (!metaObj) throw new Error(`Invalid uploadId: ${params.uploadId}`);
+			const parsed = JSON.parse(metaObj.contentType) as {bucket: string; key: string; contentType?: string};
+			upload = {parts: new Map(), bucket: parsed.bucket, key: parsed.key, contentType: parsed.contentType};
+			this.multipartUploads.set(params.uploadId, upload);
 		}
-		upload.parts.set(params.partNumber, data);
-		return computeEtag(data);
+		upload.parts.set(params.partNumber, buffer);
+
+		if (hasDatabaseQueryExecutor() || process.env.VERCEL) {
+			const partUrl = await this.uploadToCatbox(buffer, `part_${params.partNumber}.bin`);
+			await this.persistStoredObject({
+				bucket: MULTIPART_PART_BUCKET,
+				key: `${params.uploadId}/part_${String(params.partNumber).padStart(6, '0')}`,
+				url: partUrl,
+				size: buffer.length,
+				contentType: 'application/octet-stream',
+				etag,
+				sha256: computeSha256(buffer),
+				lastModified: new Date().toISOString(),
+			});
+		}
+		return etag;
 	}
 
 	async completeMultipartUpload(params: {
@@ -572,15 +907,28 @@ export class CatboxStorageService implements IStorageService {
 			etag: string;
 		}>;
 	}): Promise<void> {
-		const upload = this.multipartUploads.get(params.uploadId);
+		await this.syncAllFromDatabase(true);
+		let upload = this.multipartUploads.get(params.uploadId);
 		if (!upload) {
-			throw new Error(`Invalid uploadId: ${params.uploadId}`);
+			const metaObj = await this.getStoredObject(MULTIPART_PART_BUCKET, `${params.uploadId}/__meta`);
+			if (!metaObj) throw new Error(`Invalid uploadId: ${params.uploadId}`);
+			const parsed = JSON.parse(metaObj.contentType) as {bucket: string; key: string; contentType?: string};
+			upload = {parts: new Map(), bucket: parsed.bucket, key: parsed.key, contentType: parsed.contentType};
 		}
 
 		const sortedParts = [...params.parts].sort((a, b) => a.partNumber - b.partNumber);
 		const chunks: Array<Uint8Array> = [];
 		for (const p of sortedParts) {
-			const part = upload.parts.get(p.partNumber);
+			let part = upload.parts.get(p.partNumber);
+			if (!part) {
+				const partKey = `${params.uploadId}/part_${String(p.partNumber).padStart(6, '0')}`;
+				const partObj = await this.getStoredObject(MULTIPART_PART_BUCKET, partKey);
+				if (partObj) {
+					const res = await fetch(partObj.url);
+					if (!res.ok) throw new Error(`Failed to fetch multipart chunk ${p.partNumber}: ${res.status}`);
+					part = new Uint8Array(await res.arrayBuffer());
+				}
+			}
 			if (part) {
 				chunks.push(part);
 			}
@@ -595,16 +943,24 @@ export class CatboxStorageService implements IStorageService {
 		}
 
 		await this.uploadObject({
-			bucket: params.bucket,
-			key: params.key,
+			bucket: upload.bucket,
+			key: upload.key,
 			body: combined,
 			contentType: upload.contentType,
 		});
 
-		this.multipartUploads.delete(params.uploadId);
+		await this.abortMultipartUpload({bucket: upload.bucket, key: upload.key, uploadId: params.uploadId});
 	}
 
 	async abortMultipartUpload(params: {bucket: string; key: string; uploadId: string}): Promise<void> {
 		this.multipartUploads.delete(params.uploadId);
+		await this.removeStoredObject(MULTIPART_PART_BUCKET, `${params.uploadId}/__meta`).catch(() => {});
+		const prefix = `${params.uploadId}/part_`;
+		const cleanupKeys = [...this.objects.values()]
+			.filter((obj) => obj.bucket === MULTIPART_PART_BUCKET && obj.key.startsWith(prefix))
+			.map((obj) => obj.key);
+		await Promise.all(
+			cleanupKeys.map((k) => this.removeStoredObject(MULTIPART_PART_BUCKET, k).catch(() => {})),
+		);
 	}
 }
