@@ -17,7 +17,7 @@ import {selectPublisherCodecPreferences, Track} from 'livekit-client';
 
 const logger = new Logger('VoiceMeshPeer');
 
-const SETUP_DEADLINE_MS = 15_000;
+const SETUP_DEADLINE_MS = 25_000;
 const DISCONNECTED_GRACE_MS = 5_000;
 const RESTART_DEADLINE_MS = 10_000;
 
@@ -38,6 +38,66 @@ function codecPreferences(src: VoiceMeshSource): Array<RTCRtpCodec> {
 		...codecs.filter(withMimeType('video/vp8')),
 		...codecs.filter(withMimeType('video/rtx')),
 	];
+}
+
+function applyCodecPreferences(transceiver: RTCRtpTransceiver, src: VoiceMeshSource): void {
+	const prefs = codecPreferences(src);
+	if (prefs.length === 0 || typeof transceiver.setCodecPreferences !== 'function') return;
+	try {
+		transceiver.setCodecPreferences(prefs);
+	} catch (error) {
+		logger.debug('Skipping unsupported codec preference order', {src, error});
+	}
+}
+
+function tuneOpusSdp(sdp: string): string {
+	if (!sdp) return sdp;
+	const lineEnding = sdp.includes('\r\n') ? '\r\n' : '\n';
+	const lines = sdp.split(/\r?\n/);
+	const opusPayloadTypes = new Set<string>();
+	for (const line of lines) {
+		const rtpmapMatch = /^a=rtpmap:(\d+)\s+opus\/48000(?:\/\d+)?/i.exec(line);
+		if (rtpmapMatch?.[1]) {
+			opusPayloadTypes.add(rtpmapMatch[1]);
+		}
+	}
+	if (opusPayloadTypes.size === 0) return sdp;
+
+	const desiredParams: ReadonlyArray<readonly [string, string]> = [
+		['minptime', '10'],
+		['useinbandfec', '1'],
+		['usedtx', '0'],
+		['maxplaybackrate', '48000'],
+		['sprop-maxcapturerate', '48000'],
+		['maxaveragebitrate', '128000'],
+	];
+
+	return lines
+		.map((line) => {
+			const fmtpMatch = /^a=fmtp:(\d+)\s+(.+)$/i.exec(line);
+			if (!fmtpMatch || !opusPayloadTypes.has(fmtpMatch[1])) return line;
+			const params = new Map<string, string>();
+			for (const part of fmtpMatch[2].split(';')) {
+				const trimmed = part.trim();
+				if (!trimmed) continue;
+				const eqIdx = trimmed.indexOf('=');
+				if (eqIdx > 0) {
+					params.set(trimmed.slice(0, eqIdx).trim().toLowerCase(), trimmed.slice(eqIdx + 1).trim());
+				} else {
+					params.set(trimmed, '');
+				}
+			}
+			for (const [key, value] of desiredParams) {
+				if (key === 'maxaveragebitrate') {
+					const existing = Number(params.get(key));
+					if (Number.isFinite(existing) && existing >= Number(value)) continue;
+				}
+				params.set(key, value);
+			}
+			const serialized = [...params.entries()].map(([k, v]) => (v === '' ? k : `${k}=${v}`)).join(';');
+			return `a=fmtp:${fmtpMatch[1]} ${serialized}`;
+		})
+		.join(lineEnding);
 }
 
 export class VoiceMeshPeer {
@@ -212,6 +272,19 @@ export class VoiceMeshPeer {
 					return;
 				}
 				if (data.g === this.generation && this.answered) return;
+				if (
+					data.g === 0 &&
+					this.generation > 0 &&
+					this.pc &&
+					this.pc.connectionState !== 'failed' &&
+					this.pc.connectionState !== 'closed'
+				) {
+					if (this.answered && this.pc.connectionState === 'connected') return;
+					if (!this.answered && this.pc.signalingState === 'have-local-offer' && this.pc.localDescription?.sdp) {
+						this.send({t: 'offer', g: this.generation, sdp: this.pc.localDescription.sdp});
+						return;
+					}
+				}
 				await this.startGeneration();
 		}
 	}
@@ -222,7 +295,7 @@ export class VoiceMeshPeer {
 		const pc = this.createTransport(g);
 		this.transceivers = VOICE_MESH_SOURCES.map((src) => {
 			const transceiver = pc.addTransceiver(VOICE_MESH_TRACK_KINDS[src], {direction: 'sendrecv'});
-			transceiver.setCodecPreferences(codecPreferences(src));
+			applyCodecPreferences(transceiver, src);
 			return transceiver;
 		});
 		this.engine.handlePeerTransport(this);
@@ -245,7 +318,7 @@ export class VoiceMeshPeer {
 		}
 		VOICE_MESH_SOURCES.forEach((src, index) => {
 			transceivers[index].direction = 'sendrecv';
-			transceivers[index].setCodecPreferences(codecPreferences(src));
+			applyCodecPreferences(transceivers[index], src);
 		});
 		this.transceivers = transceivers;
 		this.engine.handlePeerTransport(this);
@@ -262,20 +335,34 @@ export class VoiceMeshPeer {
 		await this.sendAnswer(pc, g);
 	}
 
+	private async applyLocalDescription(
+		pc: RTCPeerConnection,
+		description: RTCSessionDescriptionInit,
+	): Promise<string> {
+		const tunedSdp = description.sdp ? tuneOpusSdp(description.sdp) : description.sdp;
+		try {
+			await pc.setLocalDescription({type: description.type, sdp: tunedSdp});
+			return pc.localDescription?.sdp ?? tunedSdp ?? '';
+		} catch {
+			await pc.setLocalDescription(description);
+			return pc.localDescription?.sdp ?? description.sdp ?? '';
+		}
+	}
+
 	private async sendOffer(pc: RTCPeerConnection, g: number, iceRestart: boolean): Promise<void> {
 		const offer = await pc.createOffer({iceRestart});
 		if (this.isStale(pc, g)) return;
-		await pc.setLocalDescription(offer);
+		const sdp = await this.applyLocalDescription(pc, offer);
 		if (this.isStale(pc, g)) return;
-		this.send({t: 'offer', g, sdp: offer.sdp ?? ''});
+		this.send({t: 'offer', g, sdp});
 	}
 
 	private async sendAnswer(pc: RTCPeerConnection, g: number): Promise<void> {
 		const answer = await pc.createAnswer();
 		if (this.isStale(pc, g)) return;
-		await pc.setLocalDescription(answer);
+		const sdp = await this.applyLocalDescription(pc, answer);
 		if (this.isStale(pc, g)) return;
-		this.send({t: 'answer', g, sdp: answer.sdp ?? ''});
+		this.send({t: 'answer', g, sdp});
 	}
 
 	private async recover(): Promise<void> {
@@ -322,7 +409,11 @@ export class VoiceMeshPeer {
 	}
 
 	private createTransport(g: number): RTCPeerConnection {
-		const pc = new RTCPeerConnection({iceServers: this.engine.iceServers, bundlePolicy: 'max-bundle'});
+		const pc = new RTCPeerConnection({
+			iceServers: this.engine.iceServers,
+			bundlePolicy: 'max-bundle',
+			iceCandidatePoolSize: 2,
+		});
 		pc.onicecandidate = (event) => {
 			if (this.pc !== pc) return;
 			this.send({t: 'ice', g, c: event.candidate ? event.candidate.toJSON() : null});

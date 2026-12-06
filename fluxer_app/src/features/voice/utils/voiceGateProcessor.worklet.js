@@ -1,6 +1,7 @@
 const FLOOR_PERCENTILE = 0.1;
-const FLOOR_BIAS = 1.5;
+const FLOOR_BIAS = 1.15;
 const FLOOR_WINDOW_SECONDS = 2;
+const FLOOR_MAX_RMS = 0.005;
 const SEED_SECONDS = 0.3;
 const LOOKAHEAD_SECONDS = 0.01;
 const ATTACK_SECONDS = 0.005;
@@ -36,6 +37,7 @@ class VoiceGateProcessor extends AudioWorkletProcessor {
 		this.attackStep = 1 / (ATTACK_SECONDS * sampleRate);
 		this.releaseFactor = Math.exp(-1 / (RELEASE_SECONDS * sampleRate));
 		this.speaking = false;
+		this.floorEstimate = this.minRms;
 		this.nonFinite = false;
 		this.disposed = false;
 		this.port.onmessage = ({data}) => {
@@ -57,6 +59,7 @@ class VoiceGateProcessor extends AudioWorkletProcessor {
 		this.seedUntilFrame = this.frame + SEED_SECONDS * sampleRate;
 		if (this.auto) {
 			this.speaking = false;
+			this.floorEstimate = this.minRms;
 			this.silenceFrames = 0;
 			this.gain = 1;
 		}
@@ -77,7 +80,12 @@ class VoiceGateProcessor extends AudioWorkletProcessor {
 			if (count >= target) break;
 			floorBin++;
 		}
-		return Math.min(this.maxRms, Math.max(this.minRms / 3, 10 ** ((floorBin / 2 - 120) / 20) * FLOOR_BIAS));
+		const maxFloor = Math.min(this.maxRms, FLOOR_MAX_RMS);
+		this.floorEstimate = Math.min(
+			maxFloor,
+			Math.max(this.minRms / 3, 10 ** ((floorBin / 2 - 120) / 20) * FLOOR_BIAS),
+		);
+		return this.floorEstimate;
 	}
 
 	process(inputs, outputs) {
@@ -100,9 +108,12 @@ class VoiceGateProcessor extends AudioWorkletProcessor {
 		this.energyIndex = (this.energyIndex + 1) % this.energy.length;
 		this.energyCount = Math.min(this.energy.length, this.energyCount + 1);
 		const rms = Math.sqrt(Math.max(0, this.energySum / this.energyCount));
-		const floorRms = this.trackFloor(rms);
+		const floorRms =
+			!this.speaking || this.frame < this.seedUntilFrame || rms < this.floorEstimate
+				? this.trackFloor(rms)
+				: this.floorEstimate;
 		const thresholdRms = this.auto
-			? Math.min(this.maxRms, Math.max(this.minRms, floorRms * 3))
+			? Math.min(this.maxRms, Math.max(this.minRms, floorRms * 2.1))
 			: this.manualThresholdRms;
 		if (this.auto && this.frame < this.seedUntilFrame) {
 			this.speaking = false;

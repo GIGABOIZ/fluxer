@@ -38,6 +38,17 @@ interface SocketState {
 	activeVoiceConnectionId: string | null;
 	reconnectTimer: NodeJS.Timeout | null;
 	subscriber: SyncGatewaySubscriber | null;
+	messageChain: Promise<void>;
+}
+
+const pendingCloseCleanupTimers = new Map<string, NodeJS.Timeout>();
+
+function clearPendingCloseCleanup(userId: string): void {
+	const timer = pendingCloseCleanupTimers.get(userId);
+	if (timer) {
+		clearTimeout(timer);
+		pendingCloseCleanupTimers.delete(userId);
+	}
 }
 
 export interface SyncGatewayRuntimeHandle {
@@ -82,10 +93,10 @@ function sendGatewayError(ws: WebSocket, code: string, message: string): void {
 }
 
 function schedulePersistenceFlush(runtime: SyncGatewayRuntimeHandle): void {
-	waitUntilVercel(runtime.flushPersistence());
-	void runtime.flushPersistence().catch((error) => {
+	const promise = runtime.flushPersistence().catch((error) => {
 		Logger.warn({error}, '[SYNC Gateway] Failed to flush persistence');
 	});
+	waitUntilVercel(promise);
 }
 
 async function broadcastPresenceToPeers(params: {
@@ -185,16 +196,29 @@ async function handleIdentify(
 		requestCache.clear();
 	}
 
-	await runtime.bus.syncFromRemote();
+	await runtime.bus.syncFromRemote(true);
 
 	const sessionUser = sessionData.user as Record<string, unknown> & {id: string};
 	const uidStr = sessionUser.id;
 	const uid = createUserID(BigInt(uidStr));
 	state.userId = uidStr;
+	clearPendingCloseCleanup(uidStr);
 	state.sessionIdHashBase64 = crypto
 		.createHash('sha256')
 		.update(token)
 		.digest('base64url');
+
+	const existingVoice = runtime.bus.getUserActiveVoiceState(uidStr);
+	if (existingVoice) {
+		state.activeVoiceChannelId = existingVoice.channelId;
+		state.activeVoiceGuildId = existingVoice.guildId;
+		state.activeVoiceConnectionId = existingVoice.connectionId;
+		runtime.bus.setVoiceState({
+			...existingVoice,
+			sessionId: state.sessionId,
+			joinedAt: Date.now(),
+		});
+	}
 
 	const rawGuilds = (sessionData.guilds as Array<{id: string}> | undefined) ?? [];
 	const builtGuilds = (
@@ -431,9 +455,12 @@ async function handleVoiceStateUpdate(
 	}
 
 	const existingState = runtime.bus.getVoiceStateByChannelUser(rawChannelId, state.userId);
-	const isNewJoin = existingState === null || state.activeVoiceChannelId !== rawChannelId;
 	const requestedConnectionId =
 		typeof d.connection_id === 'string' && d.connection_id.trim() ? d.connection_id.trim() : null;
+	const isNewJoin =
+		existingState === null ||
+		state.activeVoiceChannelId !== rawChannelId ||
+		(requestedConnectionId !== null && requestedConnectionId !== existingState.connectionId);
 	const connectionId =
 		requestedConnectionId ||
 		(state.activeVoiceChannelId === rawChannelId && state.activeVoiceConnectionId
@@ -541,14 +568,18 @@ async function handleVoiceSignal(
 	if (!channelId || !to || d.data === undefined) return;
 
 	await runtime.bus.syncFromRemote();
-	const senderState = runtime.bus.getVoiceStateByChannelUser(channelId, state.userId);
-	if (!senderState) {
-		return;
-	}
-	const targetState =
+	let senderState = runtime.bus.getVoiceStateByChannelUser(channelId, state.userId);
+	let targetState =
 		runtime.bus.getVoiceStateByConnectionId(channelId, to) ??
 		runtime.bus.getVoiceStateByChannelUser(channelId, to);
-	if (!targetState) {
+	if (!senderState || !targetState) {
+		await runtime.bus.syncFromRemote(true);
+		senderState = runtime.bus.getVoiceStateByChannelUser(channelId, state.userId);
+		targetState =
+			runtime.bus.getVoiceStateByConnectionId(channelId, to) ??
+			runtime.bus.getVoiceStateByChannelUser(channelId, to);
+	}
+	if (!senderState || !targetState) {
 		return;
 	}
 
@@ -563,8 +594,8 @@ async function handleVoiceSignal(
 			data: d.data,
 		},
 	});
-	waitUntilVercel(runtime.bus.flushPendingWrites());
-	void runtime.bus.flushPendingWrites().catch(() => {});
+	const flushPromise = runtime.bus.flushPendingWrites().catch(() => {});
+	waitUntilVercel(flushPromise);
 }
 
 interface ParsedLazySubscriptionTarget {
@@ -747,6 +778,7 @@ export function attachSyncGatewayServer(params: {
 			activeVoiceConnectionId: null,
 			reconnectTimer: null,
 			subscriber: null,
+			messageChain: Promise.resolve(),
 		};
 
 		sendJson(ws, {
@@ -768,7 +800,7 @@ export function attachSyncGatewayServer(params: {
 			}
 		};
 
-		ws.on('message', async (raw: RawData) => {
+		ws.on('message', (raw: RawData) => {
 			let msg: {op?: number; d?: Record<string, unknown>};
 			try {
 				const text = typeof raw === 'string' ? raw : raw.toString('utf8');
@@ -777,13 +809,27 @@ export function attachSyncGatewayServer(params: {
 				return;
 			}
 
-			try {
-				await ensureReadyOnce();
-				const d = msg.d && typeof msg.d === 'object' ? msg.d : {};
-				switch (msg.op) {
-					case GatewayOpcodes.HEARTBEAT:
-						sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
-						break;
+			state.messageChain = state.messageChain
+				.then(async () => {
+					await ensureReadyOnce();
+					const d = msg.d && typeof msg.d === 'object' ? msg.d : {};
+					switch (msg.op) {
+						case GatewayOpcodes.HEARTBEAT:
+							sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
+							if (state.userId && state.activeVoiceChannelId) {
+								const activeVoice = runtime.bus.getVoiceStateByChannelUser(
+									state.activeVoiceChannelId,
+									state.userId,
+								);
+								if (activeVoice && Date.now() - activeVoice.joinedAt > 5 * 60_000) {
+									runtime.bus.setVoiceState({
+										...activeVoice,
+										joinedAt: Date.now(),
+									});
+									schedulePersistenceFlush(runtime);
+								}
+							}
+							break;
 					case GatewayOpcodes.IDENTIFY:
 					case GatewayOpcodes.RESUME:
 						await handleIdentify(runtime, state, d);
@@ -837,12 +883,13 @@ export function attachSyncGatewayServer(params: {
 					default:
 						break;
 				}
-			} catch (error) {
-				Logger.error({error, op: msg.op}, '[SYNC Gateway] Message handling error');
-			}
+				})
+				.catch((error) => {
+					Logger.error({error, op: msg.op}, '[SYNC Gateway] Message handling error');
+				});
 		});
 
-		ws.on('close', () => {
+		ws.on('close', (code) => {
 			if (state.reconnectTimer) {
 				clearTimeout(state.reconnectTimer);
 				state.reconnectTimer = null;
@@ -853,8 +900,30 @@ export function attachSyncGatewayServer(params: {
 			}
 			if (state.userId) {
 				const uidStr = state.userId;
-				void (async () => {
-					await leaveActiveVoice(runtime, state);
+				const closedSessionId = state.sessionId;
+				const graceMs = code === 4000 || code === 1012 ? 15_000 : code === 1006 ? 5_000 : 0;
+
+				const finalizeClose = async () => {
+					if (graceMs > 0) {
+						await runtime.bus.syncFromRemote(true).catch(() => {});
+					}
+					if (runtime.bus.hasLocalSubscriber(uidStr)) {
+						return;
+					}
+					if (state.activeVoiceChannelId) {
+						const currentVoice = runtime.bus.getVoiceStateByChannelUser(
+							state.activeVoiceChannelId,
+							uidStr,
+						);
+						if (!currentVoice || currentVoice.sessionId === closedSessionId) {
+							await leaveActiveVoice(runtime, state);
+						} else {
+							state.activeVoiceChannelId = null;
+							state.activeVoiceGuildId = null;
+							state.activeVoiceConnectionId = null;
+							return;
+						}
+					}
 					if (!runtime.bus.hasLocalSubscriber(uidStr)) {
 						runtime.bus.deletePresence(uidStr);
 						const user = await getUserRepository()
@@ -882,7 +951,20 @@ export function attachSyncGatewayServer(params: {
 						}
 						schedulePersistenceFlush(runtime);
 					}
-				})().catch(() => {});
+				};
+
+				clearPendingCloseCleanup(uidStr);
+				if (graceMs > 0) {
+					const timer = setTimeout(() => {
+						if (pendingCloseCleanupTimers.get(uidStr) === timer) {
+							pendingCloseCleanupTimers.delete(uidStr);
+						}
+						void finalizeClose().catch(() => {});
+					}, graceMs);
+					pendingCloseCleanupTimers.set(uidStr, timer);
+				} else {
+					void finalizeClose().catch(() => {});
+				}
 			}
 		});
 	});

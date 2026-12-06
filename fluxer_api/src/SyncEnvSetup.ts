@@ -148,7 +148,7 @@ export function initializeSyncEnvironment(): void {
 	process.env.FLUXER_APP_ENDPOINT ??= origin;
 	process.env.FLUXER_ADMIN_ENDPOINT ??= `${origin}/admin`;
 	process.env.FLUXER_MARKETING_ENDPOINT ??= origin;
-	process.env.FLUXER_STATIC_CDN_ENDPOINT ??= `${origin}/media`;
+	process.env.FLUXER_STATIC_CDN_ENDPOINT ??= `${origin}/static`;
 	process.env.FLUXER_MEDIA_ENDPOINT ??= `${origin}/media`;
 	process.env.FLUXER_GATEWAY_ENDPOINT ??= `${wsScheme}://${host}/gateway`;
 	process.env.FLUXER_INVITE_ENDPOINT ??= `${origin}/invite`;

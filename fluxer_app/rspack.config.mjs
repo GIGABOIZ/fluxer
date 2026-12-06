@@ -772,6 +772,19 @@ export default () => {
 						to: path.join(DIST_DIR, 'web'),
 						noErrorOnMissing: true,
 					},
+					{
+						from: path.join(MONOREPO_ROOT, 'fluxer_static', 'emoji'),
+						to: path.join(DIST_DIR, 'static', 'emoji'),
+						globOptions: {
+							ignore: ['**/LICENSE', '**/NOTICE.md'],
+						},
+						noErrorOnMissing: true,
+					},
+					{
+						from: path.join(MONOREPO_ROOT, 'fluxer_static', 'badges'),
+						to: path.join(DIST_DIR, 'static', 'badges'),
+						noErrorOnMissing: true,
+					},
 				],
 			}),
 			staticHtmlCleanupPlugin({

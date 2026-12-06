@@ -167,22 +167,36 @@ export function createVoiceAudioContext(options: AudioContextOptions): AudioCont
 
 function installResumeOnUserGesture(context: AudioContext): void {
 	if (typeof window === 'undefined') return;
-	if (!window.document?.body) return;
-	const body = window.document.body;
-	const handleResume = (): void => {
-		if (context.state === 'suspended') {
-			void context.resume().catch((error) => {
-				logger.debug('Failed to auto-resume shared voice AudioContext on user gesture', {error});
-			});
+	const gestureEvents = ['pointerdown', 'keydown', 'click', 'touchend'] as const;
+	const cleanup = (): void => {
+		for (const eventName of gestureEvents) {
+			window.removeEventListener(eventName, handleResume, {capture: true});
 		}
-		body.removeEventListener('click', handleResume);
+	};
+	const handleResume = (): void => {
+		if (context.state === 'running' || context.state === 'closed') {
+			cleanup();
+			return;
+		}
+		if (context.state === 'suspended') {
+			void context
+				.resume()
+				.then(() => {
+					if (context.state === 'running') cleanup();
+				})
+				.catch((error) => {
+					logger.debug('Failed to auto-resume shared voice AudioContext on user gesture', {error});
+				});
+		}
 	};
 	context.addEventListener('statechange', () => {
-		if (context.state === 'closed') {
-			body.removeEventListener('click', handleResume);
+		if (context.state === 'running' || context.state === 'closed') {
+			cleanup();
 		}
 	});
-	body.addEventListener('click', handleResume);
+	for (const eventName of gestureEvents) {
+		window.addEventListener(eventName, handleResume, {capture: true, passive: true});
+	}
 }
 
 export function getSharedVoiceAudioContext(): AudioContext | null {

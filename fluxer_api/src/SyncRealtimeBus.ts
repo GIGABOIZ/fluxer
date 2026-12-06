@@ -94,11 +94,14 @@ type PendingPresenceOp =
 const RT_BLOB_PATH = '_sync_rt/v1/state.json';
 const MAX_EVENT_TAIL = 160;
 const EVENT_TTL_MS = 90_000;
-const VOICE_STALE_MS = 35 * 60_000;
+const VOICE_STALE_MS = 12 * 60 * 60_000;
 const PRESENCE_STALE_MS = 10 * 60_000;
 const REMOTE_POLL_INTERVAL_MS = 450;
-const READ_FRESHNESS_MS = 200;
-const MAX_CAS_RETRIES = 6;
+const FAST_POLL_INTERVAL_MS = 150;
+const ACTIVE_POLL_WINDOW_MS = 15_000;
+const ACTIVE_READ_FRESHNESS_MS = 80;
+const IDLE_READ_FRESHNESS_MS = 200;
+const MAX_CAS_RETRIES = 8;
 const DEFAULT_STUN_URLS = [
 	'stun:stun.l.google.com:19302',
 	'stun:stun1.l.google.com:19302',
@@ -187,11 +190,35 @@ export class SyncRealtimeBus {
 	private seq = 0;
 	private remoteEtag: string | null = null;
 	private lastSyncedAt = 0;
+	private lastActivityAt = 0;
 	private dirty = false;
 	private pollTimer: NodeJS.Timeout | null = null;
+	private pollScheduledDelayMs = REMOTE_POLL_INTERVAL_MS;
 	private syncInFlight: Promise<void> | null = null;
+	private syncInFlightForced = false;
 	private flushInFlight: Promise<void> | null = null;
 	private debouncedFlushTimer: NodeJS.Timeout | null = null;
+
+	private isRealtimeHot(): boolean {
+		return (
+			this.voiceStates.size > 0 ||
+			this.calls.size > 0 ||
+			Date.now() - this.lastActivityAt < ACTIVE_POLL_WINDOW_MS
+		);
+	}
+
+	private touchActivity(): void {
+		this.lastActivityAt = Date.now();
+		if (
+			this.pollTimer &&
+			this.pollScheduledDelayMs > FAST_POLL_INTERVAL_MS &&
+			this.subscribers.size > 0
+		) {
+			clearTimeout(this.pollTimer);
+			this.pollTimer = null;
+			this.scheduleNextPoll();
+		}
+	}
 
 	subscribe(client: SyncGatewaySubscriber): void {
 		this.subscribers.add(client);
@@ -201,18 +228,27 @@ export class SyncRealtimeBus {
 	unsubscribe(client: SyncGatewaySubscriber): void {
 		this.subscribers.delete(client);
 		if (this.subscribers.size === 0 && this.pollTimer) {
-			clearInterval(this.pollTimer);
+			clearTimeout(this.pollTimer);
 			this.pollTimer = null;
 		}
 	}
 
-	private ensurePollLoop(): void {
+	private scheduleNextPoll(): void {
 		if (!isVercelBlobConfigured() || this.pollTimer || this.subscribers.size === 0) {
 			return;
 		}
-		this.pollTimer = setInterval(() => {
-			void this.syncFromRemote(false);
-		}, REMOTE_POLL_INTERVAL_MS);
+		const delay = this.isRealtimeHot() ? FAST_POLL_INTERVAL_MS : REMOTE_POLL_INTERVAL_MS;
+		this.pollScheduledDelayMs = delay;
+		this.pollTimer = setTimeout(() => {
+			this.pollTimer = null;
+			void this.syncFromRemote(false).finally(() => {
+				this.scheduleNextPoll();
+			});
+		}, delay);
+	}
+
+	private ensurePollLoop(): void {
+		this.scheduleNextPoll();
 	}
 
 	private recordSeenEvent(event: SyncRealtimeEvent): boolean {
@@ -284,13 +320,18 @@ export class SyncRealtimeBus {
 		if (!isVercelBlobConfigured()) {
 			return;
 		}
-		if (!force && Date.now() - this.lastSyncedAt < READ_FRESHNESS_MS) {
+		const freshnessMs = this.isRealtimeHot() ? ACTIVE_READ_FRESHNESS_MS : IDLE_READ_FRESHNESS_MS;
+		if (!force && Date.now() - this.lastSyncedAt < freshnessMs) {
 			return;
 		}
 		if (this.syncInFlight) {
+			const wasForced = this.syncInFlightForced;
 			await this.syncInFlight;
-			return;
+			if (!force || wasForced) {
+				return;
+			}
 		}
+		this.syncInFlightForced = force;
 		const run = (async () => {
 			try {
 				const res = await getBlobBuffer(RT_BLOB_PATH, {
@@ -309,10 +350,45 @@ export class SyncRealtimeBus {
 				Logger.warn({error}, '[SYNC Realtime] Remote sync failed');
 			} finally {
 				this.syncInFlight = null;
+				this.syncInFlightForced = false;
 			}
 		})();
 		this.syncInFlight = run;
 		await run;
+	}
+
+	private applyStateMapsFromSnapshot(snapshot: Partial<SyncRealtimeSnapshot>, now: number): void {
+		this.voiceStates.clear();
+		for (const [k, record] of Object.entries(snapshot.voiceStates ?? {})) {
+			if (now - record.joinedAt <= VOICE_STALE_MS) {
+				this.voiceStates.set(k, record);
+			}
+		}
+		this.calls.clear();
+		for (const [channelId, call] of Object.entries(snapshot.calls ?? {})) {
+			this.calls.set(channelId, call);
+		}
+		this.presences.clear();
+		for (const [userId, presence] of Object.entries(snapshot.presences ?? {})) {
+			if (now - presence.updatedAt <= PRESENCE_STALE_MS) {
+				this.presences.set(userId, presence);
+			}
+		}
+	}
+
+	private dispatchUnseenRemoteEvents(events: ReadonlyArray<SyncRealtimeEvent>, now: number): boolean {
+		let receivedNew = false;
+		for (const event of events) {
+			if (now - event.createdAt > EVENT_TTL_MS) {
+				continue;
+			}
+			const isNew = this.recordSeenEvent(event);
+			if (isNew && event.originInstanceId !== this.instanceId) {
+				receivedNew = true;
+				this.dispatchLocal(event);
+			}
+		}
+		return receivedNew;
 	}
 
 	private applyRemoteSnapshot(snapshot: Partial<SyncRealtimeSnapshot>): void {
@@ -321,32 +397,11 @@ export class SyncRealtimeBus {
 		}
 		const now = Date.now();
 		if (!this.dirty) {
-			this.voiceStates.clear();
-			for (const [k, record] of Object.entries(snapshot.voiceStates ?? {})) {
-				if (now - record.joinedAt <= VOICE_STALE_MS) {
-					this.voiceStates.set(k, record);
-				}
-			}
-			this.calls.clear();
-			for (const [channelId, call] of Object.entries(snapshot.calls ?? {})) {
-				this.calls.set(channelId, call);
-			}
-			this.presences.clear();
-			for (const [userId, presence] of Object.entries(snapshot.presences ?? {})) {
-				if (now - presence.updatedAt <= PRESENCE_STALE_MS) {
-					this.presences.set(userId, presence);
-				}
-			}
+			this.applyStateMapsFromSnapshot(snapshot, now);
 		}
 
-		for (const event of snapshot.events ?? []) {
-			if (now - event.createdAt > EVENT_TTL_MS) {
-				continue;
-			}
-			const isNew = this.recordSeenEvent(event);
-			if (isNew && event.originInstanceId !== this.instanceId) {
-				this.dispatchLocal(event);
-			}
+		if (this.dispatchUnseenRemoteEvents(snapshot.events ?? [], now)) {
+			this.touchActivity();
 		}
 	}
 
@@ -361,7 +416,7 @@ export class SyncRealtimeBus {
 		this.debouncedFlushTimer = setTimeout(() => {
 			this.debouncedFlushTimer = null;
 			void this.flushPendingWrites();
-		}, 40);
+		}, 20);
 	}
 
 	publishEvent(params: {
@@ -381,6 +436,7 @@ export class SyncRealtimeBus {
 		};
 		this.recordSeenEvent(evt);
 		this.dispatchLocal(evt);
+		this.touchActivity();
 		if (isVercelBlobConfigured() && params.persist !== false) {
 			this.pendingEvents.push(evt);
 			this.scheduleBackgroundFlush();
@@ -391,6 +447,7 @@ export class SyncRealtimeBus {
 	setVoiceState(record: SyncVoiceStateRecord): void {
 		const key = voiceStateKey(record.channelId, record.userId);
 		this.voiceStates.set(key, record);
+		this.touchActivity();
 		if (isVercelBlobConfigured()) {
 			this.pendingVoiceOps.push({kind: 'set', key, record});
 			this.scheduleBackgroundFlush();
@@ -473,6 +530,7 @@ export class SyncRealtimeBus {
 
 	setCall(channelId: string, call: CallData, caller?: CallCaller): void {
 		this.calls.set(channelId, call);
+		this.touchActivity();
 		if (caller) {
 			this.callCallers.set(channelId, caller);
 		}
@@ -581,12 +639,15 @@ export class SyncRealtimeBus {
 				};
 				let currentEtag: string | null = this.remoteEtag;
 
+				let fetchedRemote = false;
+
 				if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
 					const [remote, headMeta] = await Promise.all([
 						getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch(() => null),
 						headBlob(RT_BLOB_PATH).catch(() => null),
 					]);
 					if (remote && remote.statusCode === 200 && remote.buffer) {
+						fetchedRemote = true;
 						const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
 						baseSnapshot = {
 							version: 1,
@@ -596,6 +657,13 @@ export class SyncRealtimeBus {
 							presences: parsed.presences ?? {},
 							events: parsed.events ?? [],
 						};
+						if (baseSnapshot.seq > this.seq) {
+							this.seq = baseSnapshot.seq;
+						}
+						// Dispatch any concurrent remote events immediately so updating remoteEtag below never skips them
+						if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+							this.touchActivity();
+						}
 						currentEtag = headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
 					} else if (headMeta?.etag) {
 						currentEtag = headMeta.etag;
@@ -653,6 +721,14 @@ export class SyncRealtimeBus {
 					});
 					this.remoteEtag = putRes.etag;
 					this.lastSyncedAt = Date.now();
+					if (
+						fetchedRemote &&
+						this.pendingVoiceOps.length === 0 &&
+						this.pendingCallOps.length === 0 &&
+						this.pendingPresenceOps.length === 0
+					) {
+						this.applyStateMapsFromSnapshot(baseSnapshot, this.lastSyncedAt);
+					}
 					break;
 				} catch (error) {
 					const isCasConflict =

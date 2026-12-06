@@ -2,6 +2,8 @@
 
 import './SyncEnvSetup';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type {Context} from 'hono';
 import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Config';
 import {createAPIApp} from '@app/api/App';
@@ -122,7 +124,7 @@ function applyOriginDiscoveryEndpoints(
 			gateway: `${wsProto}://${originInfo.host}/gateway`,
 			media: `${originInfo.origin}/media`,
 			upload_relay: originInfo.origin,
-			static_cdn: `${originInfo.origin}/media`,
+			static_cdn: `${originInfo.origin}/static`,
 			marketing: originInfo.origin,
 			admin: `${originInfo.origin}/admin`,
 			invite: `${originInfo.origin}/invite`,
@@ -194,6 +196,34 @@ function registerSyncMediaAndRelayRoutes(
 					break;
 				} catch {
 					// Try next bucket
+				}
+			}
+		}
+
+		if (!resolved && (rawPath.startsWith('emoji/') || rawPath.startsWith('badges/'))) {
+			const safeRel = path.posix.normalize(rawPath);
+			if (!safeRel.startsWith('..') && !path.isAbsolute(safeRel)) {
+				const roots = [
+					path.resolve(process.cwd(), 'fluxer_static'),
+					path.resolve(process.cwd(), '..', 'fluxer_static'),
+					path.resolve(process.cwd(), 'fluxer_app', 'dist', 'static'),
+					path.resolve(process.cwd(), '..', 'fluxer_app', 'dist', 'static'),
+				];
+				for (const root of roots) {
+					const fullPath = path.resolve(root, safeRel);
+					if (fullPath.startsWith(root + path.sep) && fs.existsSync(fullPath)) {
+						try {
+							const bytes = fs.readFileSync(fullPath);
+							resolved = {
+								buffer: bytes,
+								contentType: inferMimeType(safeRel),
+								etag: `"${crypto.createHash('md5').update(bytes).digest('hex')}"`,
+							};
+							break;
+						} catch {
+							// Try next candidate
+						}
+					}
 				}
 			}
 		}

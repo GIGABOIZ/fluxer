@@ -620,7 +620,11 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
 	private resolveMicrophoneChannelBitrate(channelId: string | null): number {
 		const channel = channelId ? Channels.getChannel(channelId) : null;
 		const guild = channel?.guildId ? Guilds.getGuild(channel.guildId) : null;
-		return resolveVoiceChannelBitrate(channel?.bitrate, guild?.features);
+		const resolved = resolveVoiceChannelBitrate(channel?.bitrate, guild?.features);
+		if (!channel?.bitrate) {
+			return Math.max(resolved, 96000);
+		}
+		return resolved;
 	}
 
 	private getMicrophoneCaptureOptions(

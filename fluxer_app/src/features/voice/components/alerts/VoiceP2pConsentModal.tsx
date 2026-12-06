@@ -42,7 +42,7 @@ export const VoiceP2pConsentModal = observer(
 		const isJoin = intent === 'join';
 		const showStandard = !isJoin && allowStandard && onStandard != null;
 		const handleP2p = () => {
-			if (isJoin && alwaysAgree) VoicePrompts.setSkipP2pJoinConfirm(true);
+			if (alwaysAgree) VoicePrompts.setSkipP2pJoinConfirm(true);
 			ModalCommands.pop();
 			onP2p();
 		};
@@ -77,7 +77,7 @@ export const VoiceP2pConsentModal = observer(
 								{i18n._(VOICE_P2P_LOWER_LATENCY_DESCRIPTOR)}
 							</li>
 							<li data-flx="voice.voice-p2p-consent-modal.point.quality">
-								{i18n._(VOICE_P2P_STREAM_QUALITY_DESCRIPTOR)}
+								{i18n._(VOICE_P2P_STREAM_QUALITY_DESCRIPTOR).replace(/\bPlutonium\b/gi, 'HD')}
 							</li>
 							<li data-flx="voice.voice-p2p-consent-modal.point.ip-address">
 								{i18n._(VOICE_P2P_IP_ADDRESS_DESCRIPTOR)}
@@ -89,18 +89,16 @@ export const VoiceP2pConsentModal = observer(
 								{i18n._(VOICE_P2P_CONNECT_DIRECTLY_DESCRIPTOR)}
 							</li>
 						</ul>
-						{isJoin && (
-							<Checkbox
-								checked={alwaysAgree}
-								onChange={(checked) => setAlwaysAgree(checked)}
-								size="small"
-								data-flx="voice.voice-p2p-consent-modal.checkbox.always-agree"
-							>
-								<span className={styles.checkboxLabel} data-flx="voice.voice-p2p-consent-modal.checkbox-label">
-									{i18n._(VOICE_P2P_ALWAYS_AGREE_DESCRIPTOR)}
-								</span>
-							</Checkbox>
-						)}
+						<Checkbox
+							checked={alwaysAgree}
+							onChange={(checked) => setAlwaysAgree(checked)}
+							size="small"
+							data-flx="voice.voice-p2p-consent-modal.checkbox.always-agree"
+						>
+							<span className={styles.checkboxLabel} data-flx="voice.voice-p2p-consent-modal.checkbox-label">
+								{i18n._(VOICE_P2P_ALWAYS_AGREE_DESCRIPTOR)}
+							</span>
+						</Checkbox>
 					</Modal.ContentLayout>
 				</Modal.Content>
 				<Modal.Footer data-flx="voice.voice-p2p-consent-modal.modal-footer">

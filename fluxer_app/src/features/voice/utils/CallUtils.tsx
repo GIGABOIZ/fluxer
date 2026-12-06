@@ -10,6 +10,7 @@ import {
 	START_VOICE_CALL_DESCRIPTOR,
 } from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as CallCommands from '@app/features/voice/commands/CallCommands';
@@ -17,6 +18,7 @@ import {CallNotRingableModal} from '@app/features/voice/components/alerts/CallNo
 import {VoiceP2pConsentModal} from '@app/features/voice/components/alerts/VoiceP2pConsentModal';
 import VoiceP2pConsent from '@app/features/voice/state/VoiceP2pConsent';
 import VoiceP2pRollout from '@app/features/voice/state/VoiceP2pRollout';
+import VoicePrompts from '@app/features/voice/state/VoicePrompts';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 
@@ -85,11 +87,16 @@ export async function requestStartCall(
 ): Promise<void> {
 	const {bypassConfirm = false, kind = 'voice', showShiftBypassConfirmationTip = false} = options;
 	if (!bypassConfirm && canOfferP2pCall(channelId)) {
+		if (VoicePrompts.getSkipP2pJoinConfirm()) {
+			VoiceP2pConsent.agree(channelId);
+			if (!(await checkAndStartCall(channelId))) VoiceP2pConsent.revoke(channelId);
+			return;
+		}
 		ModalCommands.push(
 			modal(() => (
 				<VoiceP2pConsentModal
 					intent="start"
-					allowStandard
+					allowStandard={!RuntimeConfig.isSelfHosted()}
 					onP2p={async () => {
 						VoiceP2pConsent.agree(channelId);
 						if (!(await checkAndStartCall(channelId))) VoiceP2pConsent.revoke(channelId);
