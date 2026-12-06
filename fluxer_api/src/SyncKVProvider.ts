@@ -591,4 +591,134 @@ export class SyncKVProvider implements IKVProvider {
 	isClustered(): boolean {
 		return false;
 	}
+
+	async evalScript(
+		command: string,
+		_script: string,
+		keyCount: number,
+		...args: Array<string | number>
+	): Promise<unknown> {
+		if (keyCount !== 1) {
+			throw new Error(`Unsupported script key count: ${keyCount}`);
+		}
+		const key = String(args[0]);
+		if (command === 'emailOwnerClaim') {
+			return this.evalEmailOwnerClaim(key, String(args[1]), String(args[2]), Number(args[3]), Number(args[4]));
+		}
+		if (command === 'emailOwnerFinalize') {
+			return this.evalEmailOwnerFinalize(key, String(args[1]), String(args[2]), Number(args[3]));
+		}
+		if (command === 'emailOwnerRelease') {
+			return this.evalEmailOwnerRelease(key, String(args[1]), String(args[2] ?? ''));
+		}
+		throw new Error(`Unsupported script command: ${command}`);
+	}
+
+	private parseEmailOwnerRecord(key: string): Record<string, unknown> | null {
+		this.evictIfExpired(key);
+		const raw = this.stringStore.get(key);
+		if (raw === undefined) return null;
+		try {
+			const parsed: unknown = JSON.parse(raw);
+			return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+				? (parsed as Record<string, unknown>)
+				: null;
+		} catch {
+			return null;
+		}
+	}
+
+	private writeEmailOwnerRecord(key: string, value: Record<string, unknown>): void {
+		this.stringStore.set(key, JSON.stringify(value));
+		this.expiries.delete(key);
+	}
+
+	private evalEmailOwnerClaim(key: string, userId: string, token: string, nowMs: number, pendingUntil: number): string {
+		const pendingState = (epoch: number): Record<string, unknown> => ({
+			version: 1,
+			status: 'pending',
+			userId,
+			token,
+			epoch,
+			pendingUntil,
+			updatedAt: nowMs,
+		});
+		const state = this.parseEmailOwnerRecord(key);
+		if (state) {
+			const ownerUserId = String(state.userId ?? '');
+			const status = String(state.status ?? '');
+			if (status === 'claimed') {
+				return ownerUserId === userId
+					? JSON.stringify({
+							status: 'already_owner',
+							token: String(state.token ?? ''),
+							epoch: Number(state.epoch ?? 0),
+						})
+					: JSON.stringify({status: 'conflict', ownerUserId});
+			}
+			if (status === 'pending') {
+				const currentPendingUntil = Number(state.pendingUntil ?? 0);
+				if (currentPendingUntil > nowMs && ownerUserId !== userId) {
+					return JSON.stringify({status: 'conflict', ownerUserId});
+				}
+				if (currentPendingUntil > nowMs && ownerUserId === userId) {
+					state.pendingUntil = pendingUntil;
+					state.updatedAt = nowMs;
+					this.writeEmailOwnerRecord(key, state);
+					return JSON.stringify({
+						status: 'pending',
+						token: String(state.token ?? ''),
+						epoch: Number(state.epoch ?? 0),
+					});
+				}
+				const epoch = Number(state.epoch ?? 0) + 1;
+				this.writeEmailOwnerRecord(key, pendingState(epoch));
+				return JSON.stringify({status: 'pending', token, epoch});
+			}
+		}
+		this.writeEmailOwnerRecord(key, pendingState(1));
+		return JSON.stringify({status: 'pending', token, epoch: 1});
+	}
+
+	private evalEmailOwnerFinalize(key: string, userId: string, expectedToken: string, nowMs: number): string {
+		this.evictIfExpired(key);
+		const raw = this.stringStore.get(key);
+		if (raw === undefined) return JSON.stringify({status: 'missing'});
+		const state = this.parseEmailOwnerRecord(key);
+		if (!state) return JSON.stringify({status: 'mismatch'});
+		const ownerUserId = String(state.userId ?? '');
+		if (ownerUserId !== userId || String(state.token ?? '') !== expectedToken) {
+			return JSON.stringify({status: 'mismatch', ownerUserId});
+		}
+		this.writeEmailOwnerRecord(key, {
+			version: 1,
+			status: 'claimed',
+			userId,
+			token: expectedToken,
+			epoch: Number(state.epoch ?? 1),
+			claimedAt: nowMs,
+			updatedAt: nowMs,
+		});
+		return JSON.stringify({status: 'finalized', ownerUserId});
+	}
+
+	private evalEmailOwnerRelease(key: string, userId: string, expectedToken: string): string {
+		this.evictIfExpired(key);
+		const raw = this.stringStore.get(key);
+		if (raw === undefined) return JSON.stringify({status: 'missing'});
+		const state = this.parseEmailOwnerRecord(key);
+		if (!state) {
+			this.deleteKeyInternal(key);
+			return JSON.stringify({status: 'released'});
+		}
+		const ownerUserId = String(state.userId ?? '');
+		if (ownerUserId !== userId) {
+			return JSON.stringify({status: 'not_owner', ownerUserId});
+		}
+		if (expectedToken !== '' && String(state.token ?? '') !== expectedToken) {
+			return JSON.stringify({status: 'token_mismatch', ownerUserId});
+		}
+		this.deleteKeyInternal(key);
+		return JSON.stringify({status: 'released'});
+	}
 }

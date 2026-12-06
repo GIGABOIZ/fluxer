@@ -9,6 +9,8 @@ import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Confi
 import {createAPIApp} from '@app/api/App';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
 import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {isFirebaseConfigured} from '@app/api/database/FirebaseClient';
+import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
 import {PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
 import {VercelBlobQueryExecutor} from '@app/api/database/VercelBlobQueryExecutor';
 import {CatboxStorageService} from '@app/api/infrastructure/CatboxStorageService';
@@ -347,6 +349,7 @@ function registerSyncMediaAndRelayRoutes(
 export class SyncRuntime {
 	readonly bus = new SyncRealtimeBus();
 	readonly gatewayService = new SyncGatewayService(this.bus);
+	private firebaseExecutor: FirebaseQueryExecutor | null = null;
 	private blobExecutor: VercelBlobQueryExecutor | null = null;
 	private devExecutor: PersistentDevQueryExecutor | null = null;
 	private app: HonoApp | null = null;
@@ -368,14 +371,23 @@ export class SyncRuntime {
 		const masterConfig = await loadConfig();
 		initializeConfig(buildAPIConfigFromMaster(masterConfig));
 
+		const dbBackend = process.env.SYNC_DATABASE_BACKEND?.trim().toLowerCase();
 		if (!process.env.FLUXER_POSTGRES_URL) {
-			if (isVercelBlobConfigured()) {
+			if (dbBackend === 'blob' && isVercelBlobConfigured()) {
 				this.blobExecutor = new VercelBlobQueryExecutor();
 				setDatabaseQueryExecutor(this.blobExecutor);
 				await this.blobExecutor.ensurePreloaded();
-			} else {
+			} else if (isFirebaseConfigured()) {
+				this.firebaseExecutor = new FirebaseQueryExecutor();
+				setDatabaseQueryExecutor(this.firebaseExecutor);
+				await this.firebaseExecutor.ensurePreloaded();
+			} else if (!process.env.VERCEL || process.env.SYNC_DATA_DIR?.trim()) {
 				this.devExecutor = new PersistentDevQueryExecutor();
 				setDatabaseQueryExecutor(this.devExecutor);
+			} else {
+				throw new Error(
+					'SYNC_FIREBASE_NOT_CONFIGURED: Set FIREBASE_DATABASE_URL (or FIREBASE_PROJECT_ID + FIREBASE_SERVICE_ACCOUNT_JSON) in Vercel Environment Variables to store database data in Firebase.',
+				);
 			}
 		}
 
@@ -388,9 +400,7 @@ export class SyncRuntime {
 		const storageService: IStorageService & SyncStorageExtras =
 			storageBackend === 'blob' && isVercelBlobConfigured()
 				? new VercelBlobStorageService()
-				: (new CatboxStorageService({
-						onStateChanged: () => this.flushPersistence(),
-					}) as unknown as IStorageService & SyncStorageExtras);
+				: (new CatboxStorageService() as unknown as IStorageService & SyncStorageExtras);
 		setInjectedStorageService(storageService);
 		setInjectedMediaService(new TestMediaService(storageService));
 
@@ -460,6 +470,7 @@ export class SyncRuntime {
 
 	async flushPersistence(): Promise<void> {
 		await Promise.all([
+			this.firebaseExecutor ? this.firebaseExecutor.flushPendingWrites() : Promise.resolve(),
 			this.blobExecutor ? this.blobExecutor.flushPendingWrites() : Promise.resolve(),
 			this.bus.flushPendingWrites(),
 		]);
@@ -473,12 +484,22 @@ export class SyncRuntime {
 			await this.ensureReady();
 		} catch (error) {
 			const msg = error instanceof Error ? error.message : 'Internal server error';
+			if (msg.includes('SYNC_FIREBASE_NOT_CONFIGURED')) {
+				return new Response(
+					JSON.stringify({
+						code: 'FIREBASE_NOT_CONFIGURED',
+						message:
+							'Firebase database is not configured. Set FIREBASE_DATABASE_URL (or FIREBASE_PROJECT_ID + FIREBASE_SERVICE_ACCOUNT_JSON) in Vercel Environment Variables.',
+					}),
+					{status: 503, headers: {'Content-Type': 'application/json'}},
+				);
+			}
 			if (/store is suspended|store_suspended/i.test(msg)) {
 				return new Response(
 					JSON.stringify({
 						code: 'STORAGE_STORE_SUSPENDED',
 						message:
-							'Vercel Blob store is suspended and no POSTGRES_URL is configured. Connect Neon Postgres (POSTGRES_URL) in Vercel Storage or unsuspend Blob.',
+							'Vercel Blob store is suspended. Configure Firebase (FIREBASE_DATABASE_URL) instead of Vercel Storage.',
 					}),
 					{status: 503, headers: {'Content-Type': 'application/json'}},
 				);

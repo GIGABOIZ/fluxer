@@ -13,15 +13,22 @@ const requestListener = getRequestListener(async (request, env) => {
 	} catch (error) {
 		console.error('[SYNC Vercel Entrypoint Error]', error);
 		const rawMsg = error instanceof Error ? error.message : 'Internal server error';
+		const isFirebaseMissing = rawMsg.includes('SYNC_FIREBASE_NOT_CONFIGURED');
 		const isSuspended = /store is suspended|store_suspended/i.test(rawMsg);
 		return new Response(
 			JSON.stringify({
-				code: isSuspended ? 'STORAGE_STORE_SUSPENDED' : 'INTERNAL_SERVER_ERROR',
-				message: isSuspended
-					? 'Vercel Blob store is suspended and no POSTGRES_URL is configured. Connect Neon Postgres (POSTGRES_URL) in Vercel Storage or unsuspend Blob.'
-					: rawMsg,
+				code: isFirebaseMissing
+					? 'FIREBASE_NOT_CONFIGURED'
+					: isSuspended
+						? 'STORAGE_STORE_SUSPENDED'
+						: 'INTERNAL_SERVER_ERROR',
+				message: isFirebaseMissing
+					? 'Firebase database is not configured. Set FIREBASE_DATABASE_URL (or FIREBASE_PROJECT_ID + FIREBASE_SERVICE_ACCOUNT_JSON) in Vercel Environment Variables.'
+					: isSuspended
+						? 'Vercel Blob store is suspended. Configure Firebase (FIREBASE_DATABASE_URL) instead of Vercel Storage.'
+						: rawMsg,
 			}),
-			{status: isSuspended ? 503 : 500, headers: {'Content-Type': 'application/json'}},
+			{status: isFirebaseMissing || isSuspended ? 503 : 500, headers: {'Content-Type': 'application/json'}},
 		);
 	}
 });

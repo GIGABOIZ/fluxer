@@ -7,6 +7,13 @@ import {
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
 import {defineTable} from '@app/api/database/CassandraTableDsl';
+import {
+	FirebaseCasConflictError,
+	FirebaseError,
+	getFirebaseRealtime,
+	isFirebaseConfigured,
+	putFirebaseRealtime,
+} from '@app/api/database/FirebaseClient';
 import type {CallCaller, CallData} from '@app/api/infrastructure/IGatewayService';
 import {
 	BlobPreconditionFailedError,
@@ -257,12 +264,26 @@ export class SyncRealtimeBus {
 		);
 	}
 
+	private useFirebaseRealtime(): boolean {
+		return (
+			!this.useDatabaseRealtime() &&
+			process.env.SYNC_DATABASE_BACKEND?.trim().toLowerCase() !== 'blob' &&
+			isFirebaseConfigured()
+		);
+	}
+
 	private useBlobRealtime(): boolean {
-		return !this.useDatabaseRealtime() && !this.blobSuspended && isVercelBlobConfigured();
+		return (
+			!this.useDatabaseRealtime() &&
+			!this.useFirebaseRealtime() &&
+			!this.blobSuspended &&
+			process.env.SYNC_DATABASE_BACKEND?.trim().toLowerCase() === 'blob' &&
+			isVercelBlobConfigured()
+		);
 	}
 
 	private isRemoteSyncEnabled(): boolean {
-		return this.useDatabaseRealtime() || this.useBlobRealtime();
+		return this.useDatabaseRealtime() || this.useFirebaseRealtime() || this.useBlobRealtime();
 	}
 
 	private getPollIntervalMs(hot: boolean): number {
@@ -449,6 +470,18 @@ export class SyncRealtimeBus {
 					}
 					this.lastRemoteUpdatedAt = Number(row.updated_at) || Date.now();
 					const parsed = JSON.parse(row.snapshot_json) as Partial<SyncRealtimeSnapshot>;
+					this.applyRemoteSnapshot(parsed);
+					return;
+				}
+				if (this.useFirebaseRealtime()) {
+					const fb = await getFirebaseRealtime(!force && this.remoteEtag ? this.remoteEtag : null);
+					this.lastSyncedAt = Date.now();
+					if (fb.statusCode !== 200 || !fb.rawJson) {
+						if (fb.etag) this.remoteEtag = fb.etag;
+						return;
+					}
+					this.remoteEtag = fb.etag || null;
+					const parsed = JSON.parse(fb.rawJson) as Partial<SyncRealtimeSnapshot>;
 					this.applyRemoteSnapshot(parsed);
 					return;
 				}
@@ -849,9 +882,11 @@ export class SyncRealtimeBus {
 				continue;
 			}
 
-			if (!this.useBlobRealtime()) {
+			if (!this.useFirebaseRealtime() && !this.useBlobRealtime()) {
 				continue;
 			}
+
+			const useFirebase = this.useFirebaseRealtime();
 
 			for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
 				let baseSnapshot: SyncRealtimeSnapshot = {
@@ -867,42 +902,66 @@ export class SyncRealtimeBus {
 				let fetchedRemote = false;
 
 				if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
-					const [remote, headMeta] = await Promise.all([
-						getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch((err) => {
-							this.handleBlobSuspension(err);
-							return null;
-						}),
-						headBlob(RT_BLOB_PATH).catch((err) => {
-							this.handleBlobSuspension(err);
-							return null;
-						}),
-					]);
-					if (this.blobSuspended) {
-						break;
-					}
-					if (remote && remote.statusCode === 200 && remote.buffer) {
-						fetchedRemote = true;
-						const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
-						baseSnapshot = {
-							version: 1,
-							seq: parsed.seq ?? 0,
-							voiceStates: parsed.voiceStates ?? {},
-							calls: parsed.calls ?? {},
-							presences: parsed.presences ?? {},
-							events: parsed.events ?? [],
-						};
-						if (baseSnapshot.seq > this.seq) {
-							this.seq = baseSnapshot.seq;
+					if (useFirebase) {
+						const fb = await getFirebaseRealtime(null).catch(() => null);
+						if (fb && fb.statusCode === 200 && fb.rawJson) {
+							fetchedRemote = true;
+							const parsed = JSON.parse(fb.rawJson) as Partial<SyncRealtimeSnapshot>;
+							baseSnapshot = {
+								version: 1,
+								seq: parsed.seq ?? 0,
+								voiceStates: parsed.voiceStates ?? {},
+								calls: parsed.calls ?? {},
+								presences: parsed.presences ?? {},
+								events: parsed.events ?? [],
+							};
+							if (baseSnapshot.seq > this.seq) {
+								this.seq = baseSnapshot.seq;
+							}
+							if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+								this.touchActivity();
+							}
 						}
-						// Dispatch any concurrent remote events immediately so updating remoteEtag below never skips them
-						if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
-							this.touchActivity();
-						}
-						currentEtag = headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
-					} else if (headMeta?.etag) {
-						currentEtag = headMeta.etag;
+						currentEtag = fb?.etag || null;
 					} else {
-						currentEtag = null;
+						const [remote, headMeta] = await Promise.all([
+							getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch((err) => {
+								this.handleBlobSuspension(err);
+								return null;
+							}),
+							headBlob(RT_BLOB_PATH).catch((err) => {
+								this.handleBlobSuspension(err);
+								return null;
+							}),
+						]);
+						if (this.blobSuspended) {
+							break;
+						}
+						if (remote && remote.statusCode === 200 && remote.buffer) {
+							fetchedRemote = true;
+							const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
+							baseSnapshot = {
+								version: 1,
+								seq: parsed.seq ?? 0,
+								voiceStates: parsed.voiceStates ?? {},
+								calls: parsed.calls ?? {},
+								presences: parsed.presences ?? {},
+								events: parsed.events ?? [],
+							};
+							if (baseSnapshot.seq > this.seq) {
+								this.seq = baseSnapshot.seq;
+							}
+							// Dispatch any concurrent remote events immediately so updating remoteEtag below never skips them
+							if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+								this.touchActivity();
+							}
+							currentEtag =
+								headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
+						} else if (headMeta?.etag) {
+							currentEtag = headMeta.etag;
+						} else {
+							currentEtag = null;
+						}
 					}
 				} else {
 					for (const [k, v] of this.voiceStates.entries()) baseSnapshot.voiceStates[k] = v;
@@ -914,13 +973,18 @@ export class SyncRealtimeBus {
 				this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
 
 				try {
-					const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
-						access: 'private',
-						allowOverwrite: currentEtag !== null,
-						contentType: 'application/json',
-						...(currentEtag ? {ifMatch: currentEtag} : {}),
-					});
-					this.remoteEtag = putRes.etag;
+					if (useFirebase) {
+						const putRes = await putFirebaseRealtime(JSON.stringify(baseSnapshot), currentEtag);
+						this.remoteEtag = putRes.etag;
+					} else {
+						const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
+							access: 'private',
+							allowOverwrite: currentEtag !== null,
+							contentType: 'application/json',
+							...(currentEtag ? {ifMatch: currentEtag} : {}),
+						});
+						this.remoteEtag = putRes.etag;
+					}
 					this.lastSyncedAt = Date.now();
 					if (
 						fetchedRemote &&
@@ -932,15 +996,17 @@ export class SyncRealtimeBus {
 					}
 					break;
 				} catch (error) {
-					if (this.handleBlobSuspension(error)) {
+					if (!useFirebase && this.handleBlobSuspension(error)) {
 						break;
 					}
-					const isCasConflict =
-						error instanceof BlobPreconditionFailedError ||
-						(error instanceof VercelBlobError &&
-							(error.status === 409 ||
-								error.status === 412 ||
-								/already exists|precondition|etag/i.test(error.message)));
+					const isCasConflict = useFirebase
+						? error instanceof FirebaseCasConflictError ||
+							(error instanceof FirebaseError && (error.status === 409 || error.status === 412))
+						: error instanceof BlobPreconditionFailedError ||
+							(error instanceof VercelBlobError &&
+								(error.status === 409 ||
+									error.status === 412 ||
+									/already exists|precondition|etag/i.test(error.message)));
 					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
 						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot');
 						break;
