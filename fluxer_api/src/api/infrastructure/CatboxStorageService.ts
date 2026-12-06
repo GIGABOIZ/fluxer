@@ -20,8 +20,14 @@ import {
 	StorageObjectListingOverflowError,
 } from '@app/api/infrastructure/IStorageService';
 import {
+	isVercelBlobConfigured,
+	VercelBlobError,
+	waitUntilVercel,
+} from '@app/api/infrastructure/VercelBlobClient';
+import {
 	expandMediaPathCandidates,
 	inferMimeTypeFromBuffer,
+	VercelBlobStorageService,
 } from '@app/api/infrastructure/VercelBlobStorageService';
 import {Logger} from '@app/api/Logger';
 import {compareText} from '@app/api/utils/StringComparison';
@@ -35,6 +41,33 @@ const MULTIPART_PART_BUCKET = '__sync_catbox_parts';
 const MAX_RAM_CACHE_BYTES = 4 * 1024 * 1024;
 const DIRECT_REDIRECT_THRESHOLD_BYTES = 4 * 1024 * 1024;
 const DB_LIST_CACHE_TTL_MS = 500;
+const STAGED_BLOB_PREFIX = 'sync-blob://';
+const STAGED_LOCAL_PREFIX = 'sync-local://';
+const OFFLOAD_RETRY_COOLDOWN_MS = 15_000;
+const OFFLOAD_SWEEP_BATCH_LIMIT = 2;
+
+export interface CatboxStorageServiceOptions {
+	onStateChanged?: () => Promise<void>;
+}
+
+function isStagedUrl(url: string): boolean {
+	return url.startsWith(STAGED_BLOB_PREFIX) || url.startsWith(STAGED_LOCAL_PREFIX);
+}
+
+function isRemoteHttpUrl(url: string): boolean {
+	return url.startsWith('http://') || url.startsWith('https://');
+}
+
+function isBlobSuspendedOrQuotaError(error: unknown): boolean {
+	if (error instanceof VercelBlobError) {
+		return (
+			error.status === 402 ||
+			error.status === 403 ||
+			/suspend|quota|limit|payment|billing/i.test(error.message)
+		);
+	}
+	return error instanceof Error && /store is suspended|quota|limit exceeded/i.test(error.message);
+}
 
 interface SyncCatboxObjectRow {
 	object_id: string;
@@ -100,6 +133,14 @@ function resolveCatboxPersistPath(): string {
 		return path.join(os.tmpdir(), '.sync_data', 'catbox_objects.json');
 	}
 	return path.resolve(process.cwd(), '.sync_data', 'catbox_objects.json');
+}
+
+function resolveLocalStageFilePath(bucket: string, key: string): string {
+	const baseDir = path.join(path.dirname(resolveCatboxPersistPath()), 'staged', normalizeBucket(bucket));
+	const segments = normalizeKey(key)
+		.split('/')
+		.filter((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+	return path.join(baseDir, ...segments);
 }
 
 function resolveCatboxLoadPaths(): Array<string> {
@@ -187,9 +228,147 @@ export class CatboxStorageService implements IStorageService {
 		}
 	> = new Map();
 	private lastDbSyncAt = 0;
+	private readonly onStateChanged?: () => Promise<void>;
+	private readonly blobStaging: VercelBlobStorageService | null;
+	private readonly inFlightOffloads: Map<string, Promise<void>> = new Map();
+	private readonly lastOffloadAttemptAt: Map<string, number> = new Map();
+	private lastOffloadSweepAt = 0;
 
-	constructor() {
+	constructor(options: CatboxStorageServiceOptions = {}) {
+		this.onStateChanged = options.onStateChanged;
+		this.blobStaging = isVercelBlobConfigured() ? new VercelBlobStorageService() : null;
 		this.loadFromDisk();
+	}
+
+	async waitForBackgroundOffloads(): Promise<void> {
+		while (this.inFlightOffloads.size > 0) {
+			await Promise.allSettled([...this.inFlightOffloads.values()]);
+		}
+	}
+
+	private getBlobStaging(): VercelBlobStorageService | null {
+		if (process.env.SYNC_STORAGE_BACKEND?.trim().toLowerCase() === 'catbox-direct') {
+			return null;
+		}
+		if (!this.blobStaging && isVercelBlobConfigured()) {
+			return new VercelBlobStorageService();
+		}
+		return this.blobStaging;
+	}
+
+	private async readStagedBytes(obj: CatboxStoredObject): Promise<Uint8Array> {
+		if (obj.url.startsWith(STAGED_BLOB_PREFIX)) {
+			const staging = this.getBlobStaging();
+			if (!staging) {
+				throw new Error(`Vercel Blob staging unavailable for ${obj.bucket}/${obj.key}`);
+			}
+			return staging.readObject(obj.bucket, obj.key);
+		}
+		if (obj.url.startsWith(STAGED_LOCAL_PREFIX)) {
+			const localPath = resolveLocalStageFilePath(obj.bucket, obj.key);
+			return fs.promises.readFile(localPath);
+		}
+		throw new Error(`Object ${obj.bucket}/${obj.key} is not staged`);
+	}
+
+	private async deleteStagedData(bucket: string, key: string, url?: string): Promise<void> {
+		if (!url || url.startsWith(STAGED_BLOB_PREFIX)) {
+			const staging = this.getBlobStaging();
+			if (staging) {
+				await staging.deleteObject(bucket, key).catch((err) => {
+					Logger.warn({err, bucket, key}, '[CatboxStorageService] Failed deleting staged Blob object');
+				});
+			}
+		}
+		if (!url || url.startsWith(STAGED_LOCAL_PREFIX)) {
+			const localPath = resolveLocalStageFilePath(bucket, key);
+			await fs.promises.unlink(localPath).catch(() => {});
+		}
+	}
+
+	private scheduleBackgroundOffload(
+		obj: CatboxStoredObject,
+		cachedBuffer?: Buffer,
+		options?: {respectCooldown?: boolean},
+	): void {
+		if (!isStagedUrl(obj.url) || obj.bucket === MULTIPART_PART_BUCKET) {
+			return;
+		}
+		const id = objectIdFor(obj.bucket, obj.key);
+		if (this.inFlightOffloads.has(id)) {
+			return;
+		}
+		if (options?.respectCooldown) {
+			const lastAttempt = this.lastOffloadAttemptAt.get(id) ?? 0;
+			if (Date.now() - lastAttempt < OFFLOAD_RETRY_COOLDOWN_MS) {
+				return;
+			}
+		}
+
+		const run = (async () => {
+			try {
+				this.lastOffloadAttemptAt.set(id, Date.now());
+				const latest = await this.getStoredObject(obj.bucket, obj.key);
+				if (!latest || !isStagedUrl(latest.url) || latest.etag !== obj.etag) {
+					return;
+				}
+
+				const data =
+					cachedBuffer && cachedBuffer.length > 0
+						? cachedBuffer
+						: Buffer.from(await this.readStagedBytes(latest));
+				const filename = path.posix.basename(latest.key) || 'attachment.bin';
+				const catboxUrl = await this.uploadToCatbox(data, filename);
+
+				// Re-verify DB state before committing cutover so newer uploads or deletions win
+				const confirm = await this.getStoredObject(latest.bucket, latest.key);
+				if (!confirm || !isStagedUrl(confirm.url) || confirm.etag !== latest.etag) {
+					return;
+				}
+
+				const migrated: CatboxStoredObject = {
+					...confirm,
+					url: catboxUrl,
+					lastModified: new Date().toISOString(),
+				};
+				await this.persistStoredObject(migrated);
+				await this.onStateChanged?.();
+				await this.deleteStagedData(latest.bucket, latest.key, latest.url);
+				Logger.info(
+					{bucket: migrated.bucket, key: migrated.key, url: catboxUrl},
+					'[CatboxStorageService] Background offload to Catbox completed and temporary staging deleted',
+				);
+			} catch (err) {
+				Logger.warn(
+					{err, bucket: obj.bucket, key: obj.key},
+					'[CatboxStorageService] Background Catbox offload deferred; keeping staged copy',
+				);
+			} finally {
+				this.inFlightOffloads.delete(id);
+			}
+		})();
+
+		this.inFlightOffloads.set(id, run);
+		waitUntilVercel(run);
+	}
+
+	private triggerPendingOffloads(excludeId?: string): void {
+		const now = Date.now();
+		if (now - this.lastOffloadSweepAt < OFFLOAD_RETRY_COOLDOWN_MS) {
+			return;
+		}
+		this.lastOffloadSweepAt = now;
+		let scheduled = 0;
+		for (const obj of this.objects.values()) {
+			if (scheduled >= OFFLOAD_SWEEP_BATCH_LIMIT) break;
+			if (obj.bucket === MULTIPART_PART_BUCKET || !isStagedUrl(obj.url)) continue;
+			const id = objectIdFor(obj.bucket, obj.key);
+			if (id === excludeId || this.inFlightOffloads.has(id)) continue;
+			const lastAttempt = this.lastOffloadAttemptAt.get(id) ?? 0;
+			if (now - lastAttempt < OFFLOAD_RETRY_COOLDOWN_MS) continue;
+			this.scheduleBackgroundOffload(obj);
+			scheduled++;
+		}
 	}
 
 	private loadFromDisk(): void {
@@ -256,10 +435,16 @@ export class CatboxStorageService implements IStorageService {
 		}
 	}
 
-	private async getStoredObject(bucket: string, key: string): Promise<CatboxStoredObject | null> {
+	private async getStoredObject(
+		bucket: string,
+		key: string,
+		bypassCache = false,
+	): Promise<CatboxStoredObject | null> {
 		const id = objectIdFor(bucket, key);
-		const local = this.objects.get(id);
-		if (local) return local;
+		if (!bypassCache) {
+			const local = this.objects.get(id);
+			if (local) return local;
+		}
 		if (hasDatabaseQueryExecutor()) {
 			try {
 				const row = await fetchOne<SyncCatboxObjectRow>(GET_CATBOX_OBJECT_QUERY.bind({object_id: id}));
@@ -272,7 +457,7 @@ export class CatboxStorageService implements IStorageService {
 				Logger.warn({err, id}, '[CatboxStorageService] Failed to lookup object in database');
 			}
 		}
-		return null;
+		return bypassCache ? (this.objects.get(id) ?? null) : null;
 	}
 
 	private async persistStoredObject(obj: CatboxStoredObject): Promise<void> {
@@ -408,7 +593,29 @@ export class CatboxStorageService implements IStorageService {
 			return null;
 		}
 
-		if (process.env.VERCEL && matched.size > DIRECT_REDIRECT_THRESHOLD_BYTES) {
+		if (isStagedUrl(matched.url)) {
+			this.scheduleBackgroundOffload(matched, undefined, {respectCooldown: true});
+			this.triggerPendingOffloads(objectIdFor(matched.bucket, matched.key));
+			const stagedBytes = await this.readStagedBytes(matched).catch(() => null);
+			if (stagedBytes) {
+				const buffer = Buffer.isBuffer(stagedBytes) ? stagedBytes : Buffer.from(stagedBytes);
+				const inferred = inferMimeTypeFromBuffer(buffer, rawPath);
+				const contentType =
+					inferred !== 'application/octet-stream' ? inferred : matched.contentType || 'application/octet-stream';
+				const etag = matched.etag || computeEtag(buffer);
+				this.setInMemoryBuffer(`${matched.bucket}/${matched.key}`, buffer, contentType, etag);
+				return {buffer, contentType, etag};
+			}
+			const refreshed = await this.getStoredObject(matched.bucket, matched.key, true);
+			if (!refreshed || isStagedUrl(refreshed.url)) {
+				return null;
+			}
+			matched = refreshed;
+		}
+
+		this.triggerPendingOffloads();
+
+		if (process.env.VERCEL && matched.size > DIRECT_REDIRECT_THRESHOLD_BYTES && isRemoteHttpUrl(matched.url)) {
 			return {
 				redirectUrl: matched.url,
 				contentType: matched.contentType,
@@ -488,7 +695,7 @@ export class CatboxStorageService implements IStorageService {
 			this.loadFromDisk();
 			match = this.lookupInMemory(keyOrPath);
 		}
-		return match?.url ?? null;
+		return match && isRemoteHttpUrl(match.url) ? match.url : null;
 	}
 
 	private async uploadToCatbox(bytes: Uint8Array, filename: string): Promise<string> {
@@ -562,12 +769,47 @@ export class CatboxStorageService implements IStorageService {
 				: params.contentType;
 		const etag = computeEtag(buffer);
 		this.setInMemoryBuffer(`${cleanBucket}/${cleanKey}`, buffer, cType, etag);
-		const directUrl = await this.uploadToCatbox(buffer, filename);
+
+		let storedUrl: string | null = null;
+		const staging = this.getBlobStaging();
+		if (staging) {
+			try {
+				await staging.uploadObject({
+					bucket: cleanBucket,
+					key: cleanKey,
+					body: buffer,
+					contentType: cType,
+					expiresAt: params.expiresAt,
+				});
+				storedUrl = `${STAGED_BLOB_PREFIX}${cleanBucket}/${cleanKey}`;
+			} catch (err) {
+				if (!isBlobSuspendedOrQuotaError(err)) {
+					throw err;
+				}
+				Logger.warn(
+					{err, bucket: cleanBucket, key: cleanKey},
+					'[CatboxStorageService] Blob staging unavailable; falling back to alternative staging/direct Catbox',
+				);
+			}
+		}
+
+		if (!storedUrl && process.env.SYNC_STORAGE_BACKEND?.trim().toLowerCase() !== 'catbox-direct') {
+			if (!process.env.VERCEL || process.env.SYNC_DATA_DIR?.trim()) {
+				const localPath = resolveLocalStageFilePath(cleanBucket, cleanKey);
+				await fs.promises.mkdir(path.dirname(localPath), {recursive: true});
+				await fs.promises.writeFile(localPath, buffer);
+				storedUrl = `${STAGED_LOCAL_PREFIX}${cleanBucket}/${cleanKey}`;
+			}
+		}
+
+		if (!storedUrl) {
+			storedUrl = await this.uploadToCatbox(buffer, filename);
+		}
 
 		const obj: CatboxStoredObject = {
 			bucket: cleanBucket,
 			key: cleanKey,
-			url: directUrl,
+			url: storedUrl,
 			size: buffer.length,
 			contentType: cType,
 			etag,
@@ -576,6 +818,9 @@ export class CatboxStorageService implements IStorageService {
 		};
 
 		await this.persistStoredObject(obj);
+		if (isStagedUrl(storedUrl)) {
+			this.scheduleBackgroundOffload(obj, buffer);
+		}
 	}
 
 	async uploadObjectFromFile(params: {
@@ -597,7 +842,9 @@ export class CatboxStorageService implements IStorageService {
 	}
 
 	async deleteObject(bucket: string, key: string): Promise<void> {
+		const existing = await this.getStoredObject(bucket, key);
 		await this.removeStoredObject(bucket, key);
+		await this.deleteStagedData(bucket, key, existing?.url);
 	}
 
 	async getObjectMetadata(
@@ -637,8 +884,26 @@ export class CatboxStorageService implements IStorageService {
 				? cached.buffer.subarray(0, maxBytes)
 				: cached.buffer;
 		}
-		const obj = await this.getStoredObject(bucket, key);
+		let obj = await this.getStoredObject(bucket, key);
 		if (!obj) throw noSuchKeyError(key);
+
+		if (isStagedUrl(obj.url)) {
+			this.scheduleBackgroundOffload(obj, undefined, {respectCooldown: true});
+			try {
+				const stagedBytes = await this.readStagedBytes(obj);
+				const fullBuffer = Buffer.isBuffer(stagedBytes) ? stagedBytes : Buffer.from(stagedBytes);
+				this.setInMemoryBuffer(`${obj.bucket}/${obj.key}`, fullBuffer, obj.contentType, obj.etag);
+				return maxBytes !== undefined && fullBuffer.length > maxBytes
+					? fullBuffer.subarray(0, maxBytes)
+					: fullBuffer;
+			} catch (err) {
+				const refreshed = await this.getStoredObject(bucket, key, true);
+				if (!refreshed || isStagedUrl(refreshed.url)) {
+					throw err;
+				}
+				obj = refreshed;
+			}
+		}
 
 		const res = await fetch(obj.url);
 		if (!res.ok) {
@@ -662,8 +927,33 @@ export class CatboxStorageService implements IStorageService {
 		etag?: string | null;
 		lastModified?: Date | null;
 	} | null> {
-		const obj = await this.getStoredObject(params.bucket, params.key);
+		let obj = await this.getStoredObject(params.bucket, params.key);
 		if (!obj) return null;
+
+		if (obj.url.startsWith(STAGED_BLOB_PREFIX)) {
+			this.scheduleBackgroundOffload(obj, undefined, {respectCooldown: true});
+			const staging = this.getBlobStaging();
+			if (staging) {
+				const streamed = await staging.streamObject({bucket: obj.bucket, key: obj.key, range: params.range}).catch(() => null);
+				if (streamed) return streamed;
+			}
+			const refreshed = await this.getStoredObject(params.bucket, params.key, true);
+			if (!refreshed || isStagedUrl(refreshed.url)) return null;
+			obj = refreshed;
+		}
+
+		if (obj.url.startsWith(STAGED_LOCAL_PREFIX)) {
+			this.scheduleBackgroundOffload(obj, undefined, {respectCooldown: true});
+			const bytes = Buffer.from(await this.readStagedBytes(obj));
+			return {
+				body: Readable.from(bytes),
+				contentLength: bytes.length,
+				contentRange: null,
+				contentType: obj.contentType,
+				etag: obj.etag,
+				lastModified: new Date(obj.lastModified),
+			};
+		}
 
 		const headers: Record<string, string> = {};
 		if (params.range) {
@@ -707,6 +997,36 @@ export class CatboxStorageService implements IStorageService {
 			throw noSuchKeyError(params.sourceKey);
 		}
 
+		if (isStagedUrl(src.url)) {
+			try {
+				const bytes = await this.readObject(params.sourceBucket, params.sourceKey);
+				await this.uploadObject({
+					bucket: params.destinationBucket,
+					key: params.destinationKey,
+					body: bytes,
+					contentType: params.newContentType || src.contentType,
+				});
+				return;
+			} catch {
+				// Source may have finished offloading concurrently and deleted from staging; check DB row again
+				const refreshed = await this.getStoredObject(params.sourceBucket, params.sourceKey);
+				if (refreshed && isRemoteHttpUrl(refreshed.url)) {
+					await this.persistStoredObject({
+						bucket: normalizeBucket(params.destinationBucket),
+						key: normalizeKey(params.destinationKey),
+						url: refreshed.url,
+						size: refreshed.size,
+						contentType: params.newContentType || refreshed.contentType,
+						etag: refreshed.etag,
+						sha256: refreshed.sha256,
+						lastModified: new Date().toISOString(),
+					});
+					return;
+				}
+				throw noSuchKeyError(params.sourceKey);
+			}
+		}
+
 		const destObj: CatboxStoredObject = {
 			bucket: normalizeBucket(params.destinationBucket),
 			key: normalizeKey(params.destinationKey),
@@ -729,7 +1049,7 @@ export class CatboxStorageService implements IStorageService {
 		responseContentDisposition?: string;
 	}): Promise<string> {
 		const obj = await this.getStoredObject(params.bucket, params.key);
-		if (obj) {
+		if (obj && isRemoteHttpUrl(obj.url)) {
 			return obj.url;
 		}
 		const base = Config.endpoints.media.replace(/\/+$/, '');
@@ -883,10 +1203,30 @@ export class CatboxStorageService implements IStorageService {
 		upload.parts.set(params.partNumber, buffer);
 
 		if (hasDatabaseQueryExecutor() || process.env.VERCEL) {
-			const partUrl = await this.uploadToCatbox(buffer, `part_${params.partNumber}.bin`);
+			const partKey = `${params.uploadId}/part_${String(params.partNumber).padStart(6, '0')}`;
+			let partUrl: string | null = null;
+			const staging = this.getBlobStaging();
+			if (staging) {
+				try {
+					await staging.uploadObject({
+						bucket: MULTIPART_PART_BUCKET,
+						key: partKey,
+						body: buffer,
+						contentType: 'application/octet-stream',
+					});
+					partUrl = `${STAGED_BLOB_PREFIX}${MULTIPART_PART_BUCKET}/${partKey}`;
+				} catch (err) {
+					if (!isBlobSuspendedOrQuotaError(err)) {
+						throw err;
+					}
+				}
+			}
+			if (!partUrl) {
+				partUrl = await this.uploadToCatbox(buffer, `part_${params.partNumber}.bin`);
+			}
 			await this.persistStoredObject({
 				bucket: MULTIPART_PART_BUCKET,
-				key: `${params.uploadId}/part_${String(params.partNumber).padStart(6, '0')}`,
+				key: partKey,
 				url: partUrl,
 				size: buffer.length,
 				contentType: 'application/octet-stream',
@@ -924,9 +1264,13 @@ export class CatboxStorageService implements IStorageService {
 				const partKey = `${params.uploadId}/part_${String(p.partNumber).padStart(6, '0')}`;
 				const partObj = await this.getStoredObject(MULTIPART_PART_BUCKET, partKey);
 				if (partObj) {
-					const res = await fetch(partObj.url);
-					if (!res.ok) throw new Error(`Failed to fetch multipart chunk ${p.partNumber}: ${res.status}`);
-					part = new Uint8Array(await res.arrayBuffer());
+					if (isStagedUrl(partObj.url)) {
+						part = await this.readStagedBytes(partObj);
+					} else {
+						const res = await fetch(partObj.url);
+						if (!res.ok) throw new Error(`Failed to fetch multipart chunk ${p.partNumber}: ${res.status}`);
+						part = new Uint8Array(await res.arrayBuffer());
+					}
 				}
 			}
 			if (part) {
@@ -956,11 +1300,14 @@ export class CatboxStorageService implements IStorageService {
 		this.multipartUploads.delete(params.uploadId);
 		await this.removeStoredObject(MULTIPART_PART_BUCKET, `${params.uploadId}/__meta`).catch(() => {});
 		const prefix = `${params.uploadId}/part_`;
-		const cleanupKeys = [...this.objects.values()]
-			.filter((obj) => obj.bucket === MULTIPART_PART_BUCKET && obj.key.startsWith(prefix))
-			.map((obj) => obj.key);
+		const cleanupObjs = [...this.objects.values()].filter(
+			(obj) => obj.bucket === MULTIPART_PART_BUCKET && obj.key.startsWith(prefix),
+		);
 		await Promise.all(
-			cleanupKeys.map((k) => this.removeStoredObject(MULTIPART_PART_BUCKET, k).catch(() => {})),
+			cleanupObjs.map(async (obj) => {
+				await this.removeStoredObject(MULTIPART_PART_BUCKET, obj.key).catch(() => {});
+				await this.deleteStagedData(MULTIPART_PART_BUCKET, obj.key, obj.url).catch(() => {});
+			}),
 		);
 	}
 }

@@ -385,7 +385,9 @@ export class SyncRuntime {
 		const storageService: IStorageService & SyncStorageExtras =
 			storageBackend === 'blob' && isVercelBlobConfigured()
 				? new VercelBlobStorageService()
-				: (new CatboxStorageService() as unknown as IStorageService & SyncStorageExtras);
+				: (new CatboxStorageService({
+						onStateChanged: () => this.flushPersistence(),
+					}) as unknown as IStorageService & SyncStorageExtras);
 		setInjectedStorageService(storageService);
 		setInjectedMediaService(new TestMediaService(storageService));
 
