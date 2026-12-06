@@ -95,6 +95,7 @@ function deriveVapidKeys(seed: string): {publicKey: string; privateKey: string} 
 function applyPostgresDefaultsIfConfigured(): void {
 	const dbUrl = (
 		process.env.FLUXER_POSTGRES_URL ||
+		process.env.DATABASE_URL_POOLED ||
 		process.env.POSTGRES_URL ||
 		process.env.DATABASE_URL ||
 		''
@@ -108,7 +109,12 @@ function applyPostgresDefaultsIfConfigured(): void {
 	}
 	process.env.FLUXER_DATABASE_BACKEND ??= 'postgres';
 	process.env.FLUXER_POSTGRES_URL ??= dbUrl;
-	if (!process.env.FLUXER_POSTGRES_SSL && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1')) {
+	if (
+		!process.env.FLUXER_POSTGRES_SSL &&
+		!dbUrl.includes('sslmode=disable') &&
+		!dbUrl.includes('localhost') &&
+		!dbUrl.includes('127.0.0.1')
+	) {
 		process.env.FLUXER_POSTGRES_SSL = 'true';
 	}
 }

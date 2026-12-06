@@ -355,7 +355,10 @@ export class SyncRuntime {
 
 	async ensureReady(): Promise<void> {
 		if (!this.initPromise) {
-			this.initPromise = this.initializeInternal();
+			this.initPromise = this.initializeInternal().catch((error) => {
+				this.initPromise = null;
+				throw error;
+			});
 		}
 		await this.initPromise;
 	}
@@ -466,7 +469,22 @@ export class SyncRuntime {
 	}
 
 	async handleHttpRequest(request: Request, env?: unknown): Promise<Response> {
-		await this.ensureReady();
+		try {
+			await this.ensureReady();
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : 'Internal server error';
+			if (/store is suspended|store_suspended/i.test(msg)) {
+				return new Response(
+					JSON.stringify({
+						code: 'STORAGE_STORE_SUSPENDED',
+						message:
+							'Vercel Blob store is suspended and no POSTGRES_URL is configured. Connect Neon Postgres (POSTGRES_URL) in Vercel Storage or unsuspend Blob.',
+					}),
+					{status: 503, headers: {'Content-Type': 'application/json'}},
+				);
+			}
+			throw error;
+		}
 		if (!this.app) {
 			return new Response(JSON.stringify({message: 'SYNC server initializing'}), {
 				status: 503,

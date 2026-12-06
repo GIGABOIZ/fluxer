@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import crypto from 'node:crypto';
+import {
+	fetchOne,
+	hasDatabaseQueryExecutor,
+	upsertOne,
+} from '@app/api/database/CassandraQueryExecution';
+import {defineTable} from '@app/api/database/CassandraTableDsl';
 import type {CallCaller, CallData} from '@app/api/infrastructure/IGatewayService';
 import {
 	BlobPreconditionFailedError,
@@ -11,6 +17,49 @@ import {
 	VercelBlobError,
 } from '@app/api/infrastructure/VercelBlobClient';
 import {Logger} from '@app/api/Logger';
+
+interface SyncRealtimeStateRow {
+	state_id: string;
+	seq: number;
+	snapshot_json: string;
+	updated_at: number;
+}
+
+const SYNC_REALTIME_STATE_COLUMNS = [
+	'state_id',
+	'seq',
+	'snapshot_json',
+	'updated_at',
+] as const satisfies ReadonlyArray<keyof SyncRealtimeStateRow>;
+
+const SyncRealtimeState = defineTable<SyncRealtimeStateRow, 'state_id'>({
+	name: 'sync_realtime_state',
+	columns: SYNC_REALTIME_STATE_COLUMNS,
+	primaryKey: ['state_id'],
+});
+
+const GET_REALTIME_STATE_QUERY = SyncRealtimeState.select({
+	where: SyncRealtimeState.where.eq('state_id'),
+	limit: 1,
+});
+
+const REALTIME_ROW_ID = 'default';
+const DB_IDLE_POLL_INTERVAL_MS = 900;
+const DB_FAST_POLL_INTERVAL_MS = 250;
+const DB_IDLE_READ_FRESHNESS_MS = 400;
+const DB_ACTIVE_READ_FRESHNESS_MS = 120;
+
+function isBlobStoreSuspendedError(error: unknown): boolean {
+	if (error instanceof VercelBlobError) {
+		return (
+			error.status === 402 ||
+			error.status === 403 ||
+			error.code === 'store_suspended' ||
+			/store is suspended|quota|limit exceeded/i.test(error.message)
+		);
+	}
+	return error instanceof Error && /store is suspended|store_suspended/i.test(error.message);
+}
 
 export interface SyncIceServer {
 	urls: string | Array<string>;
@@ -189,6 +238,8 @@ export class SyncRealtimeBus {
 
 	private seq = 0;
 	private remoteEtag: string | null = null;
+	private lastRemoteUpdatedAt = 0;
+	private blobSuspended = false;
 	private lastSyncedAt = 0;
 	private lastActivityAt = 0;
 	private dirty = false;
@@ -198,6 +249,57 @@ export class SyncRealtimeBus {
 	private syncInFlightForced = false;
 	private flushInFlight: Promise<void> | null = null;
 	private debouncedFlushTimer: NodeJS.Timeout | null = null;
+
+	private useDatabaseRealtime(): boolean {
+		return (
+			(Boolean(process.env.FLUXER_POSTGRES_URL) || process.env.SYNC_REALTIME_USE_DB === '1') &&
+			hasDatabaseQueryExecutor()
+		);
+	}
+
+	private useBlobRealtime(): boolean {
+		return !this.useDatabaseRealtime() && !this.blobSuspended && isVercelBlobConfigured();
+	}
+
+	private isRemoteSyncEnabled(): boolean {
+		return this.useDatabaseRealtime() || this.useBlobRealtime();
+	}
+
+	private getPollIntervalMs(hot: boolean): number {
+		if (this.useDatabaseRealtime()) {
+			return hot ? DB_FAST_POLL_INTERVAL_MS : DB_IDLE_POLL_INTERVAL_MS;
+		}
+		return hot ? FAST_POLL_INTERVAL_MS : REMOTE_POLL_INTERVAL_MS;
+	}
+
+	private getReadFreshnessMs(hot: boolean): number {
+		if (this.useDatabaseRealtime()) {
+			return hot ? DB_ACTIVE_READ_FRESHNESS_MS : DB_IDLE_READ_FRESHNESS_MS;
+		}
+		return hot ? ACTIVE_READ_FRESHNESS_MS : IDLE_READ_FRESHNESS_MS;
+	}
+
+	private handleBlobSuspension(error: unknown): boolean {
+		if (!isBlobStoreSuspendedError(error)) {
+			return false;
+		}
+		if (!this.blobSuspended) {
+			this.blobSuspended = true;
+			Logger.warn(
+				{error},
+				'[SYNC Realtime] Vercel Blob store is suspended; pausing Blob realtime sync',
+			);
+		}
+		if (this.pollTimer) {
+			clearTimeout(this.pollTimer);
+			this.pollTimer = null;
+		}
+		if (this.debouncedFlushTimer) {
+			clearTimeout(this.debouncedFlushTimer);
+			this.debouncedFlushTimer = null;
+		}
+		return true;
+	}
 
 	private isRealtimeHot(): boolean {
 		return (
@@ -211,7 +313,7 @@ export class SyncRealtimeBus {
 		this.lastActivityAt = Date.now();
 		if (
 			this.pollTimer &&
-			this.pollScheduledDelayMs > FAST_POLL_INTERVAL_MS &&
+			this.pollScheduledDelayMs > this.getPollIntervalMs(true) &&
 			this.subscribers.size > 0
 		) {
 			clearTimeout(this.pollTimer);
@@ -234,10 +336,10 @@ export class SyncRealtimeBus {
 	}
 
 	private scheduleNextPoll(): void {
-		if (!isVercelBlobConfigured() || this.pollTimer || this.subscribers.size === 0) {
+		if (!this.isRemoteSyncEnabled() || this.pollTimer || this.subscribers.size === 0) {
 			return;
 		}
-		const delay = this.isRealtimeHot() ? FAST_POLL_INTERVAL_MS : REMOTE_POLL_INTERVAL_MS;
+		const delay = this.getPollIntervalMs(this.isRealtimeHot());
 		this.pollScheduledDelayMs = delay;
 		this.pollTimer = setTimeout(() => {
 			this.pollTimer = null;
@@ -317,10 +419,10 @@ export class SyncRealtimeBus {
 	}
 
 	async syncFromRemote(force = false): Promise<void> {
-		if (!isVercelBlobConfigured()) {
+		if (!this.isRemoteSyncEnabled()) {
 			return;
 		}
-		const freshnessMs = this.isRealtimeHot() ? ACTIVE_READ_FRESHNESS_MS : IDLE_READ_FRESHNESS_MS;
+		const freshnessMs = this.getReadFreshnessMs(this.isRealtimeHot());
 		if (!force && Date.now() - this.lastSyncedAt < freshnessMs) {
 			return;
 		}
@@ -334,6 +436,22 @@ export class SyncRealtimeBus {
 		this.syncInFlightForced = force;
 		const run = (async () => {
 			try {
+				if (this.useDatabaseRealtime()) {
+					const row = await fetchOne<SyncRealtimeStateRow>(
+						GET_REALTIME_STATE_QUERY.bind({state_id: REALTIME_ROW_ID}),
+					);
+					this.lastSyncedAt = Date.now();
+					if (!row || !row.snapshot_json) {
+						return;
+					}
+					if (!force && row.updated_at <= this.lastRemoteUpdatedAt && row.seq <= this.seq) {
+						return;
+					}
+					this.lastRemoteUpdatedAt = Number(row.updated_at) || Date.now();
+					const parsed = JSON.parse(row.snapshot_json) as Partial<SyncRealtimeSnapshot>;
+					this.applyRemoteSnapshot(parsed);
+					return;
+				}
 				const res = await getBlobBuffer(RT_BLOB_PATH, {
 					ifNoneMatch: !force && this.remoteEtag ? this.remoteEtag : undefined,
 					useCache: false,
@@ -347,7 +465,9 @@ export class SyncRealtimeBus {
 				const parsed = JSON.parse(res.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
 				this.applyRemoteSnapshot(parsed);
 			} catch (error) {
-				Logger.warn({error}, '[SYNC Realtime] Remote sync failed');
+				if (!this.handleBlobSuspension(error)) {
+					Logger.warn({error}, '[SYNC Realtime] Remote sync failed');
+				}
 			} finally {
 				this.syncInFlight = null;
 				this.syncInFlightForced = false;
@@ -406,10 +526,10 @@ export class SyncRealtimeBus {
 	}
 
 	private scheduleBackgroundFlush(): void {
-		this.dirty = true;
-		if (!isVercelBlobConfigured()) {
+		if (!this.isRemoteSyncEnabled()) {
 			return;
 		}
+		this.dirty = true;
 		if (this.debouncedFlushTimer) {
 			return;
 		}
@@ -437,7 +557,7 @@ export class SyncRealtimeBus {
 		this.recordSeenEvent(evt);
 		this.dispatchLocal(evt);
 		this.touchActivity();
-		if (isVercelBlobConfigured() && params.persist !== false) {
+		if (this.isRemoteSyncEnabled() && params.persist !== false) {
 			this.pendingEvents.push(evt);
 			this.scheduleBackgroundFlush();
 		}
@@ -448,7 +568,7 @@ export class SyncRealtimeBus {
 		const key = voiceStateKey(record.channelId, record.userId);
 		this.voiceStates.set(key, record);
 		this.touchActivity();
-		if (isVercelBlobConfigured()) {
+		if (this.isRemoteSyncEnabled()) {
 			this.pendingVoiceOps.push({kind: 'set', key, record});
 			this.scheduleBackgroundFlush();
 		}
@@ -458,7 +578,7 @@ export class SyncRealtimeBus {
 		const key = voiceStateKey(channelId, userId);
 		const existing = this.voiceStates.get(key) ?? null;
 		this.voiceStates.delete(key);
-		if (existing && isVercelBlobConfigured()) {
+		if (existing && this.isRemoteSyncEnabled()) {
 			this.pendingVoiceOps.push({kind: 'delete', key});
 			this.scheduleBackgroundFlush();
 		}
@@ -471,12 +591,12 @@ export class SyncRealtimeBus {
 			if (record.userId === userId) {
 				removed.push(record);
 				this.voiceStates.delete(key);
-				if (isVercelBlobConfigured()) {
+				if (this.isRemoteSyncEnabled()) {
 					this.pendingVoiceOps.push({kind: 'delete', key});
 				}
 			}
 		}
-		if (removed.length > 0 && isVercelBlobConfigured()) {
+		if (removed.length > 0 && this.isRemoteSyncEnabled()) {
 			this.scheduleBackgroundFlush();
 		}
 		return removed;
@@ -534,7 +654,7 @@ export class SyncRealtimeBus {
 		if (caller) {
 			this.callCallers.set(channelId, caller);
 		}
-		if (isVercelBlobConfigured()) {
+		if (this.isRemoteSyncEnabled()) {
 			this.pendingCallOps.push({kind: 'set', channelId, call});
 			this.scheduleBackgroundFlush();
 		}
@@ -552,7 +672,7 @@ export class SyncRealtimeBus {
 		const existing = this.calls.get(channelId) ?? null;
 		this.calls.delete(channelId);
 		this.callCallers.delete(channelId);
-		if (existing && isVercelBlobConfigured()) {
+		if (existing && this.isRemoteSyncEnabled()) {
 			this.pendingCallOps.push({kind: 'delete', channelId});
 			this.scheduleBackgroundFlush();
 		}
@@ -561,7 +681,7 @@ export class SyncRealtimeBus {
 
 	setPresence(record: SyncPresenceRecord): void {
 		this.presences.set(record.userId, record);
-		if (isVercelBlobConfigured()) {
+		if (this.isRemoteSyncEnabled()) {
 			this.pendingPresenceOps.push({kind: 'set', userId: record.userId, record});
 			this.scheduleBackgroundFlush();
 		}
@@ -569,7 +689,7 @@ export class SyncRealtimeBus {
 
 	deletePresence(userId: string): void {
 		this.presences.delete(userId);
-		if (isVercelBlobConfigured()) {
+		if (this.isRemoteSyncEnabled()) {
 			this.pendingPresenceOps.push({kind: 'delete', userId});
 			this.scheduleBackgroundFlush();
 		}
@@ -587,7 +707,7 @@ export class SyncRealtimeBus {
 	}
 
 	async flushPendingWrites(): Promise<void> {
-		if (!isVercelBlobConfigured()) {
+		if (!this.isRemoteSyncEnabled()) {
 			this.dirty = false;
 			this.pendingVoiceOps.length = 0;
 			this.pendingCallOps.length = 0;
@@ -612,6 +732,49 @@ export class SyncRealtimeBus {
 		await run;
 	}
 
+	private applySnapshotOps(
+		baseSnapshot: SyncRealtimeSnapshot,
+		voiceOps: ReadonlyArray<PendingVoiceOp>,
+		callOps: ReadonlyArray<PendingCallOp>,
+		presenceOps: ReadonlyArray<PendingPresenceOp>,
+		eventOps: ReadonlyArray<SyncRealtimeEvent>,
+	): void {
+		const now = Date.now();
+		for (const [k, v] of Object.entries(baseSnapshot.voiceStates)) {
+			if (now - v.joinedAt > VOICE_STALE_MS) delete baseSnapshot.voiceStates[k];
+		}
+		for (const [k, v] of Object.entries(baseSnapshot.presences)) {
+			if (now - v.updatedAt > PRESENCE_STALE_MS) delete baseSnapshot.presences[k];
+		}
+
+		for (const op of voiceOps) {
+			if (op.kind === 'set') baseSnapshot.voiceStates[op.key] = op.record;
+			else delete baseSnapshot.voiceStates[op.key];
+		}
+		for (const op of callOps) {
+			if (op.kind === 'set') baseSnapshot.calls[op.channelId] = op.call;
+			else delete baseSnapshot.calls[op.channelId];
+		}
+		for (const op of presenceOps) {
+			if (op.kind === 'set') baseSnapshot.presences[op.userId] = op.record;
+			else delete baseSnapshot.presences[op.userId];
+		}
+
+		const mergedEvents = new Map<string, SyncRealtimeEvent>();
+		for (const evt of baseSnapshot.events) {
+			if (now - evt.createdAt <= EVENT_TTL_MS) {
+				mergedEvents.set(evt.id, evt);
+			}
+		}
+		for (const evt of eventOps) {
+			mergedEvents.set(evt.id, evt);
+		}
+		baseSnapshot.events = [...mergedEvents.values()]
+			.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq)
+			.slice(-MAX_EVENT_TAIL);
+		baseSnapshot.seq = Math.max(baseSnapshot.seq, this.seq);
+	}
+
 	private async performFlush(): Promise<void> {
 		while (this.dirty) {
 			this.dirty = false;
@@ -625,6 +788,68 @@ export class SyncRealtimeBus {
 			this.pendingEvents = [];
 
 			if (voiceOps.length === 0 && callOps.length === 0 && presenceOps.length === 0 && eventOps.length === 0) {
+				continue;
+			}
+
+			if (this.useDatabaseRealtime()) {
+				try {
+					let baseSnapshot: SyncRealtimeSnapshot = {
+						version: 1,
+						seq: this.seq,
+						voiceStates: {},
+						calls: {},
+						presences: {},
+						events: [],
+					};
+					const row = await fetchOne<SyncRealtimeStateRow>(
+						GET_REALTIME_STATE_QUERY.bind({state_id: REALTIME_ROW_ID}),
+					);
+					let fetchedRemote = false;
+					if (row?.snapshot_json) {
+						fetchedRemote = true;
+						const parsed = JSON.parse(row.snapshot_json) as Partial<SyncRealtimeSnapshot>;
+						baseSnapshot = {
+							version: 1,
+							seq: parsed.seq ?? 0,
+							voiceStates: parsed.voiceStates ?? {},
+							calls: parsed.calls ?? {},
+							presences: parsed.presences ?? {},
+							events: parsed.events ?? [],
+						};
+						if (baseSnapshot.seq > this.seq) {
+							this.seq = baseSnapshot.seq;
+						}
+						if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+							this.touchActivity();
+						}
+					}
+					this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
+					const updatedAt = Date.now();
+					await upsertOne(
+						SyncRealtimeState.insert({
+							state_id: REALTIME_ROW_ID,
+							seq: baseSnapshot.seq,
+							snapshot_json: JSON.stringify(baseSnapshot),
+							updated_at: updatedAt,
+						}),
+					);
+					this.lastSyncedAt = updatedAt;
+					this.lastRemoteUpdatedAt = updatedAt;
+					if (
+						fetchedRemote &&
+						this.pendingVoiceOps.length === 0 &&
+						this.pendingCallOps.length === 0 &&
+						this.pendingPresenceOps.length === 0
+					) {
+						this.applyStateMapsFromSnapshot(baseSnapshot, updatedAt);
+					}
+				} catch (error) {
+					Logger.warn({error}, '[SYNC Realtime] Failed to flush database realtime snapshot');
+				}
+				continue;
+			}
+
+			if (!this.useBlobRealtime()) {
 				continue;
 			}
 
@@ -643,9 +868,18 @@ export class SyncRealtimeBus {
 
 				if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
 					const [remote, headMeta] = await Promise.all([
-						getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch(() => null),
-						headBlob(RT_BLOB_PATH).catch(() => null),
+						getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch((err) => {
+							this.handleBlobSuspension(err);
+							return null;
+						}),
+						headBlob(RT_BLOB_PATH).catch((err) => {
+							this.handleBlobSuspension(err);
+							return null;
+						}),
 					]);
+					if (this.blobSuspended) {
+						break;
+					}
 					if (remote && remote.statusCode === 200 && remote.buffer) {
 						fetchedRemote = true;
 						const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
@@ -677,40 +911,7 @@ export class SyncRealtimeBus {
 					baseSnapshot.events = [...this.recentEvents];
 				}
 
-				const now = Date.now();
-				for (const [k, v] of Object.entries(baseSnapshot.voiceStates)) {
-					if (now - v.joinedAt > VOICE_STALE_MS) delete baseSnapshot.voiceStates[k];
-				}
-				for (const [k, v] of Object.entries(baseSnapshot.presences)) {
-					if (now - v.updatedAt > PRESENCE_STALE_MS) delete baseSnapshot.presences[k];
-				}
-
-				for (const op of voiceOps) {
-					if (op.kind === 'set') baseSnapshot.voiceStates[op.key] = op.record;
-					else delete baseSnapshot.voiceStates[op.key];
-				}
-				for (const op of callOps) {
-					if (op.kind === 'set') baseSnapshot.calls[op.channelId] = op.call;
-					else delete baseSnapshot.calls[op.channelId];
-				}
-				for (const op of presenceOps) {
-					if (op.kind === 'set') baseSnapshot.presences[op.userId] = op.record;
-					else delete baseSnapshot.presences[op.userId];
-				}
-
-				const mergedEvents = new Map<string, SyncRealtimeEvent>();
-				for (const evt of baseSnapshot.events) {
-					if (now - evt.createdAt <= EVENT_TTL_MS) {
-						mergedEvents.set(evt.id, evt);
-					}
-				}
-				for (const evt of eventOps) {
-					mergedEvents.set(evt.id, evt);
-				}
-				baseSnapshot.events = [...mergedEvents.values()]
-					.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq)
-					.slice(-MAX_EVENT_TAIL);
-				baseSnapshot.seq = Math.max(baseSnapshot.seq, this.seq);
+				this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
 
 				try {
 					const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
@@ -731,6 +932,9 @@ export class SyncRealtimeBus {
 					}
 					break;
 				} catch (error) {
+					if (this.handleBlobSuspension(error)) {
+						break;
+					}
 					const isCasConflict =
 						error instanceof BlobPreconditionFailedError ||
 						(error instanceof VercelBlobError &&

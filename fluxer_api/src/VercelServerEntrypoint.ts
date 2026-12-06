@@ -12,12 +12,16 @@ const requestListener = getRequestListener(async (request, env) => {
 		return await runtime.handleHttpRequest(request, env);
 	} catch (error) {
 		console.error('[SYNC Vercel Entrypoint Error]', error);
+		const rawMsg = error instanceof Error ? error.message : 'Internal server error';
+		const isSuspended = /store is suspended|store_suspended/i.test(rawMsg);
 		return new Response(
 			JSON.stringify({
-				code: 'INTERNAL_SERVER_ERROR',
-				message: error instanceof Error ? error.message : 'Internal server error',
+				code: isSuspended ? 'STORAGE_STORE_SUSPENDED' : 'INTERNAL_SERVER_ERROR',
+				message: isSuspended
+					? 'Vercel Blob store is suspended and no POSTGRES_URL is configured. Connect Neon Postgres (POSTGRES_URL) in Vercel Storage or unsuspend Blob.'
+					: rawMsg,
 			}),
-			{status: 500, headers: {'Content-Type': 'application/json'}},
+			{status: isSuspended ? 503 : 500, headers: {'Content-Type': 'application/json'}},
 		);
 	}
 });

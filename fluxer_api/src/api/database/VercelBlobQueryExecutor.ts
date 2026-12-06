@@ -82,6 +82,15 @@ export class VercelBlobQueryExecutor extends InMemoryCassandraQueryExecutor {
 			await Promise.all(tableNames.map((tableName) => this.syncTable(tableName, true)));
 			Logger.info({tableCount: tableNames.length}, '[SYNC Blob DB] Preloaded persisted tables');
 		} catch (error) {
+			if (
+				error instanceof VercelBlobError &&
+				(error.status === 402 ||
+					error.status === 403 ||
+					error.code === 'store_suspended' ||
+					/store is suspended|store_suspended/i.test(error.message))
+			) {
+				throw error;
+			}
 			Logger.warn({error}, '[SYNC Blob DB] Table preload failed; will sync tables lazily on demand');
 		}
 	}
