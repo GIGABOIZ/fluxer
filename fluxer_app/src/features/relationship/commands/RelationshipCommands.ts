@@ -26,38 +26,33 @@ function friendRequestBody(options: SendFriendRequestOptions): Record<string, bo
 	return options.staffForceAccept ? {staff_force_accept: true} : {};
 }
 
+function applyRelationshipResponse(relationship: RelationshipWire | null | undefined): void {
+	if (!relationship) {
+		return;
+	}
+	Relationships.updateRelationship(relationship);
+	if (relationship.user) {
+		Users.cacheUsers([relationship.user]);
+	}
+}
+
 async function dispatchRelationshipCommand(command: RelationshipCommand): Promise<void> {
 	switch (command.kind) {
 		case 'send': {
 			const res = await http.post<RelationshipWire>(Endpoints.USER_RELATIONSHIP(command.userId), {body: friendRequestBody(command.options)});
-			if (res) {
-				Relationships.updateRelationship(res);
-				if (res.user) {
-					Users.cacheUsers([res.user]);
-				}
-			}
+			applyRelationshipResponse(res.body);
 			return;
 		}
 		case 'send-by-tag': {
 			const res = await http.post<RelationshipWire>(Endpoints.USER_RELATIONSHIPS, {
 				body: {username: command.username, discriminator: command.discriminator},
 			});
-			if (res) {
-				Relationships.updateRelationship(res);
-				if (res.user) {
-					Users.cacheUsers([res.user]);
-				}
-			}
+			applyRelationshipResponse(res.body);
 			return;
 		}
 		case 'accept': {
 			const res = await http.put<RelationshipWire>(Endpoints.USER_RELATIONSHIP(command.userId));
-			if (res) {
-				Relationships.updateRelationship(res);
-				if (res.user) {
-					Users.cacheUsers([res.user]);
-				}
-			}
+			applyRelationshipResponse(res.body);
 			return;
 		}
 		case 'remove': {
@@ -67,19 +62,12 @@ async function dispatchRelationshipCommand(command: RelationshipCommand): Promis
 		}
 		case 'block': {
 			const res = await http.put<RelationshipWire>(Endpoints.USER_RELATIONSHIP(command.userId), {body: {type: RelationshipTypes.BLOCKED}});
-			if (res) {
-				Relationships.updateRelationship(res);
-				if (res.user) {
-					Users.cacheUsers([res.user]);
-				}
-			}
+			applyRelationshipResponse(res.body);
 			return;
 		}
 		case 'nickname': {
 			const res = await http.patch<RelationshipWire>(Endpoints.USER_RELATIONSHIP(command.userId), {body: {nickname: command.nickname}});
-			if (res) {
-				Relationships.updateRelationship(res);
-			}
+			applyRelationshipResponse(res.body);
 			return;
 		}
 	}
@@ -140,7 +128,8 @@ export async function updateFriendNickname(userId: string, nickname: string | nu
 
 export async function fetchRelationships(): Promise<void> {
 	try {
-		const list = await http.get<Array<RelationshipWire>>(Endpoints.USER_RELATIONSHIPS);
+		const res = await http.get<Array<RelationshipWire>>(Endpoints.USER_RELATIONSHIPS);
+		const list = res.body;
 		if (Array.isArray(list)) {
 			Relationships.loadRelationships(list);
 			const usersToCache = list.map((r) => r.user).filter((u): u is NonNullable<typeof u> => Boolean(u));

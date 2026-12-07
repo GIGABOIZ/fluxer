@@ -145,11 +145,11 @@ function handleReadyInternal(data: ReadyPayload, context: GatewayHandlerContext,
 		longitude: data.longitude,
 	});
 	UserPinnedDM.setPinnedDMs(data.pinned_dms ?? []);
+	Users.handleGatewayReady(accountKey, data.user);
+	Users.cacheUsers(data.users ?? []);
 	Relationships.loadRelationships(data.relationships ?? []);
 	FavoriteMemes.loadFavoriteMemes(data.favorite_memes ?? []);
 	RtcRegions.setRegions(data.rtc_regions ?? []);
-	Users.handleGatewayReady(accountKey, data.user);
-	Users.cacheUsers(data.users ?? []);
 	syncAccountUserData(accountKey, data.user);
 	Authentication.handleGatewayReady({user: data.user});
 	Guilds.handleGatewayReady({guilds});
