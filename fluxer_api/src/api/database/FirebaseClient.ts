@@ -443,14 +443,17 @@ async function firestorePutDoc(
 	docId: string,
 	rawJson: string,
 	currentUpdateTime: string | null,
+	skipPrecondition = false,
 ): Promise<{etag: string | null}> {
 	const headers = await firestoreHeaders(cfg);
 	const url = new URL(`${firestoreDocBase(cfg)}/${encodeURIComponent(collectionId)}/${encodeURIComponent(docId)}`);
 	url.searchParams.set('updateMask.fieldPaths', 'json');
-	if (currentUpdateTime) {
-		url.searchParams.set('currentDocument.updateTime', currentUpdateTime);
-	} else {
-		url.searchParams.set('currentDocument.exists', 'false');
+	if (!skipPrecondition) {
+		if (currentUpdateTime) {
+			url.searchParams.set('currentDocument.updateTime', currentUpdateTime);
+		} else {
+			url.searchParams.set('currentDocument.exists', 'false');
+		}
 	}
 	const res = await fetch(url.toString(), {
 		method: 'PATCH',
@@ -552,4 +555,78 @@ export async function putFirebaseRealtime(
 		return rtdbPutJsonNode(cfg, `${cfg.prefix}_rt/v1/state.json`, rawJson, currentEtag);
 	}
 	return firestorePutDoc(cfg, `${cfg.prefix}_rt`, 'state', rawJson, currentEtag);
+}
+
+interface StoredFirebaseMediaPayload {
+	data: string;
+	contentType: string;
+	size: number;
+}
+
+export async function putFirebaseMedia(
+	mediaId: string,
+	bytes: Uint8Array,
+	contentType: string,
+	config?: FirebaseBackendConfig | null,
+): Promise<void> {
+	const cfg = config ?? resolveFirebaseBackendConfig();
+	if (!cfg) {
+		throw new FirebaseError('Firebase is not configured', 503, 'firebase_not_configured');
+	}
+	const payload: StoredFirebaseMediaPayload = {
+		data: Buffer.from(bytes).toString('base64'),
+		contentType: contentType || 'application/octet-stream',
+		size: bytes.byteLength,
+	};
+	const encodedId = encodeTableSegment(mediaId);
+	if (cfg.mode === 'rtdb') {
+		await rtdbPutJsonNode(cfg, `${cfg.prefix}_media/v1/items/${encodedId}.json`, JSON.stringify(payload), null);
+		return;
+	}
+	await firestorePutDoc(cfg, `${cfg.prefix}_media`, encodedId, JSON.stringify(payload), null, true);
+}
+
+export async function getFirebaseMedia(
+	mediaId: string,
+	config?: FirebaseBackendConfig | null,
+): Promise<{buffer: Buffer; contentType: string} | null> {
+	const cfg = config ?? resolveFirebaseBackendConfig();
+	if (!cfg) return null;
+	const encodedId = encodeTableSegment(mediaId);
+	const res =
+		cfg.mode === 'rtdb'
+			? await rtdbReadJsonNode(cfg, `${cfg.prefix}_media/v1/items/${encodedId}.json`)
+			: await firestoreReadDoc(cfg, `${cfg.prefix}_media`, encodedId);
+	if (res.statusCode !== 200 || !res.rawJson) return null;
+	const parsed = JSON.parse(res.rawJson) as Partial<StoredFirebaseMediaPayload>;
+	if (typeof parsed.data !== 'string') return null;
+	return {
+		buffer: Buffer.from(parsed.data, 'base64'),
+		contentType: typeof parsed.contentType === 'string' && parsed.contentType ? parsed.contentType : 'application/octet-stream',
+	};
+}
+
+export async function deleteFirebaseMedia(
+	mediaId: string,
+	config?: FirebaseBackendConfig | null,
+): Promise<void> {
+	const cfg = config ?? resolveFirebaseBackendConfig();
+	if (!cfg) return;
+	const encodedId = encodeTableSegment(mediaId);
+	if (cfg.mode === 'rtdb') {
+		const url = await buildRtdbUrl(cfg, `${cfg.prefix}_media/v1/items/${encodedId}.json`);
+		const res = await fetch(url, {method: 'DELETE'});
+		if (!res.ok && res.status !== 404) {
+			const text = await res.text().catch(() => '');
+			throw new FirebaseError(`Firebase RTDB DELETE media ${encodedId} failed (${res.status}): ${text}`, res.status);
+		}
+		return;
+	}
+	const headers = await firestoreHeaders(cfg);
+	const url = `${firestoreDocBase(cfg)}/${encodeURIComponent(`${cfg.prefix}_media`)}/${encodeURIComponent(encodedId)}`;
+	const res = await fetch(url, {method: 'DELETE', headers});
+	if (!res.ok && res.status !== 404) {
+		const text = await res.text().catch(() => '');
+		throw new FirebaseError(`Firebase Firestore DELETE media ${encodedId} failed (${res.status}): ${text}`, res.status);
+	}
 }

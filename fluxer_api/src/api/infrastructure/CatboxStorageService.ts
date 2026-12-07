@@ -16,6 +16,12 @@ import {
 } from '@app/api/database/CassandraQueryExecution';
 import {defineTable} from '@app/api/database/CassandraTableDsl';
 import {
+	deleteFirebaseMedia,
+	getFirebaseMedia,
+	isFirebaseConfigured,
+	putFirebaseMedia,
+} from '@app/api/database/FirebaseClient';
+import {
 	type IStorageService,
 	StorageObjectListingOverflowError,
 } from '@app/api/infrastructure/IStorageService';
@@ -32,6 +38,7 @@ const __dirname = dirname(__filename);
 
 const LEGACY_OBJECT_ID_SEPARATOR = '\u0000';
 const MULTIPART_PART_BUCKET = '__sync_catbox_parts';
+const FIREBASE_MEDIA_URL_PREFIX = 'firebase-media://';
 const MAX_RAM_CACHE_BYTES = 4 * 1024 * 1024;
 const DIRECT_REDIRECT_THRESHOLD_BYTES = 4 * 1024 * 1024;
 const DB_LIST_CACHE_TTL_MS = 500;
@@ -42,6 +49,54 @@ export interface CatboxStorageServiceOptions {
 
 function isRemoteHttpUrl(url: string): boolean {
 	return url.startsWith('http://') || url.startsWith('https://');
+}
+
+function isFirebaseMediaUrl(url: string): boolean {
+	return url.startsWith(FIREBASE_MEDIA_URL_PREFIX);
+}
+
+function extractFirebaseMediaId(url: string): string {
+	return url.slice(FIREBASE_MEDIA_URL_PREFIX.length);
+}
+
+function extensionForMimeType(contentType: string): string {
+	const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+	switch (mime) {
+		case 'image/png':
+			return '.png';
+		case 'image/jpeg':
+			return '.jpg';
+		case 'image/gif':
+			return '.gif';
+		case 'image/webp':
+			return '.webp';
+		case 'image/svg+xml':
+			return '.svg';
+		case 'video/mp4':
+			return '.mp4';
+		case 'video/webm':
+			return '.webm';
+		case 'audio/mpeg':
+			return '.mp3';
+		case 'audio/ogg':
+			return '.ogg';
+		case 'audio/wav':
+			return '.wav';
+		case 'application/pdf':
+			return '.pdf';
+		case 'application/json':
+			return '.json';
+		case 'text/plain':
+			return '.txt';
+		default:
+			return '.bin';
+	}
+}
+
+function ensureFilenameHasExtension(filename: string, contentType: string): string {
+	const ext = path.posix.extname(filename);
+	if (ext) return filename;
+	return `${filename}${extensionForMimeType(contentType)}`;
 }
 
 interface SyncCatboxObjectRow {
@@ -305,12 +360,16 @@ export class CatboxStorageService implements IStorageService {
 	private async removeStoredObject(bucket: string, key: string): Promise<void> {
 		const id = objectIdFor(bucket, key);
 		const cleanKey = normalizeKey(key);
+		const existing = this.objects.get(id) ?? (await this.getStoredObject(bucket, key).catch(() => null));
 		this.objects.delete(id);
 		this.ramCache.delete(cleanKey);
 		this.ramCache.delete(`${normalizeBucket(bucket)}/${cleanKey}`);
 		this.saveToDisk();
 		if (hasDatabaseQueryExecutor()) {
 			await deleteOneOrMany(SyncCatboxObjects.deleteByPk({object_id: id}));
+		}
+		if (existing && isFirebaseMediaUrl(existing.url)) {
+			await deleteFirebaseMedia(extractFirebaseMediaId(existing.url)).catch(() => {});
 		}
 	}
 
@@ -430,19 +489,40 @@ export class CatboxStorageService implements IStorageService {
 			};
 		}
 
-		const res = await fetch(matched.url).catch(() => null);
-		if (!res || !res.ok) {
+		const fetched = await this.fetchStoredObjectBytes(matched).catch(() => null);
+		if (!fetched) {
 			return null;
 		}
-		const buffer = Buffer.from(await res.arrayBuffer());
+		const {buffer, upstreamContentType} = fetched;
 		const inferred = inferMimeTypeFromBuffer(buffer, rawPath);
 		const contentType =
 			inferred !== 'application/octet-stream'
 				? inferred
-				: matched.contentType || res.headers.get('content-type') || 'application/octet-stream';
+				: matched.contentType || upstreamContentType || 'application/octet-stream';
 		const etag = matched.etag || computeEtag(buffer);
 		this.setInMemoryBuffer(`${matched.bucket}/${matched.key}`, buffer, contentType, etag);
 		return { buffer, contentType, etag };
+	}
+
+	private async fetchStoredObjectBytes(
+		obj: CatboxStoredObject,
+	): Promise<{buffer: Buffer; upstreamContentType: string}> {
+		if (isFirebaseMediaUrl(obj.url)) {
+			const stored = await getFirebaseMedia(extractFirebaseMediaId(obj.url));
+			if (!stored) {
+				throw new Error(`Missing Firebase media payload for ${obj.key}`);
+			}
+			return {buffer: stored.buffer, upstreamContentType: stored.contentType};
+		}
+		const res = await fetch(obj.url);
+		if (!res.ok) {
+			throw new Error(`Failed to fetch from Catbox (${obj.url}): status ${res.status}`);
+		}
+		const ab = await res.arrayBuffer();
+		return {
+			buffer: Buffer.from(ab),
+			upstreamContentType: res.headers.get('content-type') || 'application/octet-stream',
+		};
 	}
 
 	/**
@@ -505,19 +585,23 @@ export class CatboxStorageService implements IStorageService {
 		return match && isRemoteHttpUrl(match.url) ? match.url : null;
 	}
 
-	private async uploadToCatbox(bytes: Uint8Array, filename: string): Promise<string> {
+	private async uploadToCatbox(bytes: Uint8Array, filename: string, contentType = 'application/octet-stream'): Promise<string> {
+		const safeFilename = ensureFilenameHasExtension(filename, contentType);
 		const form = new FormData();
 		form.append('reqtype', 'fileupload');
 		const userhash = getCatboxUserhash();
 		if (userhash) {
 			form.append('userhash', userhash);
 		}
-		const blob = new Blob([Buffer.from(bytes)]);
-		form.append('fileToUpload', blob, filename);
+		const blob = new Blob([Buffer.from(bytes)], {type: contentType});
+		form.append('fileToUpload', blob, safeFilename);
 
-		Logger.info({filename, byteLength: bytes.length}, '[CatboxStorageService] Uploading object to Catbox');
+		Logger.info({filename: safeFilename, byteLength: bytes.length}, '[CatboxStorageService] Uploading object to Catbox');
 		const response = await fetch(getCatboxEndpoint(), {
 			method: 'POST',
+			headers: {
+				'user-agent': 'Mozilla/5.0 (compatible; SYNC-Media/1.0)',
+			},
 			body: form,
 		});
 
@@ -538,7 +622,7 @@ export class CatboxStorageService implements IStorageService {
 					}
 				}
 			}
-			Logger.info({filename, url: rawText}, '[CatboxStorageService] Uploaded object to Catbox');
+			Logger.info({filename: safeFilename, url: rawText}, '[CatboxStorageService] Uploaded object to Catbox');
 			return rawText;
 		}
 
@@ -553,6 +637,28 @@ export class CatboxStorageService implements IStorageService {
 		}
 
 		throw new Error(`Catbox returned invalid response: ${rawText}`);
+	}
+
+	private async uploadPayloadWithFirebaseFallback(
+		bytes: Uint8Array,
+		filename: string,
+		contentType: string,
+		mediaKey: string,
+	): Promise<string> {
+		try {
+			return await this.uploadToCatbox(bytes, filename, contentType);
+		} catch (catboxErr) {
+			if (!isFirebaseConfigured()) {
+				throw catboxErr;
+			}
+			const mediaId = `${computeSha256(bytes).slice(0, 16)}_${crypto.createHash('sha1').update(mediaKey).digest('hex').slice(0, 16)}`;
+			Logger.warn(
+				{err: catboxErr, filename, byteLength: bytes.length, mediaId},
+				'[CatboxStorageService] Catbox unavailable from host; storing media payload in Firebase fallback',
+			);
+			await putFirebaseMedia(mediaId, bytes, contentType);
+			return `${FIREBASE_MEDIA_URL_PREFIX}${mediaId}`;
+		}
 	}
 
 	async uploadObject(params: {
@@ -576,7 +682,12 @@ export class CatboxStorageService implements IStorageService {
 				: params.contentType;
 		const etag = computeEtag(buffer);
 		this.setInMemoryBuffer(`${cleanBucket}/${cleanKey}`, buffer, cType, etag);
-		const directUrl = await this.uploadToCatbox(buffer, filename);
+		const directUrl = await this.uploadPayloadWithFirebaseFallback(
+			buffer,
+			filename,
+			cType,
+			`${cleanBucket}/${cleanKey}`,
+		);
 
 		const obj: CatboxStoredObject = {
 			bucket: cleanBucket,
@@ -654,12 +765,7 @@ export class CatboxStorageService implements IStorageService {
 		const obj = await this.getStoredObject(bucket, key);
 		if (!obj) throw noSuchKeyError(key);
 
-		const res = await fetch(obj.url);
-		if (!res.ok) {
-			throw new Error(`Failed to fetch from Catbox (${obj.url}): status ${res.status}`);
-		}
-		const ab = await res.arrayBuffer();
-		const fullBuffer = Buffer.from(ab);
+		const {buffer: fullBuffer} = await this.fetchStoredObjectBytes(obj);
 		this.setInMemoryBuffer(`${obj.bucket}/${obj.key}`, fullBuffer, obj.contentType, obj.etag);
 		let result = new Uint8Array(fullBuffer);
 		if (maxBytes !== undefined && result.length > maxBytes) {
@@ -678,6 +784,30 @@ export class CatboxStorageService implements IStorageService {
 	} | null> {
 		const obj = await this.getStoredObject(params.bucket, params.key);
 		if (!obj) return null;
+
+		if (isFirebaseMediaUrl(obj.url)) {
+			const {buffer, upstreamContentType} = await this.fetchStoredObjectBytes(obj);
+			const total = buffer.byteLength;
+			let sliced = buffer;
+			let contentRange: string | null = null;
+			const rangeMatch = params.range ? /^bytes=(\d*)-(\d*)$/i.exec(params.range.trim()) : null;
+			if (rangeMatch && total > 0) {
+				const start = rangeMatch[1] ? Number(rangeMatch[1]) : 0;
+				const end = rangeMatch[2] ? Math.min(total - 1, Number(rangeMatch[2])) : total - 1;
+				if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
+					sliced = buffer.subarray(start, end + 1);
+					contentRange = `bytes ${start}-${end}/${total}`;
+				}
+			}
+			return {
+				body: Readable.from([sliced]),
+				contentLength: sliced.byteLength,
+				contentRange,
+				contentType: obj.contentType || upstreamContentType,
+				etag: obj.etag,
+				lastModified: new Date(obj.lastModified),
+			};
+		}
 
 		const headers: Record<string, string> = {};
 		if (params.range) {
@@ -898,7 +1028,12 @@ export class CatboxStorageService implements IStorageService {
 
 		if (hasDatabaseQueryExecutor() || process.env.VERCEL) {
 			const partKey = `${params.uploadId}/part_${String(params.partNumber).padStart(6, '0')}`;
-			const partUrl = await this.uploadToCatbox(buffer, `part_${params.partNumber}.bin`);
+			const partUrl = await this.uploadPayloadWithFirebaseFallback(
+				buffer,
+				`part_${params.partNumber}.bin`,
+				'application/octet-stream',
+				partKey,
+			);
 			await this.persistStoredObject({
 				bucket: MULTIPART_PART_BUCKET,
 				key: partKey,
