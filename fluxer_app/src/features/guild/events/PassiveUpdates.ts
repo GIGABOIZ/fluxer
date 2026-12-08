@@ -5,7 +5,7 @@ import type {GatewayHandlerContext} from '@app/features/gateway/events/EventRout
 import type {VoiceState} from '@app/features/gateway/types/GatewayVoiceTypes';
 import ReadStates from '@app/features/read_state/state/ReadStates';
 import QuickSwitcher from '@app/features/search/state/QuickSwitcher';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
 
 export interface PassiveUpdatesPayload {
 	guild_id: string;
@@ -24,6 +24,12 @@ export function handlePassiveUpdates(data: PassiveUpdatesPayload, _context: Gate
 		QuickSwitcher.recomputeIfOpen();
 	}
 	if (voiceStates?.length) {
-		MediaEngine.handlePassiveVoiceStates(data.guild_id, voiceStates);
+		for (const voiceState of voiceStates) {
+			const stateWithGuild = {
+				...voiceState,
+				guild_id: voiceState.guild_id ?? data.guild_id,
+			};
+			voiceEngineV2AppVoiceStateAdapter.handleGatewayVoiceStateUpdate(data.guild_id, stateWithGuild);
+		}
 	}
 }

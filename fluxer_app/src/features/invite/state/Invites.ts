@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import * as InviteCommands from '@app/features/invite/commands/InviteCommands';
 import {isGuildInvite} from '@app/features/invite/types/InviteTypes';
 import {AccountScopedWork} from '@app/features/platform/state/AccountScopedWork';
 import {type InstanceHTTPTarget, instanceTargetIdentity} from '@app/features/platform/transport/InstanceHTTP';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import type {Invite} from '@fluxer/schema/src/domains/invite/InviteSchemas';
 import {action, computed, makeAutoObservable, runInAction} from 'mobx';
 
@@ -184,7 +184,9 @@ class Invites {
 		runInAction(() => {
 			this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {loading: true, error: null, data: null});
 		});
-		const promise = InviteCommands.fetch(code, target);
+		const promise = loadLazyModule(() => import('@app/features/invite/commands/InviteCommands')).then(
+			(InviteCommands) => InviteCommands.fetch(code, target),
+		);
 		runInAction(() => {
 			this.pendingRequests = new Map(this.pendingRequests).set(resourceKey, promise);
 		});

@@ -42,6 +42,7 @@ import {
 	isReadyToRepublishTrack,
 } from '@app/features/voice/engine/v2/VoiceEngineV2AppAdapterAssertions';
 import {VoiceEngineV2AppReconnectPolicy} from '@app/features/voice/engine/v2/VoiceEngineV2AppReconnectPolicy';
+import VoiceActiveRoom from '@app/features/voice/state/VoiceActiveRoom';
 import VoiceRegionTeleport from '@app/features/voice/state/VoiceRegionTeleport';
 import {
 	findVideoPublishCodecPolicyViolation,
@@ -317,6 +318,15 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
 		const wasTeleporting = this.hotSwapState.inProgress;
 		this.connectionSnapshot = transitionVoiceConnectionSnapshot(this.connectionSnapshot, event);
 		const {context} = this.connectionSnapshot;
+		VoiceActiveRoom.setConnectionState({
+			room: context.room as Room | null,
+			guildId: context.guildId,
+			channelId: context.channelId,
+			connectionId: context.connectionId,
+			connecting: context.connecting,
+			connected: context.connected,
+			localDisconnectReason: context.localDisconnectReason,
+		});
 		this.connectionState = {
 			room: context.room as Room | null,
 			guildId: context.guildId,

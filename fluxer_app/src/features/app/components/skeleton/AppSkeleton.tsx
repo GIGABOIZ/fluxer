@@ -32,7 +32,7 @@ import {
 	SKELETON_DEFAULT_VOICE_PRESENCE,
 } from '@app/features/app/components/skeleton/SkeletonLayoutMemory';
 import {UserAreaSkeleton} from '@app/features/app/components/skeleton/UserAreaSkeleton';
-import KeybindManager from '@app/features/app/keybindings/KeybindManager';
+import {resumeKeybinds, suspendKeybinds} from '@app/features/app/keybindings/KeybindSuspendState';
 import {useCanFitMemberList} from '@app/features/member/hooks/useMemberListVisible';
 import {useLocation} from '@app/features/platform/components/router/RouterReact';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
@@ -152,8 +152,8 @@ export const AppSkeleton = observer(({isExiting = false, onTransitionEnd, effect
 	const chatPresentation = frozenChatPresentation.presentation;
 	useLayoutEffect(() => {
 		if (isExiting) return;
-		KeybindManager.suspend();
-		return () => KeybindManager.resume();
+		suspendKeybinds();
+		return () => resumeKeybinds();
 	}, [isExiting]);
 	const showMobileBottomNav = isMobile && showsMobileBottomNav(pathname);
 	if (shell.chrome === 'bare') {

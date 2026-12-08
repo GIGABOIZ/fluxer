@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
-import {OAuthAuthorizeModal} from '@app/features/auth/components/modals/OAuthAuthorizeModal';
+import type {OAuthAuthorizeModal as OAuthAuthorizeModalComponent} from '@app/features/auth/components/modals/OAuthAuthorizeModal';
 import Authentication from '@app/features/auth/state/Authentication';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {isDesktopLocalAppDocument} from '@app/features/platform/DesktopLocalAppRuntime';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
+import type React from 'react';
+
+const LoadableOAuthAuthorizeModal = createNamedLoadableComponent<
+	React.ComponentProps<typeof OAuthAuthorizeModalComponent>
+>({
+	displayName: 'OAuthAuthorizeModal',
+	load: async () =>
+		(
+			await import(
+				/* webpackChunkName: "oauth-authorize-modal" */ '@app/features/auth/components/modals/OAuthAuthorizeModal'
+			)
+		).OAuthAuthorizeModal,
+});
 
 const AUTHORIZE_PATH_SUFFIX = '/oauth2/authorize';
 
@@ -57,7 +71,7 @@ export function openOAuthAuthorizeModalFromUrl(rawUrl: string): boolean {
 	if (!parsed) return false;
 	ModalCommands.pushWithKey(
 		modal(() => (
-			<OAuthAuthorizeModal
+			<LoadableOAuthAuthorizeModal
 				search={parsed.search}
 				data-flx="auth.oauth-authorize-modal-commands.oauth-authorize-modal"
 			/>

@@ -3,6 +3,7 @@
 import {Endpoints} from '@app/features/app/constants/Endpoints';
 import Initialization from '@app/features/app/state/Initialization';
 import Authentication from '@app/features/auth/state/Authentication';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import SessionManager from '@app/features/platform/state/AuthSession';
 import {http} from '@app/features/platform/transport/RestTransport';
 import {Logger} from '@app/features/platform/utils/AppLogger';
@@ -11,17 +12,25 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as PopoutCommands from '@app/features/ui/commands/PopoutCommands';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
-import {UserProfileModal} from '@app/features/user/components/modals/UserProfileModal';
+import type {UserProfileModal as UserProfileModalComponent} from '@app/features/user/components/modals/UserProfileModal';
 import {Profile, type ProfileWire} from '@app/features/user/models/Profile';
 import UserProfile from '@app/features/user/state/UserProfile';
 import UserProfileMobile from '@app/features/user/state/UserProfileMobile';
 import Users from '@app/features/user/state/Users';
 import {warmProfileBadgeImages} from '@app/features/user/utils/ProfileUtils';
 import {ME} from '@fluxer/constants/src/AppConstants';
+import type React from 'react';
 import type {
 	ProfileBadgePreviewRequest,
 	ProfileBadgePreviewResponse,
 } from '@fluxer/schema/src/domains/user/ProfileBadgeSchemas';
+
+const LoadableUserProfileModal = createNamedLoadableComponent<React.ComponentProps<typeof UserProfileModalComponent>>({
+	displayName: 'UserProfileModal',
+	load: async () =>
+		(await import(/* webpackChunkName: "user-profile-modal" */ '@app/features/user/components/modals/UserProfileModal'))
+			.UserProfileModal,
+});
 
 const logger = new Logger('UserProfiles');
 const pendingRequests: Map<string, Promise<Profile>> = new Map();
@@ -144,7 +153,7 @@ export function closeUserProfileSurfaces(): void {
 	PopoutCommands.closeAll();
 	ContextMenuCommands.close();
 	UserProfileMobile.close();
-	ModalCommands.popAllByType(UserProfileModal);
+	ModalCommands.popAllByType(LoadableUserProfileModal);
 }
 
 export function openUserProfile(userId: string, guildId?: string, autoFocusNote?: boolean): boolean {
@@ -159,7 +168,7 @@ export function openUserProfile(userId: string, guildId?: string, autoFocusNote?
 	} else {
 		ModalCommands.push(
 			modal(() => (
-				<UserProfileModal
+				<LoadableUserProfileModal
 					userId={userId}
 					guildId={guildId}
 					autoFocusNote={autoFocusNote}

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {makeAutoObservable} from 'mobx';
 
 interface UserProfileMobileState {
@@ -28,9 +27,11 @@ class UserProfileMobile {
 		this.userId = userId;
 		this.guildId = guildId;
 		this.autoFocusNote = autoFocusNote;
-		UserProfileCommands.fetch(userId, guildId).catch((error) => {
-			this.logger.error('Failed to fetch user profile:', error);
-		});
+		void import('@app/features/user/commands/UserProfileCommands')
+			.then((UserProfileCommands) => UserProfileCommands.fetch(userId, guildId))
+			.catch((error) => {
+				this.logger.error('Failed to fetch user profile:', error);
+			});
 	}
 
 	close(): void {

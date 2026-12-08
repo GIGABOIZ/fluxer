@@ -5,7 +5,6 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {DIRECT_MESSAGES_DESCRIPTOR, FAVORITES_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import Navigation from '@app/features/navigation/state/Navigation';
 import {isInternalChannelHost} from '@app/features/navigation/utils/DeepLinkUtils';
-import * as PlutoniumPageCommands from '@app/features/premium/commands/PlutoniumPageCommands';
 import {getPremiumProductFullName, shouldShowPremiumFeatures} from '@app/features/premium/utils/PremiumUtils';
 import {APP_PROTOCOL_SCHEME, isAppProtocolUrl} from '@app/features/ui/utils/AppProtocol';
 import {OFFICIAL_WEB_APP_HOSTS} from '@fluxer/instance_bootstrap/src/OfficialWebAppHosts';
@@ -114,7 +113,9 @@ export function navigateToAppPage(page: AppPageId): void {
 			Navigation.navigateToDiscover();
 			return;
 		case 'plutonium':
-			PlutoniumPageCommands.openPlutoniumPage();
+			void import('@app/features/premium/commands/PlutoniumPageCommands').then((PlutoniumPageCommands) => {
+				PlutoniumPageCommands.openPlutoniumPage();
+			});
 			return;
 		case 'favorites':
 			Navigation.navigateToFavorites();

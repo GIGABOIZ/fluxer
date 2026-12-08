@@ -2,11 +2,11 @@
 
 import {MaxBookmarksModal} from '@app/features/app/components/alerts/MaxBookmarksModal';
 import {Endpoints} from '@app/features/app/constants/Endpoints';
-import * as InboxCommands from '@app/features/inbox/commands/InboxCommands';
 import {SavedMessageEntry, type SavedMessageEntryWire} from '@app/features/messaging/models/SavedMessageEntry';
 import SavedMessages from '@app/features/messaging/state/SavedMessages';
 import {http} from '@app/features/platform/transport/RestTransport';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import {failureCode} from '@app/features/platform/utils/ResponseInspection';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
@@ -121,7 +121,9 @@ export async function create(i18n: I18n, channelId: string, messageId: string): 
 		logger.debug(`Saving message ${messageId} from channel ${channelId}`);
 		await requestSavedMessageCreate(channelId, messageId);
 		showBookmarkToast(i18n._(ADDED_TO_BOOKMARKS_DESCRIPTOR));
-		InboxCommands.revealBookmarksPopoutForFirstSave();
+		void loadLazyModule(() => import('@app/features/inbox/commands/InboxCommands')).then((InboxCommands) => {
+			InboxCommands.revealBookmarksPopoutForFirstSave();
+		});
 		logger.debug(`Successfully saved message ${messageId}`);
 	} catch (error) {
 		logger.error(`Failed to save message ${messageId}:`, error);

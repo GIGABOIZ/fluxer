@@ -2,16 +2,31 @@
 
 import type {GatewayErrorData} from '@app/features/gateway/transport/GatewaySocket';
 import type {GuildReadyData} from '@app/features/gateway/types/GatewayGuildTypes';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
+
+interface VoiceGatewayLifecycleHost {
+	handleGatewayError(error: GatewayErrorData): void;
+	cleanup(): void;
+}
+
+let activeLifecycleHost: VoiceGatewayLifecycleHost | null = null;
+
+export function registerVoiceGatewayLifecycleHost(host: VoiceGatewayLifecycleHost): void {
+	activeLifecycleHost = host;
+}
 
 export function seedVoiceStatesFromReady(guilds: Array<GuildReadyData>): void {
-	MediaEngine.handleGatewayReady(guilds);
+	voiceEngineV2AppVoiceStateAdapter.handleGatewayReady(guilds);
 }
 
 export function reportGatewayErrorToVoice(error: GatewayErrorData): void {
-	MediaEngine.handleGatewayError(error);
+	activeLifecycleHost?.handleGatewayError(error);
 }
 
 export function teardownVoiceForFatalGatewayCrash(): void {
-	MediaEngine.cleanup();
+	if (activeLifecycleHost) {
+		activeLifecycleHost.cleanup();
+		return;
+	}
+	voiceEngineV2AppVoiceStateAdapter.clearAllVoiceStates();
 }

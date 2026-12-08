@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import * as LinkChannelCommands from '@app/features/channel/commands/LinkChannelCommands';
 import Channels from '@app/features/channel/state/Channels';
+import GuildMatureContentAgree from '@app/features/guild/state/GuildMatureContentAgree';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import {resolveDocumentURLFromRoot} from '@app/features/platform/URLOriginUtils';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
@@ -60,8 +61,21 @@ export function tryInterceptChannelNavigationPath(path: string): boolean {
 	if (channel.type === ChannelTypes.GUILD_CATEGORY) {
 		return false;
 	}
-	if (channel.type === ChannelTypes.GUILD_LINK) {
-		return LinkChannelCommands.openLinkChannel(channel);
+	if (channel.type === ChannelTypes.GUILD_LINK && channel.url) {
+		if (
+			GuildMatureContentAgree.shouldShowGate({
+				channelId: channel.id,
+				guildId: channel.guildId ?? null,
+			})
+		) {
+			return false;
+		}
+		void loadLazyModule(() => import('@app/features/channel/commands/LinkChannelCommands')).then(
+			(LinkChannelCommands) => {
+				LinkChannelCommands.openLinkChannel(channel);
+			},
+		);
+		return true;
 	}
 	return false;
 }

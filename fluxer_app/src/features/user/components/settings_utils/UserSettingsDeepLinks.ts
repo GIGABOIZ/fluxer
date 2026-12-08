@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {APP_PROTOCOL_PREFIX} from '@app/features/ui/utils/AppProtocol';
-import {isAdvancedSettingsCategorySectionId} from '@app/features/user/components/modals/tabs/advanced_settings_tab/AdvancedSettingsCategories';
 import {
 	ACCOUNT_SETTINGS_TAB,
 	getAccountSectionForLegacySection,
 	getAccountSectionForNestedTab,
 	isAccountNestedSettingsTab,
 } from '@app/features/user/components/settings_utils/SettingsNavigationGroups';
-import {
-	getAllSectionDefinitions,
-	isSectionIdValid,
-	type UserSettingsTabType,
-} from '@app/features/user/components/settings_utils/SettingsSectionRegistry';
+import type {UserSettingsTabType} from '@app/features/user/components/settings_utils/SettingsSectionRegistry';
 
 const USER_SETTINGS_DEEP_LINK_PATH = '/settings/user';
 
@@ -55,24 +50,23 @@ function isUserSettingsTabType(value: string | null | undefined): value is UserS
 	return !!value && SAFE_SETTINGS_PARAM_REGEX.test(value) && USER_SETTINGS_TAB_TYPES.has(value as UserSettingsTabType);
 }
 
-function isUserSettingsSectionTarget(tabType: UserSettingsTabType, sectionId: string): boolean {
-	if (!SAFE_SETTINGS_PARAM_REGEX.test(sectionId)) return false;
-	if (isSectionIdValid(sectionId, tabType)) return true;
-	return tabType === 'advanced_settings' && isAdvancedSettingsCategorySectionId(sectionId);
+type UserSettingsSectionValidator = (tabType: UserSettingsTabType, sectionId: string) => boolean;
+
+let userSettingsSectionValidator: UserSettingsSectionValidator | null = null;
+
+/**
+ * Registers the loaded section registry validator for deep link section IDs.
+ */
+export function registerUserSettingsSectionValidator(validator: UserSettingsSectionValidator): void {
+	userSettingsSectionValidator = validator;
 }
 
-export function getUserSettingsSectionDeepLinkTarget(
-	sectionId: string,
-	tabType?: UserSettingsTabType,
-): UserSettingsDeepLinkTarget | null {
-	if (tabType) {
-		return isUserSettingsSectionTarget(tabType, sectionId) ? {tab: tabType, section: sectionId} : null;
+function isUserSettingsSectionTarget(tabType: UserSettingsTabType, sectionId: string): boolean {
+	if (!SAFE_SETTINGS_PARAM_REGEX.test(sectionId)) return false;
+	if (userSettingsSectionValidator) {
+		return userSettingsSectionValidator(tabType, sectionId);
 	}
-	const matchingSections = getAllSectionDefinitions().filter((section) => section.id === sectionId);
-	if (matchingSections.length !== 1) return null;
-	const section = matchingSections[0];
-	if (!section) return null;
-	return {tab: section.tabType, section: section.id};
+	return true;
 }
 
 export function buildUserSettingsDeepLink(tabType: UserSettingsTabType, sectionId?: string): string {

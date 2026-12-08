@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {openOAuthAuthorizeModalFromUrl} from '@app/features/auth/commands/OAuthAuthorizeModalCommands';
-import {ExternalLinkWarningModal} from '@app/features/messaging/components/modals/ExternalLinkWarningModal';
+import type {ExternalLinkWarningModal as ExternalLinkWarningModalComponent} from '@app/features/messaging/components/modals/ExternalLinkWarningModal';
 import {unwrapDesktopLocalResourceURL} from '@app/features/messaging/utils/DesktopLocalResourceTarget';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import TrustedDomain from '@app/features/trusted_domain/state/TrustedDomain';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {getSafeExternalUrl, isDesktop, openExternalUrl} from '@app/features/ui/utils/NativeUtils';
 import type React from 'react';
+
+const LoadableExternalLinkWarningModal = createNamedLoadableComponent<
+	React.ComponentProps<typeof ExternalLinkWarningModalComponent>
+>({
+	displayName: 'ExternalLinkWarningModal',
+	load: async () =>
+		(
+			await import(
+				/* webpackChunkName: "external-link-warning-modal" */ '@app/features/messaging/components/modals/ExternalLinkWarningModal'
+			)
+		).ExternalLinkWarningModal,
+});
 
 export const MIDDLE_MOUSE_BUTTON = 1;
 
@@ -29,7 +42,7 @@ function openUrlInBrowserWithWarning(url: string): void {
 	}
 	ModalCommands.push(
 		modal(() => (
-			<ExternalLinkWarningModal
+			<LoadableExternalLinkWarningModal
 				url={target}
 				data-flx="messaging.external-link-utils.open-external-url-with-warning.external-link-warning-modal"
 			/>

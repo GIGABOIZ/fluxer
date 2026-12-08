@@ -15,8 +15,9 @@ import GuildMembers from '@app/features/member/state/GuildMembers';
 import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
 import * as ReactionCommands from '@app/features/messaging/commands/ReactionCommands';
 import * as SavedMessageCommands from '@app/features/messaging/commands/SavedMessageCommands';
-import {ForwardModal, type ForwardModalSuccess} from '@app/features/messaging/components/modals/ForwardModal';
+import type {ForwardModalSuccess} from '@app/features/messaging/components/modals/ForwardModal';
 import {MessageCrosspostConfirmModal} from '@app/features/messaging/components/modals/MessageCrosspostConfirmModal';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import type {Message} from '@app/features/messaging/models/MessagingMessage';
 import MessageEdit from '@app/features/messaging/state/MessageEdit';
 import MessageReply from '@app/features/messaging/state/MessageReply';
@@ -112,21 +113,7 @@ export function isClientSystemMessage(message: Message): boolean {
 	return message.isClientSystemMessage();
 }
 
-export function canReportMessage(message: Message): boolean {
-	if (message.state !== MessageStates.SENT) {
-		return false;
-	}
-	if (message.isCurrentUserAuthor()) {
-		return false;
-	}
-	if (message.author.system) {
-		return false;
-	}
-	if (message.isCrosspostSourceDeleted) {
-		return false;
-	}
-	return message.type === MessageTypes.DEFAULT || message.type === MessageTypes.REPLY;
-}
+export {canReportMessage} from '@app/features/messaging/utils/MessageReportPermissions';
 
 export function canDeleteAttachmentUtil(message: Message | undefined): boolean {
 	if (!message?.isCurrentUserAuthor()) return false;
@@ -633,6 +620,13 @@ interface RequestMessageForwardOptions {
 	onForwardSuccess?: (result: ForwardModalSuccess) => void;
 }
 
+const LoadableForwardModal = createNamedLoadableComponent<
+	React.ComponentProps<typeof import('@app/features/messaging/components/modals/ForwardModal').ForwardModal>
+>({
+	displayName: 'ForwardModal',
+	load: async () => (await import('@app/features/messaging/components/modals/ForwardModal')).ForwardModal,
+});
+
 export function requestMessageForward(
 	message: Message,
 	sourceChannel?: Channel | null,
@@ -648,7 +642,7 @@ export function requestMessageForward(
 	if (blockIfAccountLimited()) return;
 	ModalCommands.push(
 		modal(() => (
-			<ForwardModal
+			<LoadableForwardModal
 				message={message}
 				sourceChannel={sourceChannel}
 				mediaSelection={options?.mediaSelection}

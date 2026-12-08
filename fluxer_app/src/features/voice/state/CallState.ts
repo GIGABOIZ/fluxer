@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ResettableStates} from '@app/features/app/state/ResettableStates';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
 import CallInitiator from '@app/features/voice/state/CallInitiator';
 import {
 	type Call,
@@ -59,7 +59,7 @@ class CallState {
 	}
 
 	getParticipants(channelId: string): Array<string> {
-		const voiceStates = MediaEngine.getAllVoiceStatesInChannel(ME, channelId);
+		const voiceStates = voiceEngineV2AppVoiceStateAdapter.getAllVoiceStatesInChannel(ME, channelId);
 		const participantIds: Array<string> = [];
 		const seenParticipantIds = new Set<string>();
 		for (const connectionId in voiceStates) {

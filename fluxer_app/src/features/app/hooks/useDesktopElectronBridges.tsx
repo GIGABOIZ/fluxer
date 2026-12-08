@@ -4,7 +4,6 @@ import Accessibility from '@app/features/accessibility/state/Accessibility';
 import {isClientBooting} from '@app/features/app/state/ClientReadiness';
 import Authentication from '@app/features/auth/state/Authentication';
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import {initializeDesktopTrayBridge} from '@app/features/platform/utils/DesktopTrayBridge';
 import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import ThemeLibrary from '@app/features/theme/state/ThemeLibrary';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -51,8 +50,19 @@ export function useDesktopElectronBridges(): void {
 				});
 		});
 		startLiveResizeTracking();
-		const disposeTrayBridge = initializeDesktopTrayBridge();
+		let canceled = false;
+		let disposeTrayBridge: (() => void) | null = null;
+		void import('@app/features/platform/utils/DesktopTrayBridge')
+			.then(({initializeDesktopTrayBridge}) => {
+				if (!canceled) {
+					disposeTrayBridge = initializeDesktopTrayBridge();
+				}
+			})
+			.catch((error: unknown) => {
+				logger.warn('Failed to initialize the desktop tray bridge:', error);
+			});
 		return () => {
+			canceled = true;
 			unsubZoomIn?.();
 			unsubZoomOut?.();
 			unsubZoomReset?.();

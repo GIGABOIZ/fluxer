@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Routes} from '@app/app/Routes';
-import {UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import Authentication from '@app/features/auth/state/Authentication';
-import * as GiftCommands from '@app/features/gift/commands/GiftCommands';
-import * as InviteCommands from '@app/features/invite/commands/InviteCommands';
 import {setPathQueryParams} from '@app/features/messaging/utils/MessagingUrlUtils';
 import {type AppPageId, navigateToAppPage, parseAppPagePath} from '@app/features/navigation/utils/AppPageLinks';
 import * as RouterUtils from '@app/features/navigation/utils/RouterUtils';
@@ -13,12 +10,10 @@ import {isDesktopLocalAppDocument} from '@app/features/platform/DesktopLocalAppR
 import {currentInstanceTarget} from '@app/features/platform/transport/InstanceHTTP';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
-import * as PlutoniumPageCommands from '@app/features/premium/commands/PlutoniumPageCommands';
 import {shouldShowPremiumFeatures} from '@app/features/premium/utils/PremiumUtils';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {APP_PROTOCOL_SCHEME, isAppProtocolUrl} from '@app/features/ui/utils/AppProtocol';
 import {getElectronAPI} from '@app/features/ui/utils/NativeUtils';
-import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {
 	parseUserSettingsDeepLinkPath,
 	type UserSettingsDeepLinkTarget,
@@ -133,20 +128,24 @@ const parseDeepLink = (rawUrl: string): DeepLinkTarget | null => {
 
 function openUserSettingsDeepLink(target: UserSettingsDeepLinkTarget): void {
 	if (target.tab === 'plutonium') {
-		PlutoniumPageCommands.openPlutoniumPage();
+		void import('@app/features/premium/commands/PlutoniumPageCommands').then((PlutoniumPageCommands) => {
+			PlutoniumPageCommands.openPlutoniumPage();
+		});
 		return;
 	}
-	ModalCommands.push(
-		ModalCommands.modal(
-			() =>
-				createElement(UserSettingsModal, {
-					initialTab: target.tab,
-					initialSubtab: target.section,
-				}),
-			'user-settings',
-		),
-	);
-	ComponentBus.dispatchOrBuffer('USER_SETTINGS_TAB_SELECT', {tab: target.tab, section: target.section});
+	void import('@app/features/app/components/dialogs/LoadableSettingsModals').then(({UserSettingsModal}) => {
+		ModalCommands.push(
+			ModalCommands.modal(
+				() =>
+					createElement(UserSettingsModal, {
+						initialTab: target.tab,
+						initialSubtab: target.section,
+					}),
+				'user-settings',
+			),
+		);
+		ComponentBus.dispatchOrBuffer('USER_SETTINGS_TAB_SELECT', {tab: target.tab, section: target.section});
+	});
 }
 
 const navigateForTarget = (target: DeepLinkTarget) => {
@@ -157,10 +156,14 @@ const navigateForTarget = (target: DeepLinkTarget) => {
 	if (isAuthenticated) {
 		const instanceTarget = currentInstanceTarget();
 		if (target.type === 'invite') {
-			void InviteCommands.openAcceptModal(target.code, instanceTarget);
+			void import('@app/features/invite/commands/InviteCommands').then((InviteCommands) =>
+				InviteCommands.openAcceptModal(target.code, instanceTarget),
+			);
 			RouterUtils.transitionTo(Routes.ME);
 		} else if (target.type === 'gift') {
-			void GiftCommands.openAcceptModal(target.code, instanceTarget);
+			void import('@app/features/gift/commands/GiftCommands').then((GiftCommands) =>
+				GiftCommands.openAcceptModal(target.code, instanceTarget),
+			);
 			RouterUtils.transitionTo(Routes.ME);
 		} else if (target.type === 'user') {
 			navigateToLinkedUserProfile(target.userId);
@@ -331,7 +334,9 @@ export function navigateToLinkedUserProfile(
 	if (!isProbablyAValidSnowflake(userId)) {
 		return;
 	}
-	void UserProfileCommands.openLinkedUserProfile(userId, guildId, autoFocusNote);
+	void import('@app/features/user/commands/UserProfileCommands').then((UserProfileCommands) =>
+		UserProfileCommands.openLinkedUserProfile(userId, guildId, autoFocusNote),
+	);
 }
 
 export interface ChannelJumpLink {

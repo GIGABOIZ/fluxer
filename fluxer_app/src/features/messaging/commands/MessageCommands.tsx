@@ -10,7 +10,7 @@ import {Endpoints} from '@app/features/app/constants/Endpoints';
 import {getActiveInstanceProductName} from '@app/features/app/state/ActiveInstanceProductName';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import Authentication from '@app/features/auth/state/Authentication';
-import {canReportMessage} from '@app/features/channel/components/MessageActionUtils';
+import {canReportMessage} from '@app/features/messaging/utils/MessageReportPermissions';
 import Channels from '@app/features/channel/state/Channels';
 import DeveloperOptions from '@app/features/devtools/state/DeveloperOptions';
 import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';

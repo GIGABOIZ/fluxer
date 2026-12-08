@@ -11,7 +11,7 @@ import {createSystemMessage} from '@app/features/devtools/utils/CommandUtils';
 import * as DraftCommands from '@app/features/messaging/commands/DraftCommands';
 import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
 import {AttachmentUploadConnectivityModal} from '@app/features/messaging/components/alerts/AttachmentUploadConnectivityModal';
-import {FileSizeTooLargeModal} from '@app/features/messaging/components/alerts/FileSizeTooLargeModal';
+import type {FileSizeTooLargeModal as FileSizeTooLargeModalComponent} from '@app/features/messaging/components/alerts/FileSizeTooLargeModal';
 import {MessageSendFailedModal} from '@app/features/messaging/components/alerts/MessageSendFailedModal';
 import {MessageSendTooQuickModal} from '@app/features/messaging/components/alerts/MessageSendTooQuickModal';
 import {
@@ -42,6 +42,7 @@ import {
 import {resolveRetryAfterMs} from '@app/features/messaging/utils/RetryAfterUtils';
 import {MatureContentRejectedModal} from '@app/features/moderation/components/alerts/MatureContentRejectedModal';
 import SelectedChannel from '@app/features/navigation/state/SelectedChannel';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {AccountScopedWork, accountScopedWorkAbortError} from '@app/features/platform/state/AccountScopedWork';
 import {isAccountTransitionAbortError} from '@app/features/platform/state/AccountTransitionAbort';
 import SessionManager from '@app/features/platform/state/AuthSession';
@@ -68,6 +69,7 @@ import type {
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {reaction} from 'mobx';
+import type React from 'react';
 
 const YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_THIS_IS_DESCRIPTOR = msg({
 	message:
@@ -93,6 +95,18 @@ const YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_SELF_HOSTED_DESCRIPTOR = msg({
 	comment: 'Message send error on a self-hosted instance when the safety system blocks the message.',
 });
 const logger = new Logger('MessageQueue');
+
+const LoadableFileSizeTooLargeModal = createNamedLoadableComponent<
+	React.ComponentProps<typeof FileSizeTooLargeModalComponent>
+>({
+	displayName: 'FileSizeTooLargeModal',
+	load: async () =>
+		(
+			await import(
+				/* webpackChunkName: "file-size-too-large-modal" */ '@app/features/messaging/components/alerts/FileSizeTooLargeModal'
+			)
+		).FileSizeTooLargeModal,
+});
 const DEFAULT_MAX_SIZE = 5;
 const DEV_MESSAGE_DELAY = 3000;
 const LOCAL_SEND_RATE_LIMIT_MAX_SENDS = 5;
@@ -1180,7 +1194,7 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 			);
 		} else if (error instanceof HttpError && isFileTooLargeError(error)) {
 			ModalCommands.push(
-				modal(() => <FileSizeTooLargeModal data-flx="messaging.message-queue.file-size-too-large-modal" />),
+				modal(() => <LoadableFileSizeTooLargeModal data-flx="messaging.message-queue.file-size-too-large-modal" />),
 			);
 		} else if (!isAbortError(error)) {
 			ModalCommands.push(

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {getSettingsAudience} from '@app/features/user/components/settings_utils/SettingsMetadata';
+import {registerUserSettingsSectionValidator} from '@app/features/user/components/settings_utils/UserSettingsDeepLinks';
+import {isAdvancedSettingsCategorySectionId} from '@app/features/user/components/modals/tabs/advanced_settings_tab/AdvancedSettingsCategories';
 import {accessibilitySections} from '@app/features/user/components/settings_utils/section_registry/AccessibilitySections';
 import {accountSecuritySections} from '@app/features/user/components/settings_utils/section_registry/AccountSecuritySections';
 import {appearanceSections} from '@app/features/user/components/settings_utils/section_registry/AppearanceSections';
@@ -120,3 +122,9 @@ export function getSearchableItemsFromRegistry(i18n: I18n): Array<SearchableSett
 		toSearchableSettingItem(section, i18n),
 	);
 }
+
+registerUserSettingsSectionValidator(
+	(tabType, sectionId) =>
+		isSectionIdValid(sectionId, tabType) ||
+		(tabType === 'advanced_settings' && isAdvancedSettingsCategorySectionId(sectionId)),
+);

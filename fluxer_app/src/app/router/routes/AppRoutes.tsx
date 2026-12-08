@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Routes} from '@app/app/Routes';
-import {GuildChannelRouter} from '@app/app/router/components/GuildChannelRouter';
 import {requireAuthentication, whenAuthenticated} from '@app/app/router/policy/AuthRouteRedirectPolicy';
 import {rootRoute} from '@app/app/router/routes/RootRoutes';
 import {AppBadge} from '@app/features/app/components/AppNotificationBadge';
-import {AppLayout} from '@app/features/app/components/layout/AppLayout';
-import {DiscoveryLayout} from '@app/features/app/components/layout/DiscoveryLayout';
-import {FavoritesLayout} from '@app/features/app/components/layout/FavoritesLayout';
-import {GuildsLayout} from '@app/features/app/components/layout/GuildsLayout';
-import {NotFoundPage} from '@app/features/app/components/pages/NotFoundPage';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {isDiscoveryAvailable} from '@app/features/app/utils/DiscoveryFeatures';
 import {isAccountHandoffArrival} from '@app/features/auth/state/AccountHandoffCapture';
@@ -17,13 +11,9 @@ import {
 	AuthenticatedRuntimeInvariantError,
 	readAuthenticatedRuntimeContext,
 } from '@app/features/auth/state/AuthenticatedRuntime';
-import {ChannelIndexPage} from '@app/features/channel/components/ChannelIndexPage';
-import {ChannelLayout} from '@app/features/channel/components/ChannelLayout';
-import {DMLayout} from '@app/features/channel/components/direct_message/DirectMessageLayout';
 import Channels from '@app/features/channel/state/Channels';
 import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';
 import SelectedChannel from '@app/features/navigation/state/SelectedChannel';
-import {navigateToLinkedUserProfile} from '@app/features/navigation/utils/DeepLinkUtils';
 import {getDefaultLandingPath} from '@app/features/navigation/utils/DefaultLandingUtils';
 import * as RouterUtils from '@app/features/navigation/utils/RouterUtils';
 import {
@@ -43,6 +33,63 @@ import {observer} from 'mobx-react-lite';
 import {type ReactNode, useEffect, useState} from 'react';
 
 type AppRouteComponentProps = Record<string, unknown>;
+type AppLayoutChildProps = {children: ReactNode};
+type OptionalChildrenProps = {children?: ReactNode};
+type GuildChannelRouterProps = {guildId: string; children?: ReactNode};
+
+const AppLayout = createNamedLoadableComponent<AppLayoutChildProps>({
+	displayName: 'AppLayout',
+	load: async () => (await import('@app/features/app/components/layout/AppLayout')).AppLayout,
+});
+const DiscoveryLayout = createNamedLoadableComponent<AppRouteComponentProps>({
+	displayName: 'DiscoveryLayout',
+	load: async () => (await import('@app/features/app/components/layout/DiscoveryLayout')).DiscoveryLayout,
+});
+const FavoritesLayout = createNamedLoadableComponent<AppLayoutChildProps>({
+	displayName: 'FavoritesLayout',
+	load: async () => (await import('@app/features/app/components/layout/FavoritesLayout')).FavoritesLayout,
+});
+const GuildsLayout = createNamedLoadableComponent<AppLayoutChildProps>({
+	displayName: 'GuildsLayout',
+	load: async () => (await import('@app/features/app/components/layout/GuildsLayout')).GuildsLayout,
+});
+const NotFoundPage = createNamedLoadableComponent<AppRouteComponentProps>({
+	displayName: 'NotFoundPage',
+	load: async () => (await import('@app/features/app/components/pages/NotFoundPage')).NotFoundPage,
+});
+const ChannelIndexPage = createNamedLoadableComponent<AppRouteComponentProps>({
+	displayName: 'ChannelIndexPage',
+	load: async () => (await import('@app/features/channel/components/ChannelIndexPage')).ChannelIndexPage,
+});
+const ChannelLayout = createNamedLoadableComponent<AppLayoutChildProps>({
+	displayName: 'ChannelLayout',
+	load: async () => (await import('@app/features/channel/components/ChannelLayout')).ChannelLayout,
+});
+const DMLayout = createNamedLoadableComponent<OptionalChildrenProps>({
+	displayName: 'DMLayout',
+	load: async () => (await import('@app/features/channel/components/direct_message/DirectMessageLayout')).DMLayout,
+});
+const GuildChannelRouter = createNamedLoadableComponent<GuildChannelRouterProps>({
+	displayName: 'GuildChannelRouter',
+	load: async () => (await import('@app/app/router/components/GuildChannelRouter')).GuildChannelRouter,
+});
+
+function preloadAppAndGuildLayouts(): Promise<unknown> {
+	return Promise.all([AppLayout.preload(), GuildsLayout.preload()]);
+}
+
+function preloadDmShell(): Promise<unknown> {
+	return Promise.all([preloadAppAndGuildLayouts(), DMLayout.preload()]);
+}
+
+function preloadGuildChannelShell(): Promise<unknown> {
+	return Promise.all([
+		preloadAppAndGuildLayouts(),
+		GuildChannelRouter.preload(),
+		ChannelLayout.preload(),
+		ChannelIndexPage.preload(),
+	]);
+}
 
 function requireAuthenticatedRuntime() {
 	const runtimeContext = readAuthenticatedRuntimeContext();
@@ -153,7 +200,7 @@ const notificationsRoute = createRoute({
 	getParentRoute: () => appLayoutRoute,
 	id: 'notifications',
 	path: Routes.NOTIFICATIONS,
-	preload: NotificationsPage.preload,
+	preload: () => Promise.all([AppLayout.preload(), NotificationsPage.preload()]),
 	component: () => {
 		const [bookmarksSheetOpen, setBookmarksSheetOpen] = useState(false);
 		const [bookmarksSheetLoaded, setBookmarksSheetLoaded] = useState(false);
@@ -181,7 +228,7 @@ const youRoute = createRoute({
 	getParentRoute: () => appLayoutRoute,
 	id: 'you',
 	path: Routes.YOU,
-	preload: YouPage.preload,
+	preload: () => Promise.all([AppLayout.preload(), YouPage.preload()]),
 	component: () => {
 		const [statusSheetOpen, setStatusSheetOpen] = useState(false);
 		const [statusSheetLoaded, setStatusSheetLoaded] = useState(false);
@@ -225,18 +272,21 @@ const bookmarksRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'bookmarks',
 	path: Routes.BOOKMARKS,
+	preload: preloadDmShell,
 	component: () => <DMLayout data-flx="app.router.app-routes.dm-layout" />,
 });
 const mentionsRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'mentions',
 	path: Routes.MENTIONS,
+	preload: preloadDmShell,
 	component: () => <DMLayout data-flx="app.router.app-routes.dm-layout--2" />,
 });
 const meRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'me',
 	path: '/channels/@me',
+	preload: preloadDmShell,
 	onEnter: whenAuthenticated((context) => {
 		if (isAccountHandoffArrival(context.url.pathname)) {
 			return undefined;
@@ -270,6 +320,7 @@ const discoverRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'discover',
 	path: Routes.DISCOVER,
+	preload: () => Promise.all([preloadAppAndGuildLayouts(), DiscoveryLayout.preload()]),
 	onEnter: whenAuthenticated(() =>
 		authenticatedRuntimeHasDiscovery() ? undefined : new Redirect(getDefaultLandingPath()),
 	),
@@ -285,7 +336,7 @@ const plutoniumRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'plutonium',
 	path: Routes.PLUTONIUM,
-	preload: PlutoniumPageLayout.preload,
+	preload: () => Promise.all([preloadDmShell(), PlutoniumPageLayout.preload()]),
 	component: () => (
 		<DMLayout data-flx="app.router.app-routes.dm-layout--plutonium">
 			<PlutoniumPageLayout data-flx="app.router.app-routes.plutonium-page-layout" />
@@ -302,7 +353,7 @@ const operatorPassRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'operatorPass',
 	path: Routes.OPERATOR_PASS,
-	preload: OperatorPassRoutePage.preload,
+	preload: () => Promise.all([preloadDmShell(), OperatorPassRoutePage.preload()]),
 	component: () => (
 		<DMLayout data-flx="app.router.app-routes.dm-layout--operator-pass">
 			<OperatorPassRoutePage data-flx="app.router.app-routes.operator-pass-route-page" />
@@ -316,7 +367,9 @@ const userProfileRoute = createRoute({
 	component: () => {
 		const {userId} = useParams() as {userId: string};
 		useEffect(() => {
-			navigateToLinkedUserProfile(userId, {replace: true});
+			void import('@app/features/navigation/utils/DeepLinkUtils').then(({navigateToLinkedUserProfile}) => {
+				navigateToLinkedUserProfile(userId, {replace: true});
+			});
 		}, [userId]);
 		return null;
 	},
@@ -333,6 +386,8 @@ const favoritesChannelRoute = createRoute({
 	getParentRoute: () => favoritesRoute,
 	id: 'favoritesChannel',
 	path: '/channels/@favorites/:channelId',
+	preload: () =>
+		Promise.all([preloadAppAndGuildLayouts(), FavoritesLayout.preload(), ChannelLayout.preload(), ChannelIndexPage.preload()]),
 	component: () => (
 		<ChannelLayout data-flx="app.router.app-routes.channel-layout">
 			<ChannelIndexPage data-flx="app.router.app-routes.channel-index-page" />
@@ -360,7 +415,7 @@ const membersRoute = createRoute({
 	getParentRoute: () => channelsRoute,
 	id: 'guildMembers',
 	path: '/channels/:guildId/members',
-	preload: GuildMembersPage.preload,
+	preload: () => Promise.all([preloadAppAndGuildLayouts(), GuildChannelRouter.preload(), GuildMembersPage.preload()]),
 	component: () => {
 		const {guildId} = useParams() as {guildId: string};
 		return <GuildMembersPage guildId={guildId} data-flx="app.router.app-routes.guild-members-page" />;
@@ -370,6 +425,7 @@ const channelRoute = createRoute({
 	getParentRoute: () => channelsRoute,
 	id: 'channel',
 	path: '/channels/:guildId/:channelId',
+	preload: (ctx) => (ctx.params.guildId === ME ? preloadDmShell() : preloadGuildChannelShell()),
 	onEnter: whenAuthenticated((ctx) => {
 		const {guildId, channelId} = ctx.params;
 		if (redirectsDirectMessageRoute(guildId, channelId)) {
@@ -391,6 +447,7 @@ const messageRoute = createRoute({
 	getParentRoute: () => channelRoute,
 	id: 'message',
 	path: '/channels/:guildId/:channelId/:messageId',
+	preload: (ctx) => (ctx.params.guildId === ME ? preloadDmShell() : preloadGuildChannelShell()),
 	onEnter: whenAuthenticated((ctx) => {
 		const {guildId, channelId} = ctx.params;
 		if (redirectsDirectMessageRoute(guildId, channelId)) {
@@ -423,6 +480,7 @@ const threadPanelRoute = createRoute({
 	getParentRoute: () => channelRoute,
 	id: 'threadPanel',
 	path: '/channels/:guildId/:channelId/threads/:threadId/:threadMessageId?',
+	preload: (ctx) => (ctx.params.guildId === ME ? preloadDmShell() : preloadGuildChannelShell()),
 	onEnter: (ctx) => {
 		const {guildId, channelId} = ctx.params;
 		if (guildId === ME || (GatewaySessions.foregroundConnection.isReady && !ThreadGuilds.isActive(guildId))) {

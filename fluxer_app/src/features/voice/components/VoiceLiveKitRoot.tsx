@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {VoiceRoomContext} from '@app/features/voice/components/VoiceRoomContext';
-import {type RoomAudioRendererProps, RoomContext} from '@livekit/components-react';
+import type {RoomAudioRendererProps, RoomContext} from '@livekit/components-react';
 import type {Room} from 'livekit-client';
 import type React from 'react';
 import {useEffect, useState} from 'react';
@@ -9,6 +9,7 @@ import {useEffect, useState} from 'react';
 type RoomAudioRendererComponent = React.ComponentType<RoomAudioRendererProps & {'data-flx'?: string}>;
 
 interface LiveKitComponentsModule {
+	RoomContext: typeof RoomContext;
 	RoomAudioRenderer: RoomAudioRendererComponent;
 }
 
@@ -21,7 +22,10 @@ interface VoiceLiveKitRootProps {
 let liveKitComponentsPromise: Promise<LiveKitComponentsModule> | null = null;
 
 function loadLiveKitComponents(): Promise<LiveKitComponentsModule> {
-	liveKitComponentsPromise ??= import('@livekit/components-react').then(({RoomAudioRenderer}) => ({RoomAudioRenderer}));
+	liveKitComponentsPromise ??= import('@livekit/components-react').then(({RoomContext, RoomAudioRenderer}) => ({
+		RoomContext,
+		RoomAudioRenderer,
+	}));
 	return liveKitComponentsPromise;
 }
 
@@ -43,16 +47,17 @@ export function VoiceLiveKitRoot({room, children}: VoiceLiveKitRootProps): React
 		};
 	}, [components, room]);
 
-	if (!room) {
-		return <VoiceRoomContext.Provider value={undefined}>{children}</VoiceRoomContext.Provider>;
+	if (!room || !components) {
+		return <VoiceRoomContext.Provider value={room ?? undefined}>{children}</VoiceRoomContext.Provider>;
 	}
 
+	const LiveKitRoomContext = components.RoomContext;
 	return (
 		<VoiceRoomContext.Provider value={room}>
-			<RoomContext.Provider value={room}>
+			<LiveKitRoomContext.Provider value={room}>
 				{children}
-				{components && <components.RoomAudioRenderer data-flx="app.app.app-wrapper.room-audio-renderer" />}
-			</RoomContext.Provider>
+				<components.RoomAudioRenderer data-flx="app.app.app-wrapper.room-audio-renderer" />
+			</LiveKitRoomContext.Provider>
 		</VoiceRoomContext.Provider>
 	);
 }

@@ -17,7 +17,6 @@ import '@app/features/theme/styles/generated/message-layout.css';
 import '@app/features/theme/styles/preflight.css';
 import '@app/features/theme/styles/custom-themes.css';
 import {resolveDomainMigrationSide} from '@app/features/app/domain_migration/DomainMigrationCore';
-import {runDomainMigrationPreMount} from '@app/features/app/domain_migration/DomainMigrationPreMount';
 import {installRuntimeConfigEffects} from '@app/features/app/state/RuntimeConfigEffects';
 import {captureAccountHandoffFromLocation} from '@app/features/auth/state/AccountHandoffCapture';
 import {installImageRetention} from '@app/features/messaging/utils/ImageRetention';
@@ -53,11 +52,15 @@ async function bootstrap(): Promise<void> {
 		await runPasskeyBridge(passkeyBridgeSide);
 		return;
 	}
-	if (await runDomainMigrationPreMount()) {
-		return;
+	if (resolveDomainMigrationSide(window.location.origin) !== null) {
+		const {runDomainMigrationPreMount} = await loadLazyModule(
+			() => import('@app/features/app/domain_migration/DomainMigrationPreMount'),
+		);
+		if (await runDomainMigrationPreMount()) {
+			return;
+		}
 	}
-	const storageBootstrap = await startAppStorage();
-	const {runApp} = await loadAppBootstrap();
+	const [storageBootstrap, {runApp}] = await Promise.all([startAppStorage(), loadAppBootstrap()]);
 	await runApp(storageBootstrap);
 	confirmDesktopLaunch();
 }

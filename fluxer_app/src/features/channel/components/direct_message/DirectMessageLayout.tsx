@@ -2,14 +2,28 @@
 
 import {Routes} from '@app/app/Routes';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
-import {DMChannelView} from '@app/features/channel/components/channel_view/DMChannelView';
 import styles from '@app/features/channel/components/direct_message/DirectMessageLayout.module.css';
 import {DMList} from '@app/features/channel/components/direct_message/DirectMessageList';
-import {DMFriendsView} from '@app/features/channel/components/direct_message/DMFriendsView';
 import {EmptyStateView} from '@app/features/channel/components/friends/EmptyStateView';
-import {RecentMentionsPage} from '@app/features/messaging/components/pages/RecentMentionsPage';
-import {SavedMessagesPage} from '@app/features/messaging/components/pages/SavedMessagesPage';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {useLocation, useParams} from '@app/features/platform/components/router/RouterReact';
+
+const DMChannelView = createNamedLoadableComponent<{channelId: string}>({
+	displayName: 'DMChannelView',
+	load: async () => (await import('@app/features/channel/components/channel_view/DMChannelView')).DMChannelView,
+});
+const DMFriendsView = createNamedLoadableComponent<Record<never, never>>({
+	displayName: 'DMFriendsView',
+	load: async () => (await import('@app/features/channel/components/direct_message/DMFriendsView')).DMFriendsView,
+});
+const RecentMentionsPage = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'RecentMentionsPage',
+	load: async () => (await import('@app/features/messaging/components/pages/RecentMentionsPage')).RecentMentionsPage,
+});
+const SavedMessagesPage = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'SavedMessagesPage',
+	load: async () => (await import('@app/features/messaging/components/pages/SavedMessagesPage')).SavedMessagesPage,
+});
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import Users from '@app/features/user/state/Users';
 import VoiceCallFullscreen from '@app/features/voice/state/VoiceCallFullscreen';

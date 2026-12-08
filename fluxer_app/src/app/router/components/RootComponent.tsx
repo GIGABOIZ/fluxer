@@ -3,8 +3,6 @@
 import {Routes} from '@app/app/Routes';
 import {isAutoRedirectExemptPath} from '@app/app/router/RouterConstants';
 import {KeyboardModeListener} from '@app/features/app/components/layout/KeyboardModeListener';
-import {MobileBottomNav} from '@app/features/app/components/layout/MobileBottomNav';
-import {SelfHostedSetupWizardGate} from '@app/features/app/components/setup/SelfHostedSetupWizardGate';
 import {AppSkeleton} from '@app/features/app/components/skeleton/AppSkeleton';
 import {useLoadingSkeletonRetention} from '@app/features/app/hooks/useLoadingSkeletonRetention';
 import {useSkeletonLayoutMemoryCapture} from '@app/features/app/hooks/useSkeletonLayoutMemoryCapture';
@@ -15,7 +13,6 @@ import {
 import {isClientBooting} from '@app/features/app/state/ClientReadiness';
 import Initialization from '@app/features/app/state/Initialization';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
-import {AccountHandoffArrival} from '@app/features/auth/components/AccountHandoffArrival';
 import {isHandoffRequest} from '@app/features/auth/flow/auth_login_core/useDesktopHandoffFlow';
 import {endAccountHandoffArrival, isAccountHandoffArrival} from '@app/features/auth/state/AccountHandoffCapture';
 import Accounts from '@app/features/auth/state/Accounts';
@@ -26,6 +23,7 @@ import {useLastLocationPersistence} from '@app/features/navigation/hooks/useLast
 import {getDefaultLandingPath} from '@app/features/navigation/utils/DefaultLandingUtils';
 import {navigateToWithMobileHistory} from '@app/features/navigation/utils/MobileNavigation';
 import * as RouterUtils from '@app/features/navigation/utils/RouterUtils';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {useLocation} from '@app/features/platform/components/router/RouterReact';
 import * as PushSubscriptionService from '@app/features/platform/push/PushSubscriptionService';
 import SessionManager from '@app/features/platform/state/AuthSession';
@@ -35,11 +33,25 @@ import {useHolidayClasses} from '@app/features/theme/hooks/useHolidayClasses';
 import Location from '@app/features/ui/state/Location';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {isInstalledPwa} from '@app/features/ui/utils/PwaUtils';
-import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
+import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+
+const MobileBottomNav = createNamedLoadableComponent<{currentUser: User}>({
+	displayName: 'MobileBottomNav',
+	load: async () => (await import('@app/features/app/components/layout/MobileBottomNav')).MobileBottomNav,
+});
+const SelfHostedSetupWizardGate = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'SelfHostedSetupWizardGate',
+	load: async () =>
+		(await import('@app/features/app/components/setup/SelfHostedSetupWizardGate')).SelfHostedSetupWizardGate,
+});
+const AccountHandoffArrival = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'AccountHandoffArrival',
+	load: async () => (await import('@app/features/auth/components/AccountHandoffArrival')).AccountHandoffArrival,
+});
 
 const logger = new Logger('RootComponent');
 export const RootComponent: React.FC<{children?: React.ReactNode}> = observer(({children}) => {
@@ -158,7 +170,9 @@ export const RootComponent: React.FC<{children?: React.ReactNode}> = observer(({
 	}, []);
 	useLayoutEffect(() => {
 		if (!shouldDismissTransientOverlays) return;
-		UserProfileCommands.closeUserProfileSurfaces();
+		void import('@app/features/user/commands/UserProfileCommands').then((UserProfileCommands) => {
+			UserProfileCommands.closeUserProfileSurfaces();
+		});
 	}, [shouldDismissTransientOverlays]);
 	useEffect(() => {
 		if (!SessionManager.isInitialized) return;

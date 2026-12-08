@@ -168,76 +168,117 @@ async function prepareSignedOutFirstScreen(): Promise<void> {
 	}
 }
 
-async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle): Promise<void> {
-	const markdownParserReady = preloadMarkdownParser();
+async function loadAuthenticatedPreMountHelpers(): Promise<void> {
 	const [
-		{App},
-		{setupHttp},
-		{default: CaptchaInterceptor},
-		{initializeEmojiParser},
-		{registerServiceWorker},
-		{default: Accounts},
 		{default: ChannelDisplayName},
 		_channelFrecency,
 		_geoIp,
 		{default: Keybind},
 		{default: NewDeviceMonitoring},
 		{default: Notification},
-		{default: QuickSwitcher},
-		_runtimeConfig,
-		{default: StatusPage},
-		{installMigratedDeviceRemap},
-		{migrateThemeProfiles},
 	] = await Promise.all([
-		loadLazyModule(() => import(/* webpackChunkName: "boot-app" */ '@app/app/App')),
-		loadLazyModule(() => import('@app/app/SetupHttp')),
-		loadLazyModule(() => import('@app/features/auth/altcha/CaptchaInterceptor')),
-		loadLazyModule(() => import('@app/features/messaging/utils/markdown/EmojiProviderSetup')),
-		loadLazyModule(() => import('@app/features/platform/service_worker/Register')),
-		loadLazyModule(() => import('@app/features/auth/state/Accounts')),
 		loadLazyModule(() => import('@app/features/channel/state/ChannelDisplayName')),
 		loadLazyModule(() => import('@app/features/channel/state/ChannelFrecency')),
 		loadLazyModule(() => import('@app/features/app/state/GeoIP')),
 		loadLazyModule(() => import('@app/features/input/state/InputKeybind')),
 		loadLazyModule(() => import('@app/features/auth/state/NewDeviceMonitoring')),
 		loadLazyModule(() => import('@app/features/ui/state/Notification')),
-		loadLazyModule(() => import('@app/features/search/state/QuickSwitcher')),
-		loadLazyModule(() => import('@app/features/app/state/RuntimeConfig')),
-		loadLazyModule(() => import('@app/features/user/state/StatusPage')),
-		loadLazyModule(() => import('@app/features/app/domain_migration/DomainMigrationDeviceRemap')),
-		loadLazyModule(() => import('@app/features/theme/state/ThemeProfileMigration')),
 	]);
-	void preloadClientInfo();
-	QuickSwitcher.setI18n(reactiveI18n);
 	ChannelDisplayName.setI18n(reactiveI18n);
 	Keybind.setI18n(reactiveI18n);
 	NewDeviceMonitoring.setI18n(reactiveI18n);
 	Notification.setI18n(reactiveI18n);
+}
+
+function schedulePostMountBootstrap(isAuthenticated: boolean): void {
+	const runAuthenticatedSetup = () => {
+		void preloadMarkdownParser();
+		void Promise.all([
+			isAuthenticated ? Promise.resolve() : loadAuthenticatedPreMountHelpers(),
+			loadLazyModule(() => import('@app/features/messaging/utils/markdown/EmojiProviderSetup')).then(
+				({initializeEmojiParser}) => {
+					initializeEmojiParser();
+				},
+			),
+			loadLazyModule(() => import('@app/features/search/state/QuickSwitcher')).then(({default: QuickSwitcher}) => {
+				QuickSwitcher.setI18n(reactiveI18n);
+				QuickSwitcher.preloadModal();
+			}),
+		]);
+	};
+	const runDeferred = () => {
+		installLocaleSwitchWatchdog();
+		installSelfXssNotice();
+		scheduleNonLatinScriptFaces();
+		void preloadClientInfo();
+		void logClientInfo();
+		if (isAuthenticated) {
+			runAuthenticatedSetup();
+		} else {
+			void loadLazyModule(() => import('@app/features/auth/state/Authentication')).then(
+				({default: Authentication}) => {
+					if (Authentication.isAuthenticated) {
+						runAuthenticatedSetup();
+						return;
+					}
+					void loadLazyModule(() => import('mobx')).then(({when}) => {
+						void when(() => Authentication.isAuthenticated).then(runAuthenticatedSetup);
+					});
+				},
+			);
+		}
+		void Promise.all([
+			loadLazyModule(() => import('@app/features/user/state/StatusPage')).then(({default: StatusPage}) => {
+				void StatusPage.checkIncidents();
+				StatusPage.startPolling();
+			}),
+			loadLazyModule(() => import('@app/features/platform/service_worker/Register')).then(({registerServiceWorker}) => {
+				registerServiceWorker();
+			}),
+		]);
+	};
+	window.setTimeout(runDeferred, isAuthenticated ? 0 : 250);
+}
+
+async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle, i18nReady: Promise<unknown>): Promise<void> {
+	const [
+		{App},
+		{setupHttp},
+		{default: CaptchaInterceptor},
+		{default: Accounts},
+		_runtimeConfig,
+		{installMigratedDeviceRemap},
+		{migrateThemeProfiles},
+	] = await Promise.all([
+		loadLazyModule(() => import(/* webpackChunkName: "boot-app" */ '@app/app/App')),
+		loadLazyModule(() => import('@app/app/SetupHttp')),
+		loadLazyModule(() => import('@app/features/auth/altcha/CaptchaInterceptor')),
+		loadLazyModule(() => import('@app/features/auth/state/Accounts')),
+		loadLazyModule(() => import('@app/features/app/state/RuntimeConfig')),
+		loadLazyModule(() => import('@app/features/app/domain_migration/DomainMigrationDeviceRemap')),
+		loadLazyModule(() => import('@app/features/theme/state/ThemeProfileMigration')),
+	]);
+	await Promise.all([Accounts.bootstrap(), installMigratedDeviceRemap(), i18nReady]);
 	CaptchaInterceptor.setI18n(reactiveI18n);
-	void StatusPage.checkIncidents();
-	StatusPage.startPolling();
-	await Promise.all([Accounts.bootstrap(), installMigratedDeviceRemap()]);
 	await storageBootstrap.finalizeAfterSessionResolution(storageSessionAccount(Accounts.currentAccount));
-	await migrateThemeProfiles(Accounts.orderedAccounts.map((account) => account.storageKey));
+	const isSignedOut = Accounts.currentAccount === null;
+	const sessionHelpersPromise = isSignedOut ? Promise.resolve() : loadAuthenticatedPreMountHelpers();
+	await Promise.all([
+		migrateThemeProfiles(Accounts.orderedAccounts.map((account) => account.storageKey)),
+		sessionHelpersPromise,
+		isSignedOut
+			? Promise.all([activateSignedOutDocumentInstance(), prepareSignedOutFirstScreen()])
+			: Promise.resolve(),
+	]);
 	if (Accounts.currentUserId === null) {
 		void probeSignedOutDomainMigration();
 	}
-	if (Accounts.currentAccount === null) {
-		await Promise.all([activateSignedOutDocumentInstance(), prepareSignedOutFirstScreen()]);
-	}
 	setupHttp();
-	initializeEmojiParser();
-	await markdownParserReady;
 	mountRoot(<App data-flx="index.bootstrap.app" />, 'index.bootstrap');
-	QuickSwitcher.preloadModal();
-	registerServiceWorker();
+	schedulePostMountBootstrap(!isSignedOut);
 }
 
 export async function runApp(storageBootstrap: AppStorageBootstrapHandle): Promise<void> {
-	scheduleNonLatinScriptFaces();
-	await initI18n();
-	installLocaleSwitchWatchdog();
-	installSelfXssNotice();
-	void logClientInfo();
-	await bootstrapApp(storageBootstrap);
+	const i18nReady = initI18n();
+	await bootstrapApp(storageBootstrap, i18nReady);
 }

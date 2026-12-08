@@ -3,11 +3,16 @@
 import {Routes} from '@app/app/Routes';
 import {RootComponent} from '@app/app/router/components/RootComponent';
 import {afterSessionInitialization} from '@app/app/router/policy/AuthRouteRedirectPolicy';
-import {NotFoundPage} from '@app/features/app/components/pages/NotFoundPage';
 import {readAuthenticatedRuntimeContext} from '@app/features/auth/state/AuthenticatedRuntime';
 import {getDefaultLandingPath} from '@app/features/navigation/utils/DefaultLandingUtils';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {createRootRoute, createRoute} from '@app/features/platform/components/router/RouterBuilder';
 import {Redirect} from '@app/features/platform/components/router/RouterTypes';
+
+const NotFoundPage = createNamedLoadableComponent<Record<string, unknown>>({
+	displayName: 'NotFoundPage',
+	load: async () => (await import('@app/features/app/components/pages/NotFoundPage')).NotFoundPage,
+});
 
 const enterDefaultLanding = afterSessionInitialization(() => {
 	if (readAuthenticatedRuntimeContext() === null) {
@@ -24,6 +29,7 @@ export const rootRoute = createRootRoute({
 export const notFoundRoute = createRoute({
 	id: '__notFound',
 	path: '/__notfound',
+	preload: NotFoundPage.preload,
 	component: () => <NotFoundPage data-flx="app.router.root-routes.not-found-page" />,
 });
 export const homeRoute = createRoute({

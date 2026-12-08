@@ -143,9 +143,10 @@ function mirrorCacheGroups(groups) {
 			continue;
 		}
 		mirrored[key] = {...group, chunks: (chunk) => isMainRuntimeChunk(chunk) && chunk.canBeInitial()};
+		const {name: groupName, enforce: isEnforced, minChunks, ...asyncGroup} = group;
 		mirrored[`${key}Async`] = {
-			...group,
-			name: `${group.name}-async`,
+			...asyncGroup,
+			...(isEnforced ? {enforce: true, name: `${groupName}-async`} : {minChunks: minChunks ?? 2}),
 			chunks: (chunk) => isMainRuntimeChunk(chunk) && !chunk.canBeInitial(),
 		};
 	}
@@ -841,7 +842,9 @@ export default () => {
 			splitChunks: isProduction
 				? {
 						chunks: (chunk) => isMainRuntimeChunk(chunk),
-						maxInitialRequests: 15,
+						minSize: 80_000,
+						maxInitialRequests: 8,
+						maxAsyncRequests: 10,
 						maxAsyncSize: 2_000_000,
 						cacheGroups: mirrorCacheGroups({
 							icons: {

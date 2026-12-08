@@ -14,7 +14,6 @@ import {
 	normalizeArchitectureValue,
 } from '@fluxer/desktop_ipc/src/DesktopLabels';
 import Bowser from 'bowser';
-import {isE2EESupported} from 'livekit-client';
 
 const logger = new Logger('ClientInfoUtils');
 
@@ -311,7 +310,12 @@ function isLiveKitE2EECapable(): boolean {
 		return false;
 	}
 	try {
-		return isE2EESupported();
+		const hasScriptTransform =
+			typeof (window as Window & {RTCRtpScriptTransform?: unknown}).RTCRtpScriptTransform !== 'undefined';
+		const hasInsertableStreams =
+			typeof window.RTCRtpSender !== 'undefined' &&
+			typeof (window.RTCRtpSender.prototype as {createEncodedStreams?: unknown}).createEncodedStreams !== 'undefined';
+		return hasScriptTransform || hasInsertableStreams;
 	} catch (error) {
 		logger.warn('Failed to detect LiveKit E2EE support', error);
 		return false;

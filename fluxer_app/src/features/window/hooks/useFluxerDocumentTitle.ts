@@ -2,8 +2,14 @@
 
 import {PRODUCT_NAME} from '@app/features/app/config/I18nDisplayConstants';
 import {formatNumber} from '@app/features/i18n/utils/IntlCache';
-import {getCurrentLocale} from '@app/features/user/utils/LocaleUtils';
 import {useEffect} from 'react';
+
+function activeDocumentLocale(): string {
+	if (typeof document !== 'undefined' && document.documentElement.lang) {
+		return document.documentElement.lang;
+	}
+	return (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+}
 
 type TitlePart = string | null | undefined;
 type TitleInput = TitlePart | Array<TitlePart>;
@@ -32,7 +38,7 @@ const buildDocumentTitle = (parts: ReadonlyArray<string>): string => {
 };
 const applyBadgePrefix = (baseTitle: string, badge: BadgeState): string => {
 	if (badge.mentionCount > 0) {
-		return `(${formatNumber(badge.mentionCount, getCurrentLocale())}) ${baseTitle}`;
+		return `(${formatNumber(badge.mentionCount, activeDocumentLocale())}) ${baseTitle}`;
 	}
 	if (badge.hasUnread) {
 		return `• ${baseTitle}`;

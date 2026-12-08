@@ -83,6 +83,8 @@ import {
 	syncVoiceStateToServer,
 } from '@app/features/voice/engine/VoiceChannelConnector';
 import type {VoiceConnectionLocalDisconnectReason} from '@app/features/voice/engine/VoiceConnectionStateMachine';
+import {registerVoiceGatewayEventHost} from '@app/features/voice/VoiceGatewayEventHost';
+import {registerVoiceGatewayLifecycleHost} from '@app/features/voice/VoiceGatewayLifecycle';
 import VoiceDevicePermissionState from '@app/features/voice/engine/VoiceDevicePermissionState';
 import {getEffectiveAudioState} from '@app/features/voice/engine/VoiceEffectiveAudioState';
 import type {NormalizedVoiceState} from '@app/features/voice/engine/VoiceGatewayStateMachine';
@@ -2802,6 +2804,8 @@ class MediaEngineFacade extends Store {
 }
 
 const instance = new MediaEngineFacade();
+registerVoiceGatewayLifecycleHost(instance);
+registerVoiceGatewayEventHost(instance);
 
 export function useMediaEngineVersion(): number {
 	return useStoreVersion(instance);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {GatewayHandlerContext} from '@app/features/gateway/events/EventRouter';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {dispatchVoiceGatewayVoiceServerUpdate} from '@app/features/voice/VoiceGatewayEventHost';
 import {VOICE_MESH_ENDPOINT, VOICE_MESH_TOKEN} from '@app/features/voice/engine/mesh/VoiceMeshSignal';
 
 interface VoiceServerUpdateSfuPayload {
@@ -26,7 +26,7 @@ type VoiceServerUpdatePayload = VoiceServerUpdateSfuPayload | VoiceServerUpdateP
 
 export function handleVoiceServerUpdate(data: VoiceServerUpdatePayload, _context: GatewayHandlerContext): void {
 	if (data.p2p === true) {
-		MediaEngine.handleVoiceServerUpdate({
+		dispatchVoiceGatewayVoiceServerUpdate({
 			token: VOICE_MESH_TOKEN,
 			endpoint: VOICE_MESH_ENDPOINT,
 			connection_id: data.connection_id,
@@ -37,7 +37,7 @@ export function handleVoiceServerUpdate(data: VoiceServerUpdatePayload, _context
 		});
 		return;
 	}
-	MediaEngine.handleVoiceServerUpdate({
+	dispatchVoiceGatewayVoiceServerUpdate({
 		token: data.token,
 		endpoint: data.endpoint,
 		connection_id: data.connection_id,

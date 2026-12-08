@@ -2,10 +2,10 @@
 
 import type {Channel} from '@app/features/channel/models/Channel';
 import GuildMatureContentAgree from '@app/features/guild/state/GuildMatureContentAgree';
-import * as InviteCommands from '@app/features/invite/commands/InviteCommands';
 import * as InviteUtils from '@app/features/invite/utils/InviteUtils';
 import {openExternalUrlWithWarning} from '@app/features/messaging/utils/ExternalLinkUtils';
 import {currentInstanceTarget} from '@app/features/platform/transport/InstanceHTTP';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 
 interface OpenLinkChannelOptions {
@@ -16,7 +16,9 @@ function openLinkChannelDestination(channel: Channel): void {
 	if (!channel.url) return;
 	const inviteCode = InviteUtils.findInvite(channel.url);
 	if (inviteCode) {
-		void InviteCommands.openAcceptModal(inviteCode, currentInstanceTarget());
+		void loadLazyModule(() => import('@app/features/invite/commands/InviteCommands')).then((InviteCommands) =>
+			InviteCommands.openAcceptModal(inviteCode, currentInstanceTarget()),
+		);
 		return;
 	}
 	openExternalUrlWithWarning(channel.url);

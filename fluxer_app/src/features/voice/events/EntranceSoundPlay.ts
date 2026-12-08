@@ -2,9 +2,9 @@
 
 import type {GatewayHandlerContext} from '@app/features/gateway/events/EventRouter';
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import EntranceSoundPlaybackEngine from '@app/features/voice/engine/EntranceSoundPlaybackEngine';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import {waitForVoiceJoinChimeSequence} from '@app/features/voice/engine/VoiceSelfJoinChime';
+import VoiceActiveRoom from '@app/features/voice/state/VoiceActiveRoom';
 
 const logger = new Logger('EntranceSoundPlay');
 
@@ -20,11 +20,11 @@ interface EntranceSoundPlayPayload {
 }
 
 export function handleEntranceSoundPlay(data: EntranceSoundPlayPayload, _context: GatewayHandlerContext): void {
-	if (!MediaEngine.connected) return;
-	if (MediaEngine.channelId !== data.channel_id) {
+	if (!VoiceActiveRoom.connected) return;
+	if (VoiceActiveRoom.channelId !== data.channel_id) {
 		logger.debug('Ignoring entrance sound for a channel we are not in', {
 			eventChannelId: data.channel_id,
-			localChannelId: MediaEngine.channelId,
+			localChannelId: VoiceActiveRoom.channelId,
 		});
 		return;
 	}
@@ -33,12 +33,17 @@ export function handleEntranceSoundPlay(data: EntranceSoundPlayPayload, _context
 		channelId: data.channel_id,
 	}).then((result) => {
 		if (result === 'expired-before-start') return;
-		if (!MediaEngine.connected || MediaEngine.channelId !== data.channel_id) return;
-		return EntranceSoundPlaybackEngine.play({
-			userId: data.user_id,
-			hash: data.hash,
-			url: data.url,
-			durationMs: data.duration_ms,
-		});
+		if (!VoiceActiveRoom.connected || VoiceActiveRoom.channelId !== data.channel_id) {
+			return;
+		}
+		return loadLazyModule(() => import('@app/features/voice/engine/EntranceSoundPlaybackEngine')).then(
+			({default: EntranceSoundPlaybackEngine}) =>
+				EntranceSoundPlaybackEngine.play({
+					userId: data.user_id,
+					hash: data.hash,
+					url: data.url,
+					durationMs: data.duration_ms,
+				}),
+		);
 	});
 }

@@ -193,6 +193,10 @@ export async function loadLocaleCatalog(localeCode: string): Promise<LocaleCode>
 	if (normalized === i18n.locale) {
 		return normalized;
 	}
+	if (normalized === DEFAULT_LOCALE) {
+		activateLocale(DEFAULT_LOCALE, messagesEnUS);
+		return DEFAULT_LOCALE;
+	}
 	let loadPromise = inFlightLoads.get(normalized);
 	if (!loadPromise) {
 		loadPromise = loadLazyModule(loaders[normalized])
@@ -232,9 +236,17 @@ export function isI18nInitialized(): boolean {
 
 export async function initI18n(forceLocale?: string) {
 	if (!initPromise) {
+		const localeToLoad = detectPreferredLocale(forceLocale);
+		if (normalizeLocale(localeToLoad) === DEFAULT_LOCALE) {
+			if (i18n.locale !== DEFAULT_LOCALE) {
+				activateLocale(DEFAULT_LOCALE, messagesEnUS);
+			}
+			initialized = true;
+			initPromise = Promise.resolve(i18n);
+			return initPromise;
+		}
 		initPromise = (async () => {
 			try {
-				const localeToLoad = detectPreferredLocale(forceLocale);
 				await loadLocaleCatalog(localeToLoad);
 			} catch (error) {
 				logger.error('Failed to initialize i18n, falling back to default locale', error);

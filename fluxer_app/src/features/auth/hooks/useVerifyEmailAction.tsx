@@ -6,16 +6,14 @@ import {
 	EmailVerificationModes,
 	verificationMode,
 } from '@app/features/app/components/dialogs/components/EmailVerificationAlert';
-import {UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
 import * as AuthenticationCommands from '@app/features/auth/commands/AuthenticationCommands';
 import {VerificationResult} from '@app/features/auth/commands/AuthenticationCommands';
-import {openClaimAccountModal} from '@app/features/auth/components/modals/ClaimAccountModal';
 import {VERIFY_EMAIL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {currentInstanceTarget} from '@app/features/platform/transport/InstanceHTTP';
+import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
-import {BouncedEmailChangeModal} from '@app/features/user/components/modals/BouncedEmailChangeModal';
 import Users from '@app/features/user/state/Users';
 import {needsEmailConfirmation} from '@app/features/user/utils/AccountGates';
 import {msg} from '@lingui/core/macro';
@@ -89,18 +87,28 @@ export function useResendVerificationEmail() {
 }
 
 function openAccountSecuritySettings(): void {
-	ModalCommands.push(
-		modal(
-			() => <UserSettingsModal initialTab="account_security" data-flx="auth.verify-email-action.user-settings-modal" />,
-			'user-settings',
-		),
+	void loadLazyModule(() => import('@app/features/app/components/dialogs/LoadableSettingsModals')).then(
+		({UserSettingsModal}) => {
+			ModalCommands.push(
+				modal(
+					() => (
+						<UserSettingsModal initialTab="account_security" data-flx="auth.verify-email-action.user-settings-modal" />
+					),
+					'user-settings',
+				),
+			);
+		},
 	);
 }
 
 export function openBouncedEmailChange(): void {
-	ModalCommands.push(
-		modal(() => <BouncedEmailChangeModal data-flx="auth.verify-email-action.bounced-email-change-modal" />),
-	);
+	void loadLazyModule(
+		() => import(/* webpackChunkName: "bounced-email-change-modal" */ '@app/features/user/components/modals/BouncedEmailChangeModal'),
+	).then(({BouncedEmailChangeModal}) => {
+		ModalCommands.push(
+			modal(() => <BouncedEmailChangeModal data-flx="auth.verify-email-action.bounced-email-change-modal" />),
+		);
+	});
 }
 
 export function useVerifyEmailAction() {
@@ -111,7 +119,17 @@ export function useVerifyEmailAction() {
 		return {text: i18n._(VERIFY_EMAIL_DESCRIPTOR), onClick: openBouncedEmailChange, submitting: false};
 	}
 	if (verificationMode(user) === EmailVerificationModes.ENTER_CODE) {
-		return {text: i18n._(ENTER_CODE_DESCRIPTOR), onClick: () => openClaimAccountModal(), submitting: false};
+		return {
+			text: i18n._(ENTER_CODE_DESCRIPTOR),
+			onClick: () => {
+				void loadLazyModule(
+					() => import(/* webpackChunkName: "claim-account-modal" */ '@app/features/auth/components/modals/ClaimAccountModal'),
+				).then(({openClaimAccountModal}) => {
+					openClaimAccountModal();
+				});
+			},
+			submitting: false,
+		};
 	}
 	if (!needsEmailConfirmation(user)) {
 		return {text: i18n._(VERIFY_EMAIL_DESCRIPTOR), onClick: openAccountSecuritySettings, submitting: false};

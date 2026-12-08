@@ -30,14 +30,10 @@ import {AppI18nProvider} from '@app/features/i18n/components/AppI18nProvider';
 import MemberSidebar from '@app/features/member/state/MemberSidebar';
 import {parseEndpoint} from '@app/features/messaging/utils/AttachmentCdnUrl';
 import {attachExternalLinkInterceptor} from '@app/features/messaging/utils/ExternalLinkUtils';
-import {startDeepLinkHandling} from '@app/features/navigation/utils/DeepLinkUtils';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {Outlet, RouterProvider} from '@app/features/platform/components/router/RouterReact';
 import SessionManager from '@app/features/platform/state/AuthSession';
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import {ensureAutostartDefaultEnabled} from '@app/features/platform/utils/Autostart';
-import {startDesktopJumpListBridge} from '@app/features/platform/utils/DesktopJumpListBridge';
-import {startDesktopLocaleBridge} from '@app/features/platform/utils/DesktopLocaleBridge';
-import {PremiumCheckoutReturnWatcher} from '@app/features/premium/components/PremiumCheckoutReturnWatcher';
 import {QUICK_SWITCHER_PORTAL_ID} from '@app/features/search/components/quick_switcher/QuickSwitcherConstants';
 import {useCustomThemeStyle, useInstanceCustomCss} from '@app/features/theme/hooks/useCustomThemeStyle';
 import {useRemScaleTracking} from '@app/features/theme/hooks/useRemScaleTracking';
@@ -46,8 +42,6 @@ import Theme from '@app/features/theme/state/Theme';
 import ThemeLibrary from '@app/features/theme/state/ThemeLibrary';
 import ThemeProfile from '@app/features/theme/state/ThemeProfile';
 import WindowsFont from '@app/features/theme/state/WindowsFont';
-import * as ThemeSettingsCommands from '@app/features/theme_settings/commands/ThemeSettingsCommands';
-import {QuickCssEditorHost} from '@app/features/theme_settings/components/QuickCssEditorHost';
 import ThemeSettingsState from '@app/features/theme_settings/state/ThemeSettingsState';
 import {canTrustSites} from '@app/features/theme_settings/state/TrustedSites';
 import {SVGMasks} from '@app/features/ui/components/SVGMasks';
@@ -57,19 +51,31 @@ import {getActivePortalHost, setActivePortalHost} from '@app/features/ui/overlay
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import Modal from '@app/features/ui/state/Modal';
 import Popout from '@app/features/ui/state/Popout';
-import {
-	attachMiddleClickAutoscrollPasteGuard,
-	getDesktopWindowBehaviorSettings,
-} from '@app/features/ui/utils/DesktopWindowBehaviorUtils';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
 import {UNFOCUSED_FULLY_INTERACTIVE_CLASS} from '@app/features/ui/utils/WindowFocusInteractionGuard';
 import UserSettings from '@app/features/user/state/UserSettings';
-import {IncomingCallManager} from '@app/features/voice/components/IncomingCallManager';
 import {VoiceLiveKitRoot} from '@app/features/voice/components/VoiceLiveKitRoot';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import {useElectronScreenSharePicker} from '@app/features/voice/hooks/useElectronScreenSharePicker';
-import {startScreenSharePiPController} from '@app/features/voice/state/ScreenSharePiPController';
+import CallState from '@app/features/voice/state/CallState';
+import MockIncomingCall from '@app/features/voice/state/MockIncomingCall';
+import VoiceActiveRoom from '@app/features/voice/state/VoiceActiveRoom';
 import {useNativeTitleBar} from '@app/features/window/hooks/useNativeTitleBar';
+
+const LoadableQuickCssEditorHost = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'QuickCssEditorHost',
+	load: async () => (await import('@app/features/theme_settings/components/QuickCssEditorHost')).QuickCssEditorHost,
+});
+
+const LoadableIncomingCallManager = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'IncomingCallManager',
+	load: async () => (await import('@app/features/voice/components/IncomingCallManager')).IncomingCallManager,
+});
+
+const LoadablePremiumCheckoutReturnWatcher = createNamedLoadableComponent<Record<string, never>>({
+	displayName: 'PremiumCheckoutReturnWatcher',
+	load: async () =>
+		(await import('@app/features/premium/components/PremiumCheckoutReturnWatcher')).PremiumCheckoutReturnWatcher,
+});
 import {useStopFlashFrameOnFocus} from '@app/features/window/hooks/useStopFlashFrameOnFocus';
 import {useWindowEventListeners} from '@app/features/window/hooks/useWindowEventListeners';
 import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
@@ -143,7 +149,7 @@ export const AppWrapper = observer(({children}: AppWrapperProps) => {
 	);
 	const topPopoutRequiresBackdrop = Popout.requiresBackdrop();
 	const hasBlockingModal = Modal.hasModalOpen();
-	const room = MediaEngine.room;
+	const room = VoiceActiveRoom.room;
 	const ringsContainerRef = useRef<HTMLDivElement>(null);
 	const overlayScopeRef = useRef<HTMLDivElement>(null);
 	useElectronScreenSharePicker();
@@ -197,7 +203,19 @@ export const AppWrapper = observer(({children}: AppWrapperProps) => {
 			document.removeEventListener('keydown', clearForeignPortalHost, true);
 		};
 	}, []);
-	useEffect(() => startScreenSharePiPController(), []);
+	const screenSharePiPStartedRef = useRef(false);
+	useEffect(() => {
+		if (!room || screenSharePiPStartedRef.current) return;
+		screenSharePiPStartedRef.current = true;
+		void import('@app/features/voice/state/ScreenSharePiPController')
+			.then(({startScreenSharePiPController}) => {
+				startScreenSharePiPController();
+			})
+			.catch((error: unknown) => {
+				screenSharePiPStartedRef.current = false;
+				logger.warn('Failed to start screen-share PiP controller:', error);
+			});
+	}, [room]);
 	useServiceWorkerBadge();
 	useKeybindManager(i18n);
 	useDesktopElectronBridges();
@@ -211,9 +229,27 @@ export const AppWrapper = observer(({children}: AppWrapperProps) => {
 	usePlatformClasses(platform, isNative);
 	const isAuthLayout = layoutVariant === 'auth';
 	const quickCssEditorAllowed = !isAuthLayout && !MobileLayout.enabled;
+	const quickCssEditorOpen = ThemeSettingsState.editorOpen;
+	const [quickCssEditorEverOpened, setQuickCssEditorEverOpened] = useState(quickCssEditorOpen);
 	useEffect(() => {
-		if (!quickCssEditorAllowed) ThemeSettingsCommands.closeQuickCssEditor();
-	}, [quickCssEditorAllowed]);
+		if (quickCssEditorAllowed && quickCssEditorOpen) {
+			setQuickCssEditorEverOpened(true);
+		}
+	}, [quickCssEditorAllowed, quickCssEditorOpen]);
+	const hasIncomingCallSignal = CallState.calls.size > 0 || MockIncomingCall.mockCall != null;
+	const [incomingCallEverSeen, setIncomingCallEverSeen] = useState(hasIncomingCallSignal);
+	useEffect(() => {
+		if (hasIncomingCallSignal) {
+			setIncomingCallEverSeen(true);
+		}
+	}, [hasIncomingCallSignal]);
+	useEffect(() => {
+		if (!quickCssEditorAllowed && quickCssEditorOpen) {
+			void import('@app/features/theme_settings/commands/ThemeSettingsCommands').then((commands) => {
+				commands.closeQuickCssEditor();
+			});
+		}
+	}, [quickCssEditorAllowed, quickCssEditorOpen]);
 	const instanceBrandStyle = getInstanceBrandStyle();
 	useThemeCssVariables({
 		effectiveTheme: isAuthLayout ? ThemeTypes.DARK : Theme.effectiveTheme,
@@ -272,8 +308,12 @@ export const AppWrapper = observer(({children}: AppWrapperProps) => {
 						data-flx="app.app.app-wrapper.quick-switcher-portal"
 					/>
 					<GlobalOverlays data-flx="app.app.app-wrapper.global-overlays" />
-					<IncomingCallManager data-flx="app.app.app-wrapper.incoming-call-manager" />
-					{quickCssEditorAllowed ? <QuickCssEditorHost data-flx="app.app.app-wrapper.quick-css-editor-host" /> : null}
+					{incomingCallEverSeen || hasIncomingCallSignal ? (
+						<LoadableIncomingCallManager data-flx="app.app.app-wrapper.incoming-call-manager" />
+					) : null}
+					{quickCssEditorAllowed && (quickCssEditorEverOpened || quickCssEditorOpen) ? (
+						<LoadableQuickCssEditorHost data-flx="app.app.app-wrapper.quick-css-editor-host" />
+					) : null}
 				</div>
 			</VoiceLiveKitRoot>
 		</LayoutVariantProvider>
@@ -286,19 +326,47 @@ export const App = observer((): React.ReactElement => {
 	}
 	useEffect(() => {
 		if (!isDesktop()) return;
-		void ensureAutostartDefaultEnabled();
-		void getDesktopWindowBehaviorSettings();
-		return attachMiddleClickAutoscrollPasteGuard(window);
+		let canceled = false;
+		let cleanup: (() => void) | undefined;
+		void import('@app/features/platform/utils/Autostart').then(({ensureAutostartDefaultEnabled}) => {
+			if (!canceled) void ensureAutostartDefaultEnabled();
+		});
+		void import('@app/features/ui/utils/DesktopWindowBehaviorUtils').then(
+			({attachMiddleClickAutoscrollPasteGuard, getDesktopWindowBehaviorSettings}) => {
+				if (canceled) return;
+				void getDesktopWindowBehaviorSettings();
+				cleanup = attachMiddleClickAutoscrollPasteGuard(window);
+			},
+		);
+		return () => {
+			canceled = true;
+			cleanup?.();
+		};
 	}, []);
 	useEffect(() => {
-		void startDeepLinkHandling();
+		void import('@app/features/navigation/utils/DeepLinkUtils')
+			.then(({startDeepLinkHandling}) => startDeepLinkHandling())
+			.catch((error: unknown) => {
+				logger.warn('Failed to initialize deep link handling:', error);
+			});
 	}, []);
 	useEffect(() => {
 		if (!isDesktop()) return;
-		startDesktopLocaleBridge();
-		const disposeJumpList = startDesktopJumpListBridge();
+		let canceled = false;
+		let disposeJumpList: (() => void) | undefined;
+		void import('@app/features/platform/utils/DesktopLocaleBridge').then(({startDesktopLocaleBridge}) => {
+			if (!canceled) startDesktopLocaleBridge();
+		});
+		void import('@app/features/platform/utils/DesktopJumpListBridge').then(({startDesktopJumpListBridge}) => {
+			if (canceled) return;
+			const dispose = startDesktopJumpListBridge();
+			if (typeof dispose === 'function') disposeJumpList = dispose;
+		});
 		ScreenReader.startDesktopBridge();
-		return disposeJumpList;
+		return () => {
+			canceled = true;
+			disposeJumpList?.();
+		};
 	}, []);
 	useStopFlashFrameOnFocus();
 	useEffect(() => {
@@ -308,7 +376,9 @@ export const App = observer((): React.ReactElement => {
 	return (
 		<AppI18nProvider i18n={i18n}>
 			<IconContext.Provider value={{color: 'currentColor', weight: 'fill'}}>
-				<PremiumCheckoutReturnWatcher data-flx="app.app.premium-checkout-return-watcher" />
+				{RuntimeConfig.getSnapshotOrNull()?.features.premium_enabled ? (
+					<LoadablePremiumCheckoutReturnWatcher data-flx="app.app.premium-checkout-return-watcher" />
+				) : null}
 				<DndContext data-flx="app.app.dnd-context">
 					<RouterProvider router={router}>
 						<AppWrapper data-flx="app.app.app-wrapper">

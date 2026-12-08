@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
+import type {
 	TextareaContextMenu,
-	type TextareaContextMenuEditFlags,
+	TextareaContextMenuEditFlags,
 } from '@app/features/channel/components/textarea/TextareaContextMenu';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
 import {getElectronAPI, isElectron} from '@app/features/ui/utils/NativeUtils';
@@ -122,13 +122,17 @@ const openTextareaContextMenu = (
 	event: React.MouseEvent,
 	menuProps?: Partial<React.ComponentProps<typeof TextareaContextMenu>>,
 ) => {
-	ContextMenuCommands.openFromEvent(event, ({onClose}) => (
-		<TextareaContextMenu
-			onClose={onClose}
-			data-flx="ui.use-text-input-context-menu.open-textarea-context-menu.textarea-context-menu"
-			{...menuProps}
-		/>
-	));
+	void import('@app/features/channel/components/textarea/TextareaContextMenu').then(
+		({TextareaContextMenu: LoadedTextareaContextMenu}) => {
+			ContextMenuCommands.openFromEvent(event, ({onClose}) => (
+				<LoadedTextareaContextMenu
+					onClose={onClose}
+					data-flx="ui.use-text-input-context-menu.open-textarea-context-menu.textarea-context-menu"
+					{...menuProps}
+				/>
+			));
+		},
+	);
 };
 const getCandidateCoordinates = (params: {x: number; y: number}): Array<ContextMenuCoordinates> => {
 	const screenOffsetCandidate = {

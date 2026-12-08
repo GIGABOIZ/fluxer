@@ -3,11 +3,12 @@
 import styles from '@app/features/app/components/dialogs/ConfirmModal.module.css';
 import * as Modal from '@app/features/app/components/dialogs/Modal';
 import {useElementOverflow} from '@app/features/app/hooks/useTextOverflow';
-import {Message} from '@app/features/channel/components/ChannelMessage';
+import type {Message as ChannelMessageComponent} from '@app/features/channel/components/ChannelMessage';
 import Channels from '@app/features/channel/state/Channels';
 import {CANCEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {SHIFT_KEY_DESCRIPTOR} from '@app/features/input/utils/KeyboardUtils';
 import {Message as MessageModel} from '@app/features/messaging/models/MessagingMessage';
+import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import type {ModalProps} from '@app/features/ui/utils/ModalUtils';
@@ -17,6 +18,12 @@ import {useLingui} from '@lingui/react/macro';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
+
+const LoadableConfirmMessage = createNamedLoadableComponent<React.ComponentProps<typeof ChannelMessageComponent>>({
+	displayName: 'ConfirmModalMessage',
+	load: async () =>
+		(await import(/* webpackChunkName: "channel-message" */ '@app/features/channel/components/ChannelMessage')).Message,
+});
 
 const PRO_TIP_LABEL_DESCRIPTOR = msg({
 	message: 'Pro tip:',
@@ -162,7 +169,7 @@ export const ConfirmModal = observer(
 								className={clsx(styles.messagePreview, isMessagePreviewOverflowing && styles.messagePreviewOverflowing)}
 								data-flx="app.confirm-modal.message-preview"
 							>
-								<Message
+								<LoadableConfirmMessage
 									channel={messageSnapshotChannel}
 									message={messageSnapshot}
 									previewContext={MessagePreviewContext.LIST_POPOUT}

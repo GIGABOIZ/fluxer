@@ -8,10 +8,8 @@ import {
 	tabHasMultipleLinkableSections,
 	type UserSettingsTabType,
 } from '@app/features/user/components/settings_utils/SettingsSectionRegistry';
-import {
-	buildUserSettingsDeepLink,
-	getUserSettingsSectionDeepLinkTarget,
-} from '@app/features/user/components/settings_utils/UserSettingsDeepLinks';
+import {buildUserSettingsDeepLink} from '@app/features/user/components/settings_utils/UserSettingsDeepLinks';
+import {getUserSettingsSectionDeepLinkTarget} from '@app/features/user/components/settings_utils/UserSettingsSectionDeepLinks';
 import {clsx} from 'clsx';
 import type React from 'react';
 
