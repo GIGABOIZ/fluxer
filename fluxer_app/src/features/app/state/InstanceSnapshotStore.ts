@@ -330,11 +330,12 @@ const fetchDiscoveryWithPrebootHandoff: InstanceDiscoveryFetch = (url, init) => 
 class InstanceSnapshotStore {
 	entries: Map<string, InstanceSnapshotEntry> = new Map();
 	private pending: Map<string, PendingInstanceSnapshotResolution> = new Map();
+	private resolvedByRequestEndpoint: Map<string, string> = new Map();
 
 	constructor() {
-		makeAutoObservable<InstanceSnapshotStore, 'pending'>(
+		makeAutoObservable<InstanceSnapshotStore, 'pending' | 'resolvedByRequestEndpoint'>(
 			this,
-			{entries: observableShallow, pending: false},
+			{entries: observableShallow, pending: false, resolvedByRequestEndpoint: false},
 			{autoBind: true},
 		);
 	}
@@ -419,6 +420,14 @@ class InstanceSnapshotStore {
 
 	private findFreshResolution(apiEndpoint: string): InstanceSnapshotResolution | null {
 		const now = Date.now();
+		const mappedKey = this.resolvedByRequestEndpoint.get(apiEndpoint);
+		if (mappedKey !== undefined) {
+			const mappedEntry = this.entries.get(mappedKey);
+			const mappedAge = mappedEntry === undefined ? -1 : now - mappedEntry.fetchedAt;
+			if (mappedEntry !== undefined && mappedAge >= 0 && mappedAge <= SNAPSHOT_CACHE_TTL_MS) {
+				return this.toResolution(mappedKey, mappedEntry);
+			}
+		}
 		const found = this.findBy((entry) => {
 			const age = now - entry.fetchedAt;
 			return entry.snapshot.apiEndpoint === apiEndpoint && age >= 0 && age <= SNAPSHOT_CACHE_TTL_MS;
@@ -461,7 +470,14 @@ class InstanceSnapshotStore {
 		if (!isReachableThroughDocumentTransport(apiEndpoint)) {
 			return null;
 		}
-		const found = this.findBy((entry) => entry.snapshot.apiEndpoint === apiEndpoint);
+		let found = this.findBy((entry) => entry.snapshot.apiEndpoint === apiEndpoint);
+		if (found == null) {
+			const mappedKey = this.resolvedByRequestEndpoint.get(apiEndpoint);
+			const mappedEntry = mappedKey === undefined ? undefined : this.entries.get(mappedKey);
+			if (mappedKey !== undefined && mappedEntry !== undefined) {
+				found = {instanceKey: mappedKey, entry: mappedEntry};
+			}
+		}
 		if (found == null || (found.entry.etag == null && found.entry.lastModified == null)) {
 			return null;
 		}
@@ -539,14 +555,17 @@ class InstanceSnapshotStore {
 			runInAction(() => {
 				this.setEntry(revalidated.instanceKey, {...revalidated.entry, fetchedAt: Date.now()});
 			});
+			this.resolvedByRequestEndpoint.set(apiEndpoint, revalidated.instanceKey);
 			return this.toResolution(revalidated.instanceKey, revalidated.entry);
 		}
-		return this.storeSnapshot(runtimeSnapshotFromDiscovery(result.document), {
+		const stored = this.storeSnapshot(runtimeSnapshotFromDiscovery(result.document), {
 			discoveryUrl: result.url,
 			etag: result.etag,
 			lastModified: result.lastModified,
 			advertisedBy: result.url,
 		});
+		this.resolvedByRequestEndpoint.set(apiEndpoint, stored.instanceKey);
+		return stored;
 	}
 
 	private async discoverThroughDesktopRuntime(
