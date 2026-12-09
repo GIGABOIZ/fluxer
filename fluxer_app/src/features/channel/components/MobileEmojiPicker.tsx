@@ -135,10 +135,9 @@ export const MobileEmojiPicker = observer(
 			previewLimit: 4,
 		});
 		useSearchInputAutofocus(searchInputRef);
-		const {customEmojisByGuildId, unicodeEmojisByCategory, favoriteEmojis, frequentlyUsedEmojis} = useEmojiCategories(
-			allUpsell.accessibleItems,
-			renderedEmojis,
-		);
+		const {customEmojisByGuildId, unicodeEmojisByCategory, favoriteEmojis, recentlyUsedEmojis, frequentlyUsedEmojis} =
+			useEmojiCategories(allUpsell.accessibleItems, renderedEmojis);
+		const showRecentlyUsedButton = recentlyUsedEmojis.length > 0 && !normalizedSearchTerm;
 		const showFrequentlyUsedButton = frequentlyUsedEmojis.length > 0 && !normalizedSearchTerm;
 		const zoomLevel = Accessibility.zoomLevel;
 		const effectiveViewportWidth = useMemo(() => {
@@ -162,6 +161,7 @@ export const MobileEmojiPicker = observer(
 			normalizedSearchTerm,
 			renderedEmojis,
 			favoriteEmojis,
+			recentlyUsedEmojis,
 			frequentlyUsedEmojis,
 			customEmojisByGuildId,
 			unicodeEmojisByCategory,
@@ -316,6 +316,7 @@ export const MobileEmojiPicker = observer(
 									unicodeEmojisByCategory={unicodeEmojisByCategory}
 									handleCategoryClick={handleCategoryClick}
 									horizontal={true}
+									showRecentlyUsedButton={showRecentlyUsedButton}
 									showFrequentlyUsedButton={showFrequentlyUsedButton}
 									data-flx="channel.mobile-emoji-picker.emoji-picker-category-list"
 								/>

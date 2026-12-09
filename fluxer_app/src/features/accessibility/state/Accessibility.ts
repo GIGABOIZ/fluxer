@@ -691,7 +691,7 @@ class Accessibility {
 	alwaysUnderlineLinks = false;
 	dimStrikethroughText = true;
 	enableTextSelection = false;
-	showMessageSendButton = false;
+	showMessageSendButton = true;
 	showTextareaFocusRing = true;
 	hideKeyboardHints = false;
 	escapeExitsKeyboardMode = false;

@@ -12,6 +12,7 @@ interface CallCreatePayload {
 	region?: string;
 	voice_states?: Array<CallVoiceState>;
 	ringing?: Array<string>;
+	caller?: {id: string; name?: string; avatar?: string | null};
 }
 
 export function handleCallCreate(data: CallCreatePayload, _context: GatewayHandlerContext): void {
@@ -21,6 +22,7 @@ export function handleCallCreate(data: CallCreatePayload, _context: GatewayHandl
 		region: data.region,
 		voice_states: data.voice_states,
 		ringing: data.ringing,
+		...(data.caller ? {caller: data.caller} : {}),
 	};
 	Dimension.handleCallCreate(data.channel_id);
 	CallAvailability.setCallAvailable(data.channel_id);

@@ -14,6 +14,13 @@ import { Logger } from '../Logger';
 
 export class DevUnfurlerService extends IUnfurlerService {
 	private readonly cache = new Map<string, MessageEmbedResponse[]>();
+	private cacheSet(url: string, embeds: MessageEmbedResponse[]): void {
+		if (this.cache.size >= 500) {
+			const oldest = this.cache.keys().next();
+			if (!oldest.done) this.cache.delete(oldest.value);
+		}
+		this.cache.set(url, embeds);
+	}
 
 	override async unfurlWithCachePolicy(
 		url: string,
@@ -71,21 +78,25 @@ export class DevUnfurlerService extends IUnfurlerService {
 							proxy_url: thumbProxyUrl,
 							width: resolved.width || 300,
 							height: resolved.height || 300,
-							content_type: 'image/gif',
+							content_type: thumbUrl.toLowerCase().includes('.webp') ? 'image/webp' : 'image/gif',
 							flags: 0,
 						},
-						video: {
-							url: videoUrl,
-							proxy_url: videoProxyUrl,
-							width: resolved.width || 300,
-							height: resolved.height || 300,
-							content_type: videoMedia?.src.endsWith('.webm') ? 'video/webm' : 'video/mp4',
-							flags: 0,
-						},
+						...(videoMedia?.src || /\.(mp4|webm)(\?.*)?$/i.test(videoUrl)
+							? {
+									video: {
+										url: videoUrl,
+										proxy_url: videoProxyUrl,
+										width: resolved.width || 300,
+										height: resolved.height || 300,
+										content_type: videoUrl.toLowerCase().includes('.webm') ? 'video/webm' : 'video/mp4',
+										flags: 0,
+									},
+								}
+							: {}),
 					};
 
 					const embeds = [embed];
-					this.cache.set(url, embeds);
+					this.cacheSet(url, embeds);
 					Logger.info({ url, title: resolved.title }, '[DevUnfurlerService] Successfully unfurled Klipy GIF');
 					return { embeds, cacheTtlSeconds: 86400 };
 				}
@@ -113,7 +124,7 @@ export class DevUnfurlerService extends IUnfurlerService {
 					},
 				};
 				const embeds = [embed];
-				this.cache.set(url, embeds);
+				this.cacheSet(url, embeds);
 				return { embeds, cacheTtlSeconds: 86400 };
 			}
 
@@ -132,7 +143,7 @@ export class DevUnfurlerService extends IUnfurlerService {
 					},
 				};
 				const embeds = [embed];
-				this.cache.set(url, embeds);
+				this.cacheSet(url, embeds);
 				return { embeds, cacheTtlSeconds: 86400 };
 			}
 		} catch (err) {

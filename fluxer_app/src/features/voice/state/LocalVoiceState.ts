@@ -62,6 +62,7 @@ class LocalVoiceState implements LocalVoiceConnectionState {
 	private lastDeviceAudioPermissionStatus: VoiceMediaPermissionStatus | null =
 		VoiceDevicePermissionState.getState().permissionStatus.audio;
 	private isNotifyingServerOfPermissionMute = false;
+	microphoneUnavailableReason: 'revoked' | 'disconnected' | null = null;
 	private connectionStates = observable.object<Record<string, LocalVoiceConnectionState>>({});
 	private machineSnapshot: LocalVoiceStateSnapshot;
 
@@ -471,6 +472,14 @@ class LocalVoiceState implements LocalVoiceConnectionState {
 			this.transitionLocalState({type: 'mute.update', activeConnectionId: this.getActiveConnectionId(), muted});
 			logger.debug('Self mute updated', {muted});
 		});
+	}
+
+	setMicrophoneUnavailableReason(reason: 'revoked' | 'disconnected' | null): void {
+		if (this.microphoneUnavailableReason === reason) return;
+		runInAction(() => {
+			this.microphoneUnavailableReason = reason;
+		});
+		this.notifyListeners();
 	}
 
 	updateSelfDeaf(deafened: boolean): void {

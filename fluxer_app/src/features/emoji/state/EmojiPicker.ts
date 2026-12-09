@@ -222,6 +222,23 @@ class EmojiPicker {
 		return result;
 	}
 
+	getRecentlyUsedEmojis(allEmojis: ReadonlyArray<FlatEmoji>, limit: number = MAX_FRECENT_EMOJIS): Array<FlatEmoji> {
+		void this.getRanking();
+		const index = getEmojiKeyIndex(allEmojis);
+		const sortedKeys = Object.entries(this.emojiUsage)
+			.filter(([, entry]) => entry.lastUsed > 0 && entry.count > 0)
+			.sort((a, b) => b[1].lastUsed - a[1].lastUsed)
+			.map(([key]) => key);
+		const result: Array<FlatEmoji> = [];
+		for (const key of sortedKeys) {
+			const emoji = index.get(key);
+			if (!emoji) continue;
+			result.push(emoji);
+			if (limit > 0 && result.length >= limit) break;
+		}
+		return result;
+	}
+
 	getFavoriteEmojis(allEmojis: ReadonlyArray<FlatEmoji>): Array<FlatEmoji> {
 		const favorites: Array<FlatEmoji> = [];
 		for (const emoji of allEmojis) {

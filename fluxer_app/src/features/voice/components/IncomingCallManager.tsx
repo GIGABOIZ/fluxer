@@ -3,11 +3,13 @@
 import Authentication from '@app/features/auth/state/Authentication';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
+import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import {SoundType} from '@app/features/notification/utils/SoundUtils';
 import AppStorage from '@app/features/platform/state/PersistentStorage';
 import Sound from '@app/features/ui/state/Sound';
 import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
+import {getUserNotificationAvatarURL} from '@app/features/user/utils/AvatarUtils';
 import * as CallCommands from '@app/features/voice/commands/CallCommands';
 import {
 	createIncomingCallManagerSnapshot,
@@ -26,6 +28,13 @@ import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/Med
 import CallInitiator from '@app/features/voice/state/CallInitiator';
 import CallState from '@app/features/voice/state/CallState';
 import MockIncomingCall from '@app/features/voice/state/MockIncomingCall';
+import {
+	broadcastCallDismiss,
+	isOutgoingCallFromAnyTab,
+	notifyIncomingCallBackground,
+	notifyMissedCall,
+	subscribeCallNotificationTabEvents,
+} from '@app/features/voice/utils/IncomingCallNotifications';
 import {areOrderedStringArraysEqual} from '@app/features/voice/utils/StringArrayUtils';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {AnimatePresence} from 'framer-motion';
@@ -121,29 +130,51 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 	);
 	const isVoiceConnected = MediaEngine.connected;
 	const isVoiceConnecting = MediaEngine.connecting;
-	const {incomingCallIds, popoutModels, hasRingingCalls} = useMemo(() => {
+	const handledByUserRef = useRef<Set<string>>(new Set());
+	const previousRingingRef = useRef<Map<string, {channelId: string; messageId: string | null; callerName: string; iconUrl: string | null}>>(new Map());
+	const {incomingCallIds, popoutModels, hasRingingCalls, backgroundNotifyModels} = useMemo(() => {
 		const nextIds: Array<string> = [];
 		const seenIds = new Set<string>();
 		const models: Array<PopoutModel> = [];
+		const bgModels: Array<{channelId: string; messageId: string | null; callerName: string; iconUrl: string | null}> = [];
 		let hasRinging = false;
 		for (const call of calls) {
+			const isOwnOutgoing =
+				CallInitiator.hasInitiated(call.channelId) ||
+				isOutgoingCallFromAnyTab(call.channelId) ||
+				Boolean(currentUserId && call.caller?.id === currentUserId);
 			const isRingingForCurrentUser =
 				Boolean(currentUserId && CallState.isUserPendingRinging(call.channelId, currentUserId)) &&
 				!isInCurrentCall(call.channelId) &&
-				!CallInitiator.hasInitiated(call.channelId);
+				!isOwnOutgoing;
 			if (isRingingForCurrentUser) {
 				hasRinging = true;
 			}
 			const shouldShow = isRingingForCurrentUser;
 			if (!shouldShow) continue;
 			const channel = Channels.getChannel(call.channelId) ?? null;
-			const initiatorUserId = resolveInitiatorUserId(channel, call.ringing, currentUserId);
+			const initiatorUserId = call.caller?.id ?? resolveInitiatorUserId(channel, call.ringing, currentUserId);
+			const callerUser = initiatorUserId ? (Users.getUser(initiatorUserId) ?? null) : null;
+			const callerName =
+				call.caller?.name ||
+				callerUser?.displayName ||
+				(channel ? ChannelUtils.getDMDisplayName(channel) : '') ||
+				'Someone';
+			const iconUrl = callerUser
+				? getUserNotificationAvatarURL({id: callerUser.id, avatar: callerUser.avatar}, 128)
+				: null;
 			if (seenIds.has(call.channelId)) continue;
 			seenIds.add(call.channelId);
 			nextIds.push(call.channelId);
 			models.push({
 				channelId: call.channelId,
 				initiatorUserId,
+			});
+			bgModels.push({
+				channelId: call.channelId,
+				messageId: call.messageId,
+				callerName,
+				iconUrl,
 			});
 		}
 		if (mockCall) {
@@ -162,6 +193,7 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 			incomingCallIds: nextIds,
 			popoutModels: models,
 			hasRingingCalls: hasRinging,
+			backgroundNotifyModels: bgModels,
 		};
 	}, [calls, currentUserId, isInCurrentCall, mockCall]);
 	const stableIncomingCallIds = useStableStringArray(incomingCallIds);
@@ -205,6 +237,52 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		}
 	}, [managerModel.shouldPlayIncomingRing, incomingRingEnabled, incomingCallActive]);
 	useEffect(() => () => Sound.stopIncomingRing(), []);
+	useEffect(() => {
+		return subscribeCallNotificationTabEvents((event) => {
+			if (event.type === 'call-dismiss') {
+				handledByUserRef.current.add(event.channelId);
+				if (currentUserId) {
+					CallState.clearPendingRinging(event.channelId, [currentUserId]);
+				}
+			}
+		});
+	}, [currentUserId]);
+	useEffect(() => {
+		const currentMap = new Map(backgroundNotifyModels.map((item) => [item.channelId, item]));
+		const triggerBackgroundNotifications = () => {
+			for (const item of backgroundNotifyModels) {
+				void notifyIncomingCallBackground(item);
+			}
+		};
+		triggerBackgroundNotifications();
+
+		for (const [channelId, prevItem] of previousRingingRef.current.entries()) {
+			if (currentMap.has(channelId)) continue;
+			const wasHandledLocally = handledByUserRef.current.delete(channelId);
+			const isConnectedToCall = isInCurrentCall(channelId);
+			if (!wasHandledLocally && !isConnectedToCall) {
+				broadcastCallDismiss(prevItem.channelId, prevItem.messageId);
+				void notifyMissedCall(prevItem);
+			} else {
+				handledByUserRef.current.delete(channelId);
+			}
+		}
+		for (const channelId of Array.from(handledByUserRef.current.values())) {
+			if (!currentMap.has(channelId)) {
+				handledByUserRef.current.delete(channelId);
+			}
+		}
+		previousRingingRef.current = currentMap;
+
+		if (backgroundNotifyModels.length === 0) return;
+		const onBackgroundChange = () => triggerBackgroundNotifications();
+		document.addEventListener('visibilitychange', onBackgroundChange);
+		window.addEventListener('blur', onBackgroundChange);
+		return () => {
+			document.removeEventListener('visibilitychange', onBackgroundChange);
+			window.removeEventListener('blur', onBackgroundChange);
+		};
+	}, [backgroundNotifyModels, isInCurrentCall]);
 	const maxOverlayX = Math.max(0, windowSize.width - INCOMING_CALL_OVERLAY_WIDTH);
 	const maxOverlayY = Math.max(0, windowSize.height - INCOMING_CALL_OVERLAY_HEIGHT);
 	const clampedBasePosition = useMemo(
@@ -212,6 +290,7 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		[basePosition, windowSize],
 	);
 	const handleAccept = useCallback((channelId: string) => {
+		handledByUserRef.current.add(channelId);
 		if (MockIncomingCall.isMockCall(channelId)) {
 			MockIncomingCall.clearMockCall();
 			return;
@@ -219,6 +298,7 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		CallCommands.joinCall(channelId);
 	}, []);
 	const handleReject = useCallback((channelId: string) => {
+		handledByUserRef.current.add(channelId);
 		if (MockIncomingCall.isMockCall(channelId)) {
 			MockIncomingCall.clearMockCall();
 			return;
@@ -226,6 +306,7 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		CallCommands.rejectCall(channelId);
 	}, []);
 	const handleIgnore = useCallback((channelId: string) => {
+		handledByUserRef.current.add(channelId);
 		if (MockIncomingCall.isMockCall(channelId)) {
 			MockIncomingCall.clearMockCall();
 			return;

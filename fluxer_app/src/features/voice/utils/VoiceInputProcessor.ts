@@ -41,7 +41,7 @@ const logger = new Logger('VoiceInputProcessor');
 const VOLUME_TIME_CONSTANT = 0.01;
 const SLOT_CROSSFADE_SECONDS = 0.02;
 const SLOT_RELEASE_DELAY_MS = 30;
-const CONTEXT_STALL_TIMEOUT_MS = 3000;
+const CONTEXT_STALL_TIMEOUT_MS = 250;
 const PAUSE_POLL_MS = 20;
 const PAUSE_MIN_MS = 150;
 const PAUSE_WAIT_MAX_MS = 3000;
@@ -501,6 +501,9 @@ export class VoiceInputTrackProcessor implements TrackProcessor<Track.Kind.Audio
 		this.state = 'live';
 		this.reportRuntime();
 		context.addEventListener('statechange', this.onContextStateChange);
+		if (context.state === 'suspended') {
+			void context.resume().catch(() => {});
+		}
 		this.watchContextState();
 		void this.graph.configure();
 	}
@@ -539,6 +542,7 @@ export class VoiceInputTrackProcessor implements TrackProcessor<Track.Kind.Audio
 			this.clearStallTimer();
 			return;
 		}
+		void context.resume().catch(() => {});
 		this.stallTimer ??= setTimeout(() => {
 			this.stallTimer = null;
 			if (this.state === 'live' && context.state !== 'running') this.events.onGraphStalled(this);

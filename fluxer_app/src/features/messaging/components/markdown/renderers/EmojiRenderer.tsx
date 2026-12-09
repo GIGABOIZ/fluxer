@@ -191,7 +191,7 @@ export const EmojiRenderer = observer(function EmojiRenderer({
 		'data-animated': emojiData.isAnimated,
 	};
 	const renderEmojiElement = (contextMenu: boolean, dataFlx: string) =>
-		emojiUrl ? (
+		emojiUrl && !(hasFailed && standardEmojiSurrogate) ? (
 			<img
 				draggable={false}
 				className={className}

@@ -6,6 +6,8 @@ export type VoiceControlBarMuteLabel =
 	| 'moderatorDeafened'
 	| 'moderatorMuted'
 	| 'permissionMuted'
+	| 'micPermissionDenied'
+	| 'micDisconnected'
 	| 'pushToTalkHoldHint'
 	| 'unmute'
 	| 'mute';
@@ -18,6 +20,8 @@ interface VoiceControlBarSignals {
 	isGuildMuted: boolean;
 	isGuildDeafened: boolean;
 	isPermissionMuted: boolean;
+	isMicPermissionDenied?: boolean;
+	isMicDisconnected?: boolean;
 	isPushToTalkEffective: boolean;
 	isSelfMuted: boolean;
 	effectiveMuted: boolean;
@@ -76,6 +80,8 @@ function selectMuteLabel(signals: VoiceControlBarSignals): VoiceControlBarMuteLa
 	if (signals.isGuildDeafened) return 'moderatorDeafened';
 	if (signals.isGuildMuted) return 'moderatorMuted';
 	if (signals.isPermissionMuted) return 'permissionMuted';
+	if (signals.isMicPermissionDenied) return 'micPermissionDenied';
+	if (signals.isMicDisconnected) return 'micDisconnected';
 	if (signals.isPushToTalkEffective && !signals.isSelfMuted) return 'pushToTalkHoldHint';
 	return signals.effectiveMuted ? 'unmute' : 'mute';
 }

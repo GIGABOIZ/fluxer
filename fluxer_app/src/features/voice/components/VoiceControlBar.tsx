@@ -7,6 +7,7 @@ import {getPushToTalkHoldLabel} from '@app/features/input/utils/PushToTalkHint';
 import {SoundType} from '@app/features/notification/utils/SoundUtils';
 import Permission from '@app/features/permissions/state/Permission';
 import NativePermission from '@app/features/permissions/system/state/NativePermission';
+import MediaPermission from '@app/features/permissions/system/state/MediaPermission';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
 import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
@@ -135,6 +136,14 @@ const AUDIO_SETTINGS_DESCRIPTOR = msg({
 const STOP_WATCHING_STREAM_DESCRIPTOR = msg({
 	message: 'Stop watching stream',
 	comment: 'Tooltip / button label in the voice control bar that stops watching a remote screen share.',
+});
+const MIC_PERMISSION_DENIED_DESCRIPTOR = msg({
+	message: 'Microphone permission revoked — click to retry',
+	comment: 'Tooltip on the mic button when microphone permission has been revoked or denied by the browser or OS.',
+});
+const MIC_DISCONNECTED_DESCRIPTOR = msg({
+	message: 'Microphone disconnected — check audio input',
+	comment: 'Tooltip on the mic button when no microphone device is connected or the active capture device disconnected.',
 });
 const logger = new Logger('VoiceControlBar');
 
@@ -545,11 +554,18 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 		return Object.keys(voiceStates).length > VOICE_CHANNEL_CAMERA_USER_LIMIT;
 	}, [isCameraEnabled]);
 	const isCameraUserCapReached = useCameraUserCapBlocked(isCameraEnabled);
+	const isMicPermissionDenied =
+		MediaPermission.isMicrophoneExplicitlyDenied() || LocalVoiceState.microphoneUnavailableReason === 'revoked';
+	const isMicDisconnected =
+		!isMicPermissionDenied &&
+		(LocalVoiceState.microphoneUnavailableReason === 'disconnected' || inputDevices.length === 0);
 	const controlState = transitionVoiceControlBarState({
 		isDeafened,
 		isGuildMuted,
 		isGuildDeafened,
 		isPermissionMuted,
+		isMicPermissionDenied,
+		isMicDisconnected,
 		isPushToTalkEffective,
 		isSelfMuted: effectiveAudioState.effectiveMute || muteReason === 'self',
 		effectiveMuted,
@@ -569,6 +585,10 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 					return i18n._(VOICE_MUTED_BY_MODERATORS_DESCRIPTOR);
 				case 'permissionMuted':
 					return i18n._(VOICE_NO_SPEAK_PERMISSION_DESCRIPTOR);
+				case 'micPermissionDenied':
+					return i18n._(MIC_PERMISSION_DENIED_DESCRIPTOR);
+				case 'micDisconnected':
+					return i18n._(MIC_DISCONNECTED_DESCRIPTOR);
 				case 'pushToTalkHoldHint':
 					return pushToTalkHoldLabel;
 				case 'unmute':

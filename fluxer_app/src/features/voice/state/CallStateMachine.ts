@@ -10,12 +10,19 @@ enum CallLayout {
 	FULL_SCREEN = 'FULL_SCREEN',
 }
 
+export interface GatewayCallCaller {
+	id: string;
+	name?: string;
+	avatar?: string | null;
+}
+
 export interface GatewayCallData {
 	channel_id: string;
 	message_id?: string;
 	region?: string;
 	ringing?: Array<string>;
 	voice_states?: Array<CallVoiceState>;
+	caller?: GatewayCallCaller;
 }
 
 export interface Call {
@@ -25,6 +32,7 @@ export interface Call {
 	ringing: Array<string>;
 	layout: CallLayout;
 	participants: Array<string>;
+	caller?: GatewayCallCaller | null;
 }
 
 interface CallStateContext {
@@ -155,6 +163,7 @@ function createCallFromGateway(channelId: string, data: GatewayCallData): Call {
 		ringing,
 		layout: CallLayout.MINIMUM,
 		participants: extractParticipantsFromVoiceStates(data.voice_states),
+		caller: data.caller ?? null,
 	};
 }
 
@@ -182,6 +191,7 @@ function upsertCall(context: CallStateContext, channelId: string, data: GatewayC
 		messageId: data.message_id !== undefined ? data.message_id : existing.messageId,
 		region: data.region !== undefined ? data.region : existing.region,
 		participants: hasVoiceStatesPayload ? extractParticipantsFromVoiceStates(data.voice_states) : existing.participants,
+		caller: data.caller ?? existing.caller ?? null,
 	};
 	const nextContext = withCall(context, channelId, call);
 	return hasRingingPayload ? setPendingRinging(nextContext, channelId, call.ringing) : nextContext;

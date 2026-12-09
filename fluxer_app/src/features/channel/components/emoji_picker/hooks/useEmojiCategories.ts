@@ -19,6 +19,7 @@ export function useEmojiCategories(
 	const pinnedRankingRef = useRef<UsageRanking | null>(null);
 	pinnedRankingRef.current ??= EmojiPicker.getRanking();
 	const pinnedRanking = pinnedRankingRef.current;
+	const recentlyUsedEmojis = useMemo(() => EmojiPicker.getRecentlyUsedEmojis(allEmojis, 27), [allEmojis, pinnedRanking]);
 	const frequentlyUsedEmojis = useMemo(
 		() => EmojiPicker.getFrecentEmojis(allEmojis, 42, pinnedRanking),
 		[allEmojis, pinnedRanking],
@@ -51,6 +52,7 @@ export function useEmojiCategories(
 	}, [allEmojis]);
 	return {
 		favoriteEmojis,
+		recentlyUsedEmojis,
 		frequentlyUsedEmojis,
 		customEmojisByGuildId,
 		unicodeEmojisByCategory,

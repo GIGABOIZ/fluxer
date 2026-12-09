@@ -3,9 +3,17 @@
 .textareaContainer {
 	position: relative;
 	margin-top: 0.5rem;
-	background-color: var(--background-textarea);
+	background: rgb(6 7 11 / 0.78);
+	border: 0.0625rem solid rgb(255 255 255 / 0.07);
 	border-radius: var(--radius-xl);
 	font-size: var(--textarea-font-size);
+	backdrop-filter: blur(16px) saturate(135%);
+}
+
+:global(.theme-light) .textareaContainer {
+	background: var(--background-textarea);
+	border-color: transparent;
+	backdrop-filter: none;
 }
 
 .divider {
@@ -145,8 +153,20 @@
 	margin-block-start: 0;
 	margin-block-end: var(--composer-box-inset);
 	margin-inline: var(--composer-box-inset-inline);
-	background-color: var(--background-textarea);
+	background: linear-gradient(135deg, rgb(6 7 11 / 0.92), rgb(13 15 26 / 0.86));
+	backdrop-filter: blur(18px) saturate(140%);
+	box-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.72), 0 0 0 0.0625rem rgb(139 92 246 / 0.16) inset;
+	transition:
+		box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 0.18s ease;
 	--composer-box-radius: var(--footer-box-radius);
+	--composer-box-ring-color: rgb(139 92 246 / 0.22);
+	--scrollbar-track-bg: #07080d;
+}
+
+:global(.theme-light) .textareaOuterRow {
+	background: color-mix(in srgb, var(--background-textarea) 92%, rgb(255 255 255 / 0.86));
+	box-shadow: 0 10px 24px -14px rgb(15 23 42 / 0.16);
 	--composer-box-ring-color: var(--floating-surface-ring-color);
 	--scrollbar-track-bg: var(--background-textarea);
 }
@@ -157,12 +177,21 @@
 	inset: 0;
 	border-radius: inherit;
 	box-shadow: inset 0 0 0 0.0625rem var(--composer-box-ring-color);
-	transition: box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+	transition: box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 	pointer-events: none;
 }
 
 .textareaOuterRow:focus-within {
+	--composer-box-ring-color: rgb(139 92 246 / 0.6);
+	box-shadow:
+		0 14px 36px -14px rgb(0 0 0 / 0.8),
+		0 0 22px -6px rgb(59 130 246 / 0.34),
+		0 0 0 0.0625rem rgb(139 92 246 / 0.28) inset;
+}
+
+:global(.theme-light) .textareaOuterRow:focus-within {
 	--composer-box-ring-color: var(--floating-surface-ring-color-strong);
+	box-shadow: 0 10px 24px -14px rgb(15 23 42 / 0.22);
 }
 
 .textareaOuterBare {

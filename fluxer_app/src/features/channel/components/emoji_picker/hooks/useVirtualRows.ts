@@ -13,6 +13,10 @@ const FAVORITED_DESCRIPTOR = msg({
 	message: 'Favorited',
 	comment: 'Short label in the use virtual rows hook. Keep it concise.',
 });
+const RECENTLY_USED_DESCRIPTOR = msg({
+	message: 'Recently used',
+	comment: 'Short label in the use virtual rows hook. Keep it concise.',
+});
 const FREQUENTLY_USED_DESCRIPTOR = msg({
 	message: 'Frequently used',
 	comment: 'Short label in the use virtual rows hook. Keep it concise.',
@@ -21,6 +25,7 @@ export function useVirtualRows(
 	searchTerm: string,
 	renderedEmojis: Array<FlatEmoji>,
 	favoriteEmojis: Array<FlatEmoji>,
+	recentlyUsedEmojis: Array<FlatEmoji>,
 	frequentlyUsedEmojis: Array<FlatEmoji>,
 	customEmojisByGuildId: Map<string, Array<FlatEmoji>>,
 	unicodeEmojisByCategory: Map<string, Array<FlatEmoji>>,
@@ -34,11 +39,13 @@ export function useVirtualRows(
 				searchTerm,
 				rendered: renderedEmojis,
 				favorites: favoriteEmojis,
+				recent: recentlyUsedEmojis,
 				frequent: frequentlyUsedEmojis,
 				byGuild: customEmojisByGuildId,
 				perRow: emojisPerRow,
 				isCollapsed: (category) => EmojiPicker.isCategoryCollapsed(category),
 				favoritesLabel: i18n._(FAVORITED_DESCRIPTOR),
+				recentLabel: i18n._(RECENTLY_USED_DESCRIPTOR),
 				frequentLabel: i18n._(FREQUENTLY_USED_DESCRIPTOR),
 				extraSections: Array.from(unicodeEmojisByCategory, ([category, items]) => ({
 					category,
@@ -57,6 +64,7 @@ export function useVirtualRows(
 			searchTerm,
 			renderedEmojis,
 			favoriteEmojis,
+			recentlyUsedEmojis,
 			frequentlyUsedEmojis,
 			customEmojisByGuildId,
 			unicodeEmojisByCategory,

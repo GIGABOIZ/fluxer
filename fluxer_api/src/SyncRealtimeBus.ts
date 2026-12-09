@@ -51,8 +51,8 @@ const GET_REALTIME_STATE_QUERY = SyncRealtimeState.select({
 });
 
 const REALTIME_ROW_ID = 'default';
-const DB_IDLE_POLL_INTERVAL_MS = 900;
-const DB_FAST_POLL_INTERVAL_MS = 250;
+const DB_IDLE_POLL_INTERVAL_MS = 750;
+const DB_FAST_POLL_INTERVAL_MS = 65;
 const DB_IDLE_READ_FRESHNESS_MS = 400;
 const DB_ACTIVE_READ_FRESHNESS_MS = 120;
 
@@ -152,16 +152,14 @@ const MAX_EVENT_TAIL = 160;
 const EVENT_TTL_MS = 90_000;
 const VOICE_STALE_MS = 12 * 60 * 60_000;
 const PRESENCE_STALE_MS = 10 * 60_000;
-const REMOTE_POLL_INTERVAL_MS = 450;
-const FAST_POLL_INTERVAL_MS = 150;
-const ACTIVE_POLL_WINDOW_MS = 15_000;
-const ACTIVE_READ_FRESHNESS_MS = 80;
-const IDLE_READ_FRESHNESS_MS = 200;
-const MAX_CAS_RETRIES = 8;
+const REMOTE_POLL_INTERVAL_MS = 300;
+const FAST_POLL_INTERVAL_MS = 55;
+const ACTIVE_POLL_WINDOW_MS = 60_000;
+const ACTIVE_READ_FRESHNESS_MS = 35;
+const IDLE_READ_FRESHNESS_MS = 160;
+const MAX_CAS_RETRIES = 12;
 const DEFAULT_STUN_URLS = [
 	'stun:stun.l.google.com:19302',
-	'stun:stun1.l.google.com:19302',
-	'stun:stun2.l.google.com:19302',
 	'stun:stun.cloudflare.com:3478',
 ];
 
@@ -198,6 +196,29 @@ export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
 			servers.push({urls: turnUrls, username, credential});
 		} else if (turnUrls.length > 0 && turnUsername && turnCredential) {
 			servers.push({urls: turnUrls, username: turnUsername, credential: turnCredential});
+		}
+	}
+
+	const rawTurnServersJson = process.env.FLUXER_LIVEKIT_TURN_SERVERS?.trim();
+	if (rawTurnServersJson) {
+		try {
+			const parsed = JSON.parse(rawTurnServersJson) as Array<{
+				urls?: string | Array<string>;
+				username?: string;
+				credential?: string;
+			}>;
+			if (Array.isArray(parsed)) {
+				for (const entry of parsed) {
+					if (!entry?.urls) continue;
+					servers.push({
+						urls: entry.urls,
+						...(entry.username ? {username: entry.username} : {}),
+						...(entry.credential ? {credential: entry.credential} : {}),
+					});
+				}
+			}
+		} catch {
+			// Ignore malformed FLUXER_LIVEKIT_TURN_SERVERS JSON
 		}
 	}
 
@@ -558,7 +579,7 @@ export class SyncRealtimeBus {
 		}
 	}
 
-	private scheduleBackgroundFlush(): void {
+	private scheduleBackgroundFlush(delayMs?: number): void {
 		if (!this.isRemoteSyncEnabled()) {
 			return;
 		}
@@ -566,10 +587,11 @@ export class SyncRealtimeBus {
 		if (this.debouncedFlushTimer) {
 			return;
 		}
+		const waitMs = delayMs ?? (this.isRealtimeHot() ? 6 : 20);
 		this.debouncedFlushTimer = setTimeout(() => {
 			this.debouncedFlushTimer = null;
 			void this.flushPendingWrites();
-		}, 20);
+		}, waitMs);
 	}
 
 	publishEvent(params: {
@@ -877,7 +899,14 @@ export class SyncRealtimeBus {
 						this.applyStateMapsFromSnapshot(baseSnapshot, updatedAt);
 					}
 				} catch (error) {
-					Logger.warn({error}, '[SYNC Realtime] Failed to flush database realtime snapshot');
+					this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
+					this.pendingCallOps = [...callOps, ...this.pendingCallOps];
+					this.pendingPresenceOps = [...presenceOps, ...this.pendingPresenceOps];
+					this.pendingEvents = [...eventOps, ...this.pendingEvents];
+					this.dirty = true;
+					Logger.warn({error}, '[SYNC Realtime] Failed to flush database realtime snapshot; queued for retry');
+					this.scheduleBackgroundFlush(100);
+					break;
 				}
 				continue;
 			}
@@ -1008,10 +1037,16 @@ export class SyncRealtimeBus {
 									error.status === 412 ||
 									/already exists|precondition|etag/i.test(error.message)));
 					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
-						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot');
-						break;
+						this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
+						this.pendingCallOps = [...callOps, ...this.pendingCallOps];
+						this.pendingPresenceOps = [...presenceOps, ...this.pendingPresenceOps];
+						this.pendingEvents = [...eventOps, ...this.pendingEvents];
+						this.dirty = true;
+						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot; queued for retry');
+						this.scheduleBackgroundFlush(100);
+						return;
 					}
-					await sleep(15 + attempt * 20 + Math.floor(Math.random() * 15));
+					await sleep(10 + attempt * 15 + Math.floor(Math.random() * 12));
 				}
 			}
 		}

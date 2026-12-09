@@ -18,8 +18,9 @@ import {selectPublisherCodecPreferences, Track} from 'livekit-client';
 const logger = new Logger('VoiceMeshPeer');
 
 const SETUP_DEADLINE_MS = 25_000;
-const DISCONNECTED_GRACE_MS = 5_000;
+const DISCONNECTED_GRACE_MS = 2_500;
 const RESTART_DEADLINE_MS = 10_000;
+const MAX_PENDING_ICE_CANDIDATES = 96;
 
 type VoiceMeshNegotiationSignal = Exclude<VoiceMeshSignalData, {t: 'tracks'} | {t: 'want'}>;
 
@@ -122,6 +123,8 @@ export class VoiceMeshPeer {
 	private closed = false;
 	private queue: Promise<void> = Promise.resolve();
 	private readonly pendingSenderSyncs = new Map<VoiceMeshSource, Promise<void>>();
+	private readonly pendingRemoteIce = new Map<number, Array<RTCIceCandidateInit | null>>();
+	private localIceCandidates: Array<RTCIceCandidateInit | null> = [];
 	private setupTimer: ReturnType<typeof setTimeout> | null = null;
 	private disconnectedTimer: ReturnType<typeof setTimeout> | null = null;
 	private restartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -253,11 +256,16 @@ export class VoiceMeshPeer {
 				await pc.setRemoteDescription({type: 'answer', sdp: data.sdp});
 				if (this.isStale(pc, data.g)) return;
 				this.answered = true;
+				await this.flushPendingRemoteIce(pc, data.g);
 				return;
 			}
 			case 'ice': {
 				const pc = this.pc;
-				if (!pc || data.g !== this.generation) return;
+				if (data.g < this.generation) return;
+				if (!pc || data.g !== this.generation || !pc.remoteDescription) {
+					this.queuePendingRemoteIce(data.g, data.c);
+					return;
+				}
 				try {
 					await pc.addIceCandidate(data.c);
 				} catch (error) {
@@ -281,7 +289,11 @@ export class VoiceMeshPeer {
 				) {
 					if (this.answered && this.pc.connectionState === 'connected') return;
 					if (!this.answered && this.pc.signalingState === 'have-local-offer' && this.pc.localDescription?.sdp) {
+						this.engine.handlePeerResync(this);
 						this.send({t: 'offer', g: this.generation, sdp: this.pc.localDescription.sdp});
+						for (const candidate of this.localIceCandidates) {
+							this.send({t: 'ice', g: this.generation, c: candidate});
+						}
 						return;
 					}
 				}
@@ -307,6 +319,8 @@ export class VoiceMeshPeer {
 		const pc = this.createTransport(g);
 		await pc.setRemoteDescription({type: 'offer', sdp});
 		if (this.isStale(pc, g)) return;
+		await this.flushPendingRemoteIce(pc, g);
+		if (this.isStale(pc, g)) return;
 		const transceivers = pc.getTransceivers();
 		const matchesLayout =
 			transceivers.length === VOICE_MESH_SOURCES.length &&
@@ -331,6 +345,8 @@ export class VoiceMeshPeer {
 		const g = this.generation;
 		this.iceRestarted = true;
 		await pc.setRemoteDescription({type: 'offer', sdp});
+		if (this.isStale(pc, g)) return;
+		await this.flushPendingRemoteIce(pc, g);
 		if (this.isStale(pc, g)) return;
 		await this.sendAnswer(pc, g);
 	}
@@ -383,6 +399,13 @@ export class VoiceMeshPeer {
 			this.restarting = false;
 		}, RESTART_DEADLINE_MS);
 		if (this.isOfferer) {
+			if (typeof pc.restartIce === 'function') {
+				try {
+					pc.restartIce();
+				} catch {
+					// Ignore if browser rejects restartIce prior to createOffer
+				}
+			}
 			await this.sendOffer(pc, this.generation, true);
 			return;
 		}
@@ -402,21 +425,65 @@ export class VoiceMeshPeer {
 	private beginGeneration(g: number): void {
 		this.resetTransport();
 		this.generation = g;
+		this.localIceCandidates = [];
+		for (const queuedGen of Array.from(this.pendingRemoteIce.keys())) {
+			if (queuedGen < g) this.pendingRemoteIce.delete(queuedGen);
+		}
 		this.answered = false;
 		this.restarting = false;
 		this.setStatus('connecting');
 		this.armSetupDeadline();
 	}
 
+	private queuePendingRemoteIce(g: number, candidate: RTCIceCandidateInit | null): void {
+		let bucket = this.pendingRemoteIce.get(g);
+		if (!bucket) {
+			bucket = [];
+			this.pendingRemoteIce.set(g, bucket);
+		}
+		if (bucket.length < MAX_PENDING_ICE_CANDIDATES) {
+			bucket.push(candidate);
+		}
+	}
+
+	private async flushPendingRemoteIce(pc: RTCPeerConnection, g: number): Promise<void> {
+		const queued = this.pendingRemoteIce.get(g);
+		if (!queued || queued.length === 0) return;
+		this.pendingRemoteIce.delete(g);
+		for (const candidate of queued) {
+			if (this.isStale(pc, g)) return;
+			try {
+				await pc.addIceCandidate(candidate);
+			} catch (error) {
+				logger.debug('Dropping buffered ICE candidate', {connectionId: this.connectionId, error});
+			}
+		}
+	}
+
 	private createTransport(g: number): RTCPeerConnection {
 		const pc = new RTCPeerConnection({
 			iceServers: this.engine.iceServers,
 			bundlePolicy: 'max-bundle',
-			iceCandidatePoolSize: 2,
+			rtcpMuxPolicy: 'require',
+			iceCandidatePoolSize: 4,
 		});
 		pc.onicecandidate = (event) => {
 			if (this.pc !== pc) return;
-			this.send({t: 'ice', g, c: event.candidate ? event.candidate.toJSON() : null});
+			const serialized = event.candidate ? event.candidate.toJSON() : null;
+			if (this.generation === g && this.localIceCandidates.length < MAX_PENDING_ICE_CANDIDATES) {
+				this.localIceCandidates.push(serialized);
+			}
+			this.send({t: 'ice', g, c: serialized});
+		};
+		pc.ontrack = (event) => {
+			if (this.pc !== pc) return;
+			this.engine.handlePeerTrackEvent(this);
+			const track = event.track;
+			const onTrackUnmuted = () => {
+				if (this.pc !== pc || this.closed) return;
+				this.engine.handlePeerTrackEvent(this);
+			};
+			track.addEventListener('unmute', onTrackUnmuted, {once: true});
 		};
 		pc.onconnectionstatechange = () => {
 			if (this.pc !== pc) return;
@@ -489,6 +556,7 @@ export class VoiceMeshPeer {
 		this.transceivers = [];
 		if (!pc) return;
 		pc.onicecandidate = null;
+		pc.ontrack = null;
 		pc.onconnectionstatechange = null;
 		pc.close();
 	}

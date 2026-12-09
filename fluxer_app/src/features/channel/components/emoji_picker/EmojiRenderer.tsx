@@ -17,22 +17,26 @@ import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuComma
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {isFirefoxBrowser} from '@app/features/ui/utils/NativeUtils';
 import {clsx} from 'clsx';
-import React, {useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import {getEmojiURL} from '@app/features/expressions/utils/EmojiUtils';
+import React, {useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 
 type PickerEmojiImageProps = React.ImgHTMLAttributes<HTMLImageElement> & {
 	src: string;
 	alt: string;
+	fallbackSurrogate?: string;
 };
 
 const PICKER_IMAGE_RETRY_LIMIT = 3;
 
-const PickerEmojiImage = ({src, alt, ...props}: PickerEmojiImageProps) => {
+const PickerEmojiImage = ({src, alt, fallbackSurrogate, ...props}: PickerEmojiImageProps) => {
 	const imageRef = useRef<HTMLImageElement | null>(null);
 	const hasLoadedRef = useRef(false);
 	const retriesRef = useRef(0);
 	const cancelRetryRef = useRef<(() => void) | null>(null);
+	const [hasFailed, setHasFailed] = useState(false);
 	useEffect(() => {
 		retriesRef.current = 0;
+		setHasFailed(false);
 		return () => {
 			cancelRetryRef.current?.();
 			cancelRetryRef.current = null;
@@ -40,6 +44,7 @@ const PickerEmojiImage = ({src, alt, ...props}: PickerEmojiImageProps) => {
 	}, [src]);
 	const handleError = () => {
 		if (retriesRef.current >= PICKER_IMAGE_RETRY_LIMIT) {
+			setHasFailed(true);
 			return;
 		}
 		retriesRef.current += 1;
@@ -62,6 +67,18 @@ const PickerEmojiImage = ({src, alt, ...props}: PickerEmojiImageProps) => {
 			imageRef.current.classList.remove(styles.emojiImageLoading);
 		});
 	};
+	if (!src || (hasFailed && fallbackSurrogate)) {
+		return (
+			<span
+				className={styles.nativeEmojiGlyph}
+				role="img"
+				aria-label={alt}
+				data-flx="channel.emoji-picker.emoji-renderer.native-fallback"
+			>
+				{fallbackSurrogate ?? alt}
+			</span>
+		);
+	}
 	return (
 		<img
 			data-flx="channel.emoji-picker.emoji-renderer.picker-emoji-image.emoji-image"
@@ -189,10 +206,12 @@ export const EmojiRenderer = React.forwardRef<HTMLButtonElement, EmojiRendererPr
 			return renderButton(content);
 		}
 		if (!emoji.useSpriteSheet) {
+			const fallbackSrc = emoji.url ?? (emoji.surrogates ? getEmojiURL(emoji.surrogates) ?? '' : '');
 			return renderButton(
 				<PickerEmojiImage
-					src={emoji.url ?? ''}
+					src={fallbackSrc}
 					alt={emoji.name}
+					fallbackSurrogate={emoji.surrogates}
 					data-flx="channel.emoji-picker.emoji-renderer.emoji-image--2"
 				/>,
 			);
@@ -200,18 +219,25 @@ export const EmojiRenderer = React.forwardRef<HTMLButtonElement, EmojiRendererPr
 		const hasSkinTones = emoji.hasSkinTones && skinTone;
 		const index = hasSkinTones ? emoji.skinToneIndex : emoji.index;
 		if (isFirefoxBrowser()) {
-			const {url} = getEmojiDisplayDataWithSkinTone(emoji, skinTone);
+			const {url, surrogates} = getEmojiDisplayDataWithSkinTone(emoji, skinTone);
 			if (url) {
 				return renderButton(
-					<PickerEmojiImage src={url} alt={emoji.name} data-flx="channel.emoji-picker.emoji-renderer.emoji-image--4" />,
+					<PickerEmojiImage
+						src={url}
+						alt={emoji.name}
+						fallbackSurrogate={surrogates}
+						data-flx="channel.emoji-picker.emoji-renderer.emoji-image--4"
+					/>,
 				);
 			}
 		}
 		if (index === undefined) {
+			const fallbackSrc = emoji.url ?? (emoji.surrogates ? getEmojiURL(emoji.surrogates) ?? '' : '');
 			return renderButton(
 				<PickerEmojiImage
-					src={emoji.url ?? ''}
+					src={fallbackSrc}
 					alt={emoji.name}
+					fallbackSurrogate={emoji.surrogates}
 					data-flx="channel.emoji-picker.emoji-renderer.emoji-image--3"
 				/>,
 			);

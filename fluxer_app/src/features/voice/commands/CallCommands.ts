@@ -10,8 +10,13 @@ import {failureCode} from '@app/features/platform/utils/ResponseInspection';
 import Sound from '@app/features/ui/state/Sound';
 import Users from '@app/features/user/state/Users';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {unlockSharedVoiceAudioContext} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import CallInitiator from '@app/features/voice/state/CallInitiator';
 import CallState from '@app/features/voice/state/CallState';
+import {
+	broadcastCallDismiss,
+	broadcastOutgoingCallStarted,
+} from '@app/features/voice/utils/IncomingCallNotifications';
 import RtcRegions from '@app/features/voice/state/RtcRegions';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AUTOMATIC_VOICE_REGION_ID} from '@fluxer/constants/src/ChannelConstants';
@@ -138,6 +143,8 @@ export function startCall(channelId: string): void {
 	if (!currentUser) {
 		return;
 	}
+	void unlockSharedVoiceAudioContext();
+	broadcastOutgoingCallStarted(channelId);
 	const recipients = channelRecipientIds(channelId, currentUser.id);
 	CallInitiator.markInitiated(channelId, recipients);
 	setupPendingRing(channelId, recipients);
@@ -149,8 +156,9 @@ export function joinCall(channelId: string): void {
 	if (!currentUser) {
 		return;
 	}
+	void unlockSharedVoiceAudioContext();
 	CallState.clearPendingRinging(channelId, [currentUser.id]);
-	Sound.stopIncomingRing();
+	broadcastCallDismiss(channelId);
 	void MediaEngine.connectToVoiceChannel(null, channelId);
 }
 
@@ -181,6 +189,7 @@ export function rejectCall(channelId: string): void {
 		return;
 	}
 	CallState.clearPendingRinging(channelId, [currentUser.id]);
+	broadcastCallDismiss(channelId);
 	const connectedChannelId = MediaEngine.channelId;
 	if (connectedChannelId === channelId) {
 		void MediaEngine.disconnectFromVoiceChannel('user');
@@ -197,6 +206,7 @@ export function ignoreCall(channelId: string): void {
 		return;
 	}
 	CallState.clearPendingRinging(channelId, [currentUser.id]);
+	broadcastCallDismiss(channelId);
 	void stopRingingCallRecipients(channelId, [currentUser.id]).catch((error) => {
 		logger.error('Failed to stop ringing:', error);
 	});

@@ -215,3 +215,16 @@ export function getSharedVoiceAudioContext(): AudioContext | null {
 	}
 	return sharedAudioContext;
 }
+
+export async function unlockSharedVoiceAudioContext(): Promise<boolean> {
+	const context = getSharedVoiceAudioContext();
+	if (!context || context.state === 'closed') return false;
+	if (context.state === 'running') return true;
+	installResumeOnUserGesture(context);
+	try {
+		await context.resume();
+	} catch (error) {
+		logger.debug('Shared voice AudioContext unlock rejected', {error});
+	}
+	return (context.state as AudioContextState) === 'running';
+}

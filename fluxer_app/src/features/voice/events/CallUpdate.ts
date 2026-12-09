@@ -11,6 +11,7 @@ interface CallUpdatePayload {
 	region?: string;
 	ringing?: Array<string>;
 	voice_states?: Array<CallVoiceState>;
+	caller?: {id: string; name?: string; avatar?: string | null};
 }
 
 export function handleCallUpdate(data: CallUpdatePayload, _context: GatewayHandlerContext): void {
@@ -20,6 +21,7 @@ export function handleCallUpdate(data: CallUpdatePayload, _context: GatewayHandl
 		region: data.region,
 		ringing: data.ringing,
 		voice_states: data.voice_states,
+		...(data.caller ? {caller: data.caller} : {}),
 	};
 	CallAvailability.setCallAvailable(data.channel_id);
 	CallState.handleCallUpdate(callData);

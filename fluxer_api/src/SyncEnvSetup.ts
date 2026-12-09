@@ -170,8 +170,9 @@ export function initializeSyncEnvironment(): void {
 	process.env.FLUXER_DISABLE_RATE_LIMITS ??= isServerless ? 'false' : 'true';
 	process.env.FLUXER_RELAX_REGISTRATION_RATE_LIMITS ??= 'true';
 	process.env.FLUXER_CAPTCHA_PROVIDER ??= 'none';
+	process.env.FLUXER_KLIPY_API_KEY ??= 'WxTzDYYifUKkt4NmxzKicPV8lApQRgHC6lysQ5aVALpUmiWS0oK0gPCRJ59XMXVw';
 	process.env.FLUXER_VOICE_P2P_STUN_URLS ??=
-		'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun.cloudflare.com:3478';
+		'stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478';
 
 	process.env.FLUXER_SUDO_MODE_SECRET ??= deriveHexSecret(seed, 'sudo-mode');
 	process.env.FLUXER_CONNECTION_INITIATION_SECRET ??= deriveHexSecret(seed, 'connection-init');

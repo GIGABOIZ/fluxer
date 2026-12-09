@@ -18,6 +18,11 @@ import {
 	INCOMING_CALL_OVERLAY_WIDTH,
 } from '@app/features/voice/components/IncomingCallOverlayConstants';
 import styles from '@app/features/voice/components/IncomingCallUI.module.css';
+import Sound from '@app/features/ui/state/Sound';
+import {
+	getBrowserNotificationPermission,
+	requestCallNotificationPermissions,
+} from '@app/features/voice/utils/IncomingCallNotifications';
 import {
 	INCOMING_CALL_ACCEPT_ACTION_DESCRIPTOR,
 	INCOMING_CALL_IGNORE_ACTION_DESCRIPTOR,
@@ -510,6 +515,13 @@ const SmartIncomingCallUI: React.FC<IncomingCallUIProps> = observer(
 			if (channel.type === ChannelTypes.GROUP_DM) return ChannelUtils.getDMDisplayName(channel);
 			return channel.name ?? i18n._(INCOMING_CALL_DESCRIPTOR);
 		}, [channel, initiator, i18n.locale]);
+		const [notifPermission, setNotifPermission] = useState(() => getBrowserNotificationPermission());
+		const showPermissionUnlock = Sound.incomingRingAutoplayBlocked || notifPermission === 'default';
+		const handleEnableAlerts = useCallback(() => {
+			void requestCallNotificationPermissions().then((next) => {
+				setNotifPermission(next);
+			});
+		}, []);
 		const rootStyle = useMemo<React.CSSProperties>(
 			() => ({
 				transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
@@ -550,6 +562,14 @@ const SmartIncomingCallUI: React.FC<IncomingCallUIProps> = observer(
 				<IgnoreLink onClick={onIgnore} data-flx="voice.incoming-call-ui.action-button.ignore">
 					{ignoreLabel}
 				</IgnoreLink>
+				{showPermissionUnlock && (
+					<IgnoreLink
+						onClick={handleEnableAlerts}
+						data-flx="voice.incoming-call-ui.action-button.enable-alerts"
+					>
+						{Sound.incomingRingAutoplayBlocked ? 'Enable ringtone & alerts' : 'Enable desktop alerts'}
+					</IgnoreLink>
+				)}
 			</Stack>
 		);
 		if (isMobileExperience) {

@@ -277,7 +277,8 @@ export const LexicalChannelTextareaContent = observer(
 			setIsFocused(false);
 			setIsInputAreaFocused(false);
 		}, [inputSuppressed]);
-		const showGifButton = Accessibility.showGifButton && RuntimeConfig.gifEnabled;
+		const showGifButton =
+			Accessibility.showGifButton && (RuntimeConfig.gifEnabled || RuntimeConfig.getSnapshotOrNull() == null);
 		const showMemesButton = Accessibility.showMemesButton;
 		const showStickersButton = Accessibility.showStickersButton;
 		const showEmojiButton = Accessibility.showEmojiButton;
@@ -1458,6 +1459,8 @@ export const LexicalChannelTextareaContent = observer(
 									expressionPickerTriggerRef={expressionPickerTriggerRef}
 									invisibleExpressionPickerTriggerRef={invisibleExpressionPickerTriggerRef}
 									onExpressionPickerToggle={handleExpressionPickerTabToggle}
+									onAttachFiles={handleFileButtonClick}
+									canAttachFiles={canAttachFilesInChannel(channel)}
 									onSubmit={handleSubmit}
 									channelId={channel.id}
 									data-flx="channel.lexical-channel-textarea-content.textarea-buttons.submit"

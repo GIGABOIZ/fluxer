@@ -9,10 +9,14 @@ import {Scroller} from '@app/features/ui/components/Scroller';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {ClockIcon} from '@phosphor-icons/react';
+import {ClockCounterClockwiseIcon, ClockIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 
+const RECENTLY_USED_DESCRIPTOR = msg({
+	message: 'Recently used',
+	comment: 'Short label in the channel and chat emoji picker category list. Keep it concise.',
+});
 const FREQUENTLY_USED_DESCRIPTOR = msg({
 	message: 'Frequently used',
 	comment: 'Short label in the channel and chat emoji picker category list. Keep it concise.',
@@ -22,6 +26,7 @@ interface EmojiPickerCategoryListProps {
 	customEmojisByGuildId: ReadonlyMap<string, unknown>;
 	unicodeEmojisByCategory: ReadonlyMap<string, unknown>;
 	handleCategoryClick: (category: string) => void;
+	showRecentlyUsedButton?: boolean;
 	showFrequentlyUsedButton: boolean;
 	horizontal?: boolean;
 }
@@ -31,6 +36,7 @@ export const EmojiPickerCategoryList = observer(
 		customEmojisByGuildId,
 		unicodeEmojisByCategory,
 		handleCategoryClick,
+		showRecentlyUsedButton = false,
 		showFrequentlyUsedButton = false,
 		horizontal = false,
 	}: EmojiPickerCategoryListProps) => {
@@ -41,6 +47,20 @@ export const EmojiPickerCategoryList = observer(
 					className={styles.horizontalCategories}
 					data-flx="channel.emoji-picker.emoji-picker-category-list.horizontal-categories"
 				>
+					{showRecentlyUsedButton && (
+						<button
+							type="button"
+							onClick={() => handleCategoryClick('recently-used')}
+							className={clsx(styles.categoryListIcon, styles.textPrimaryMuted)}
+							aria-label={i18n._(RECENTLY_USED_DESCRIPTOR)}
+							data-flx="channel.emoji-picker.emoji-picker-category-list.category-list-icon.recent-button"
+						>
+							<ClockCounterClockwiseIcon
+								className={styles.iconSize}
+								data-flx="channel.emoji-picker.emoji-picker-category-list.recent-icon-size"
+							/>
+						</button>
+					)}
 					{showFrequentlyUsedButton && (
 						<button
 							type="button"
@@ -108,6 +128,26 @@ export const EmojiPickerCategoryList = observer(
 					data-flx="channel.emoji-picker.emoji-picker-category-list.category-list-scroll"
 				>
 					<div className={styles.listItems} data-flx="channel.emoji-picker.emoji-picker-category-list.list-items">
+						{showRecentlyUsedButton && (
+							<Tooltip
+								text={i18n._(RECENTLY_USED_DESCRIPTOR)}
+								position="left"
+								data-flx="channel.emoji-picker.emoji-picker-category-list.recent-tooltip"
+							>
+								<button
+									type="button"
+									onClick={() => handleCategoryClick('recently-used')}
+									className={clsx(styles.categoryListIcon, styles.textPrimaryMuted)}
+									aria-label={i18n._(RECENTLY_USED_DESCRIPTOR)}
+									data-flx="channel.emoji-picker.emoji-picker-category-list.category-list-icon.recent-vertical-button"
+								>
+									<ClockCounterClockwiseIcon
+										className={styles.iconSize}
+										data-flx="channel.emoji-picker.emoji-picker-category-list.recent-vertical-icon-size"
+									/>
+								</button>
+							</Tooltip>
+						)}
 						{showFrequentlyUsedButton && (
 							<Tooltip
 								text={i18n._(FREQUENTLY_USED_DESCRIPTOR)}

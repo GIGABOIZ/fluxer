@@ -386,8 +386,10 @@ self.addEventListener('push', (event: PushEvent) => {
 			const renotify =
 				tag !== undefined &&
 				shouldRenotifyPushNotification(resolvePushMessageId(payload), await getShownPushNotifications(tag));
+			const isIncomingCall = payload.type === 'call' || payload.data?.type === 'call';
 			const options: NotificationOptions & {
 				renotify?: boolean;
+				actions?: Array<{action: string; title: string}>;
 			} = {
 				body,
 				icon: payload.icon ?? undefined,
@@ -395,6 +397,15 @@ self.addEventListener('push', (event: PushEvent) => {
 				data: payload.data ?? undefined,
 				tag,
 				renotify,
+				...(isIncomingCall
+					? {
+							requireInteraction: true,
+							actions: [
+								{action: 'accept', title: 'Accept'},
+								{action: 'decline', title: 'Decline'},
+							],
+						}
+					: {}),
 				...getNotificationAlertOptions({
 					mobileOrTablet: isMobileOrTabletUserAgent(workerNavigator.userAgent, workerNavigator.maxTouchPoints ?? 0),
 					silentOnNonMobile: shouldSilenceNonMobilePushNotification(clientState),
@@ -429,12 +440,33 @@ self.addEventListener('push', (event: PushEvent) => {
 
 self.addEventListener('notificationclick', (event: NotificationEvent) => {
 	event.notification.close();
-	const targetUrl = resolveTargetUrl(event.notification.data?.url as string | undefined);
-	const targetUserId = event.notification.data?.target_user_id as string | undefined;
+	const notifData = (event.notification.data ?? {}) as Record<string, unknown>;
+	const action = event.action;
+	const channelId = typeof notifData.channel_id === 'string' ? notifData.channel_id : undefined;
+	const messageId = typeof notifData.message_id === 'string' ? notifData.message_id : undefined;
+	const targetUrl = resolveTargetUrl(notifData.url as string | undefined);
+	const targetUserId = notifData.target_user_id as string | undefined;
 	event.waitUntil(
 		(async () => {
 			await ensureServiceWorkerReady;
-			await log('info', 'notificationclick', {targetUrl, targetUserId, tag: event.notification.tag});
+			await log('info', 'notificationclick', {action, channelId, targetUrl, targetUserId, tag: event.notification.tag});
+			if ((action === 'accept' || action === 'decline') && channelId) {
+				if (action === 'accept' && targetUrl) {
+					try {
+						await focusOrOpenClient(targetUrl, targetUserId);
+					} catch (error) {
+						await log('error', 'notificationclick: focusOrOpen failed', {error: describeError(error)});
+					}
+				}
+				await postMessageToClients({
+					type: 'SYNC_CALL_NOTIFICATION_ACTION',
+					action,
+					channelId,
+					messageId: messageId ?? null,
+					url: targetUrl ?? null,
+				});
+				return;
+			}
 			if (!targetUrl) return;
 			try {
 				await focusOrOpenClient(targetUrl, targetUserId);

@@ -62,7 +62,22 @@ export const useTextareaExpressionHandlers = ({
 				autoSend?: boolean;
 			};
 			if (!gif) return;
-			const shareUrl = GifSlugUtils.resolveShareUrl(gif.provider, {url: gif.url, slug: gif.slug});
+			if (
+				(typeof gif.width === 'number' && gif.width > 8192) ||
+				(typeof gif.height === 'number' && gif.height > 8192)
+			) {
+				return;
+			}
+			const shareUrl = GifSlugUtils.resolveShareUrl(gif.provider, {url: gif.url, slug: gif.slug})?.trim();
+			if (!shareUrl || shareUrl.length > 2048) return;
+			try {
+				const parsed = new URL(shareUrl);
+				if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+					return;
+				}
+			} catch {
+				return;
+			}
 			const gifUrl = attachmentUrlMayNeedRefresh(shareUrl, Date.now())
 				? await AttachmentUrlRefresher.refresh(shareUrl)
 				: shareUrl;

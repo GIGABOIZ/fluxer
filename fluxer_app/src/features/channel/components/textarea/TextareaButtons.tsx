@@ -3,6 +3,7 @@
 import Accessibility from '@app/features/accessibility/state/Accessibility';
 import {transitionMobileTextareaButtonState} from '@app/features/channel/components/textarea/MobileTextareaButtonStateMachine';
 import {TextareaButton} from '@app/features/channel/components/textarea/TextareaButton';
+import textareaButtonStyles from '@app/features/channel/components/textarea/TextareaButton.module.css';
 import textareaButtonsStyles from '@app/features/channel/components/textarea/TextareaButtons.module.css';
 import styles from '@app/features/channel/components/textarea/TextareaInput.module.css';
 import VoiceMessageRecorder from '@app/features/channel/components/VoiceMessageRecorder';
@@ -16,7 +17,14 @@ import {
 import {getReducedMotionProps, type MotionAnimation} from '@app/features/ui/utils/ReducedMotionAnimation';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {GifIcon, ImageSquareIcon, PaperPlaneRightIcon, SmileyIcon, StickerIcon} from '@phosphor-icons/react';
+import {
+	GifIcon,
+	ImageSquareIcon,
+	PaperclipIcon,
+	PaperPlaneRightIcon,
+	SmileyIcon,
+	StickerIcon,
+} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {AnimatePresence, motion} from 'framer-motion';
 import React, {useMemo} from 'react';
@@ -24,6 +32,10 @@ import React, {useMemo} from 'react';
 const SEND_MESSAGE_DESCRIPTOR = msg({
 	message: 'Send message',
 	comment: 'Button or menu action label in the channel and chat textarea buttons. Keep it concise.',
+});
+const ATTACH_FILES_DESCRIPTOR = msg({
+	message: 'Attach file',
+	comment: 'Button action label in the channel composer.',
 });
 const MOBILE_BUTTON_SWAP_MOTION: MotionAnimation = {
 	initial: {opacity: 0, scale: 0.86, y: 3},
@@ -59,6 +71,8 @@ interface TextareaButtonsProps {
 	expressionPickerTriggerRef: React.RefObject<HTMLButtonElement | null>;
 	invisibleExpressionPickerTriggerRef: React.RefObject<HTMLDivElement | null>;
 	onExpressionPickerToggle: (tab: ExpressionPickerTabType) => void;
+	onAttachFiles?: () => void;
+	canAttachFiles?: boolean;
 	onSubmit: () => void;
 }
 
@@ -87,6 +101,8 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 			expressionPickerTriggerRef,
 			invisibleExpressionPickerTriggerRef,
 			onExpressionPickerToggle,
+			onAttachFiles,
+			canAttachFiles = true,
 			onSubmit,
 		},
 		ref,
@@ -130,19 +146,17 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 				ref={ref}
 				data-flx="channel.textarea.textarea-buttons.button-container-dense"
 			>
+				{onAttachFiles && canAttachFiles && !isEditingMessage && (
+					<TextareaButton
+						disabled={disabled}
+						icon={PaperclipIcon}
+						label={i18n._(ATTACH_FILES_DESCRIPTOR)}
+						onClick={onAttachFiles}
+						data-flx="channel.textarea.textarea-buttons.textarea-button.attach-files"
+					/>
+				)}
 				{!isMobile && showAllButtons && (
 					<>
-						{showGifButton && (
-							<TextareaButton
-								icon={GifIcon}
-								label={i18n._(GIFS_DESCRIPTOR)}
-								isSelected={expressionPickerOpen && selectedTab === 'gifs'}
-								onClick={() => onExpressionPickerToggle('gifs')}
-								data-expression-picker-tab="gifs"
-								keybindAction="chat_toggle_gif"
-								data-flx="channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle"
-							/>
-						)}
 						{showMemesButton && (
 							<TextareaButton
 								icon={ImageSquareIcon}
@@ -166,6 +180,18 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 							/>
 						)}
 					</>
+				)}
+				{showGifButton && (
+					<TextareaButton
+						disabled={disabled}
+						icon={GifIcon}
+						label={i18n._(GIFS_DESCRIPTOR)}
+						isSelected={expressionPickerOpen && selectedTab === 'gifs'}
+						onClick={() => onExpressionPickerToggle('gifs')}
+						data-expression-picker-tab="gifs"
+						keybindAction="chat_toggle_gif"
+						data-flx="channel.textarea.textarea-buttons.textarea-button.expression-picker-toggle"
+					/>
 				)}
 				{showEmojiButton && (
 					<TextareaButton
@@ -214,7 +240,9 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 								>
 									<TextareaButton
 										disabled={mobileSendDisabled}
+										className={!mobileSendDisabled ? textareaButtonStyles.sendButtonActive : undefined}
 										icon={PaperPlaneRightIcon}
+										iconProps={{weight: 'fill'}}
 										label={i18n._(SEND_MESSAGE_DESCRIPTOR)}
 										onClick={onSubmit}
 										keybindCombo={{key: 'Enter'}}
@@ -230,7 +258,9 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 						<div className={styles.divider} data-flx="channel.textarea.textarea-buttons.divider" />
 						<TextareaButton
 							disabled={desktopSendDisabled}
+							className={!desktopSendDisabled ? textareaButtonStyles.sendButtonActive : undefined}
 							icon={PaperPlaneRightIcon}
+							iconProps={{weight: 'fill'}}
 							label={i18n._(SEND_MESSAGE_DESCRIPTOR)}
 							onClick={onSubmit}
 							keybindCombo={{key: 'Enter'}}

@@ -329,6 +329,37 @@
 	flex-shrink: 0;
 }
 
+.nativeEmojiGlyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	font-size: 1.55rem;
+	line-height: 1;
+	font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+	user-select: none;
+}
+
+@media (max-width: 560px) {
+	.emojiPicker {
+		grid-template-columns: 2.375rem minmax(0, 1fr);
+	}
+
+	.categoryList {
+		width: 2.375rem;
+		padding: var(--spacing-1) 0;
+	}
+
+	.list {
+		padding: var(--spacing-2) var(--spacing-1) 0;
+	}
+
+	.inspector {
+		padding: 0 var(--spacing-2);
+	}
+}
+
 .horizontalCategories {
 	display: flex;
 	align-items: center;

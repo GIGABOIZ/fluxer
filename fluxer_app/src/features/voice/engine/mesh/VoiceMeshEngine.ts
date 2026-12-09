@@ -343,6 +343,19 @@ export class VoiceMeshEngine extends RTCEngine {
 		this.syncPeerInterest(peer);
 	}
 
+	handlePeerTrackEvent(peer: VoiceMeshPeer): void {
+		if (this.peers.get(peer.connectionId) !== peer) return;
+		for (const src of VOICE_MESH_SOURCES) {
+			this.syncPeerReceiver(peer, src);
+		}
+	}
+
+	handlePeerResync(peer: VoiceMeshPeer): void {
+		if (this.peers.get(peer.connectionId) !== peer || peer.status === 'failed') return;
+		peer.send({t: 'tracks', ...this.tracks});
+		if (peer.localWant) peer.send({t: 'want', ...peer.localWant});
+	}
+
 	handlePeerWant(): void {
 		this.syncAllSenders();
 	}
@@ -374,14 +387,19 @@ export class VoiceMeshEngine extends RTCEngine {
 		const serverMuted =
 			src === 'microphone' &&
 			voiceEngineV2AppVoiceStateAdapter.getVoiceStateByConnectionId(peer.connectionId)?.mute === true;
-		const live = receiver !== null && receiver.track.readyState === 'live' && publication.isDesired && !serverMuted;
-		if (live && publication.track?.mediaStreamTrack === receiver.track) return;
-		if (publication.track) {
-			publication.track.stop();
+		const shouldSubscribe = receiver !== null && receiver.track.readyState === 'live' && publication.isDesired;
+		const existingTrack = publication.track;
+		if (shouldSubscribe && existingTrack?.mediaStreamTrack === receiver.track) {
+			existingTrack.setMuted(serverMuted);
+			return;
+		}
+		if (existingTrack) {
+			existingTrack.detach();
 			publication.setTrack(undefined);
 		}
-		if (live) {
+		if (shouldSubscribe) {
 			participant.addSubscribedMediaTrack(receiver.track, info.sid, new MediaStream([receiver.track]), receiver);
+			publication.track?.setMuted(serverMuted);
 		}
 	}
 

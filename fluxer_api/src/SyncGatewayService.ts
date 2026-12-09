@@ -11,6 +11,7 @@ import {
 	type SyncRealtimeBus,
 	type SyncVoiceStateRecord,
 } from '@app/SyncRealtimeBus';
+import {scheduleClearCallPush, scheduleIncomingCallPush} from '@app/SyncWebPush';
 
 const guildRepository = new GuildRepository();
 
@@ -182,12 +183,22 @@ export class SyncGatewayService extends NoopGatewayService {
 						event: 'CALL_DELETE',
 						data: {channel_id: existing.channelId},
 					});
+					scheduleClearCallPush({
+						recipientIds: call.recipients,
+						channelId: existing.channelId,
+						messageId: call.message_id,
+					});
 				} else {
 					this.bus.setCall(existing.channelId, call);
 					this.bus.publishEvent({
 						target: {kind: 'users', userIds: call.recipients},
 						event: 'CALL_UPDATE',
 						data: call,
+					});
+					scheduleClearCallPush({
+						recipientIds: [params.userId.toString()],
+						channelId: existing.channelId,
+						messageId: call.message_id,
 					});
 				}
 			}
@@ -274,6 +285,12 @@ export class SyncGatewayService extends NoopGatewayService {
 				...(caller ? {caller} : {}),
 			},
 		});
+		scheduleIncomingCallPush({
+			recipientIds: call.ringing.filter((id) => id !== caller?.id),
+			channelId: cid,
+			messageId: call.message_id,
+			caller,
+		});
 		return call;
 	}
 
@@ -327,6 +344,12 @@ export class SyncGatewayService extends NoopGatewayService {
 				...(caller ? {caller} : {}),
 			},
 		});
+		scheduleIncomingCallPush({
+			recipientIds: recipients.filter((id) => id !== caller?.id),
+			channelId: cid,
+			messageId: call.message_id,
+			caller,
+		});
 		return true;
 	}
 
@@ -349,6 +372,11 @@ export class SyncGatewayService extends NoopGatewayService {
 				voice_states: call.voice_states,
 			},
 		});
+		scheduleClearCallPush({
+			recipientIds: recipients.length > 0 ? recipients : call.recipients,
+			channelId: cid,
+			messageId: call.message_id,
+		});
 		return true;
 	}
 
@@ -369,6 +397,11 @@ export class SyncGatewayService extends NoopGatewayService {
 				target: {kind: 'users', userIds: [...targetUsers]},
 				event: 'CALL_DELETE',
 				data: {channel_id: cid},
+			});
+			scheduleClearCallPush({
+				recipientIds: [...targetUsers],
+				channelId: cid,
+				messageId: existing?.message_id,
 			});
 		}
 	}

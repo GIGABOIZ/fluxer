@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {convertToCodePoints} from '@app/features/expressions/utils/EmojiCodepointUtils';
+import {initializeEmojiParser} from '@app/features/messaging/utils/markdown/EmojiProviderSetup';
 import {flattenAST} from '@app/features/messaging/utils/markdown/parser/AstUtils';
 import {getEmojiParserConfig} from '@app/features/messaging/utils/markdown/parser/EmojiParsers';
 import {MARKDOWN_PARSER_WASM_BASE64} from '@app/features/messaging/utils/markdown/parser/MarkdownParserWasmBytes';
@@ -470,6 +471,96 @@ function mergeCleanedTextNodes(nodes: Array<Node>): void {
 
 let wasmFailed = MARKDOWN_PARSER_WASM_BASE64.length < 1000;
 
+function ensureEmojiConfig() {
+	let config = getEmojiParserConfig();
+	if (!config?.emojiProvider) {
+		initializeEmojiParser();
+		config = getEmojiParserConfig();
+	}
+	return config;
+}
+
+function tokenizePlainTextWithEmojis(text: string): Array<Node> {
+	if (!text) return [];
+	const config = ensureEmojiConfig();
+	const provider = config?.emojiProvider;
+	if (!provider) return [{type: 'Text', content: text}];
+
+	interface EmojiTokenMatch {
+		start: number;
+		end: number;
+		raw: string;
+		name: string;
+		codepoints: string;
+	}
+
+	const matches: Array<EmojiTokenMatch> = [];
+	for (const match of provider.matchEmojiSurrogates(text)) {
+		const candidate = text.slice(match.start, match.end);
+		if (PLAINTEXT_SYMBOLS.has(candidate)) continue;
+		const name = match.name;
+		if (!name) continue;
+		matches.push({
+			start: match.start,
+			end: match.end,
+			raw: candidate,
+			name,
+			codepoints: convertToCodePoints(candidate),
+		});
+	}
+
+	const shortcodeRegex = /:([a-zA-Z0-9_+-]+)(?:::skin-tone-([1-5]))?:/g;
+	let scMatch: RegExpExecArray | null;
+	while ((scMatch = shortcodeRegex.exec(text)) !== null) {
+		const start = scMatch.index;
+		const end = start + scMatch[0].length;
+		if (matches.some((m) => start < m.end && end > m.start)) continue;
+		const name = scMatch[1];
+		if (!name || SPECIAL_SHORTCODES[name]) continue;
+		const toneIdx = scMatch[2] ? Number(scMatch[2]) : null;
+		const skinToneSurrogate =
+			toneIdx != null && config?.skinToneSurrogates ? config.skinToneSurrogates[toneIdx - 1] : null;
+		const emoji = skinToneSurrogate
+			? provider.findEmojiWithSkinTone(name, skinToneSurrogate)
+			: provider.findEmojiByName(name);
+		if (emoji?.surrogates) {
+			matches.push({
+				start,
+				end,
+				raw: emoji.surrogates,
+				name: toneIdx != null ? `${name}::skin-tone-${toneIdx}` : name,
+				codepoints: convertToCodePoints(emoji.surrogates),
+			});
+		}
+	}
+
+	if (matches.length === 0) return [{type: 'Text', content: text}];
+	matches.sort((a, b) => a.start - b.start);
+
+	const result: Array<Node> = [];
+	let cursor = 0;
+	for (const m of matches) {
+		if (m.start < cursor) continue;
+		if (m.start > cursor) {
+			result.push({type: 'Text', content: text.slice(cursor, m.start)});
+		}
+		result.push({
+			type: 'Emoji',
+			kind: {
+				kind: 'Standard',
+				raw: m.raw,
+				codepoints: m.codepoints,
+				name: m.name,
+			},
+		});
+		cursor = m.end;
+	}
+	if (cursor < text.length) {
+		result.push({type: 'Text', content: text.slice(cursor)});
+	}
+	return result;
+}
+
 function parseInlineMarkdown(text: string, flags: number): Array<Node> {
 	if (!text) return [];
 
@@ -481,7 +572,7 @@ function parseInlineMarkdown(text: string, flags: number): Array<Node> {
 
 	while ((match = pattern.exec(text)) !== null) {
 		if (match.index > lastIndex) {
-			nodes.push({ type: 'Text', content: text.slice(lastIndex, match.index) });
+			nodes.push(...tokenizePlainTextWithEmojis(text.slice(lastIndex, match.index)));
 		}
 		lastIndex = pattern.lastIndex;
 
@@ -557,7 +648,7 @@ function parseInlineMarkdown(text: string, flags: number): Array<Node> {
 	}
 
 	if (lastIndex < text.length) {
-		nodes.push({ type: 'Text', content: text.slice(lastIndex) });
+		nodes.push(...tokenizePlainTextWithEmojis(text.slice(lastIndex)));
 	}
 
 	return nodes;

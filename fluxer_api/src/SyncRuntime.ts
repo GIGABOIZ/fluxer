@@ -41,14 +41,15 @@ import {
 	setInjectedStorageService,
 	setInjectedUnfurlerService,
 } from '@app/api/middleware/ServiceSingletons';
+import {DirectKlipyGifProvider} from '@app/api/gif/DirectKlipyGifProvider';
 import {setInjectedSearchProvider} from '@app/api/SearchFactory';
 import {MockBlueskyOAuthService} from '@app/api/test/mocks/MockBlueskyOAuthService';
-import {NoopUnfurlerService} from '@app/api/test/mocks/NoopUnfurlerService';
+import {DevUnfurlerService} from '@app/api/infrastructure/DevUnfurlerService';
 import {RepositoryBackedMessageResponseDataService} from '@app/api/test/mocks/RepositoryBackedMessageResponseDataService';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {TestMediaService} from '@app/api/test/TestMediaService';
 import type {HonoApp, HonoEnv} from '@app/api/types/HonoEnv';
-import {SyncNoopGifProvider, SyncUsersServiceClient} from '@app/SyncInProcessServices';
+import {SyncUsersServiceClient} from '@app/SyncInProcessServices';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
 import {SyncRealtimeBus} from '@app/SyncRealtimeBus';
@@ -407,11 +408,22 @@ export class SyncRuntime {
 		const searchProvider = new SearchProvider(null);
 		await searchProvider.initialize();
 		setInjectedSearchProvider(searchProvider);
-		setInjectedUnfurlerService(new NoopUnfurlerService());
+		setInjectedUnfurlerService(new DevUnfurlerService());
 		setInjectedBlueskyOAuthService(new MockBlueskyOAuthService());
 		setInjectedUsersServiceClient(new SyncUsersServiceClient());
 		setInjectedMessageResponseDataService(new RepositoryBackedMessageResponseDataService());
-		setInjectedGifService(new SyncNoopGifProvider());
+		setInjectedGifService(
+			new DirectKlipyGifProvider(async () => {
+				try {
+					const effective = await getInstanceConfigRepository().getEffectiveGifConfig();
+					const active = effective.active_api_key?.trim();
+					if (active) return active;
+				} catch {
+					// Fall back to environment default when instance config is unavailable
+				}
+				return process.env.FLUXER_KLIPY_API_KEY?.trim() || null;
+			}),
+		);
 
 		const corsOrigins = [...new Set([...Config.endpoints.webAppOrigins, 'http://localhost:5173', 'http://localhost:3000'])];
 		const api = await createAPIApp({

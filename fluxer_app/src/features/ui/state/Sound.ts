@@ -154,6 +154,7 @@ class Sound {
 	currentlyPlaying = new Set<SoundType>();
 	volume = 0.4;
 	incomingCallActive = false;
+	incomingRingAutoplayBlocked = false;
 	settings: SoundSettings = {
 		allSoundsDisabled: false,
 		disabledSounds: {},
@@ -360,6 +361,7 @@ class Sound {
 		SoundUtils.stopAllSounds();
 		this.currentlyPlaying = new Set();
 		this.incomingCallActive = false;
+		this.incomingRingAutoplayBlocked = false;
 	}
 
 	startIncomingRing(): void {
@@ -376,6 +378,7 @@ class Sound {
 	stopIncomingRing(): void {
 		this.stopSound(SoundType.IncomingRing);
 		this.incomingCallActive = false;
+		this.incomingRingAutoplayBlocked = false;
 	}
 
 	private isSoundEnabled(soundType: SoundType): boolean {
@@ -676,6 +679,9 @@ class Sound {
 	}
 
 	private queuePendingLoopSound(sound: SoundType): void {
+		if (sound === SoundType.IncomingRing) {
+			this.incomingRingAutoplayBlocked = true;
+		}
 		if (this.pendingLoopSounds.has(sound)) {
 			return;
 		}
@@ -684,6 +690,9 @@ class Sound {
 	}
 
 	private clearPendingLoopSound(sound: SoundType): void {
+		if (sound === SoundType.IncomingRing) {
+			this.incomingRingAutoplayBlocked = false;
+		}
 		if (this.pendingLoopSounds.delete(sound)) {
 			this.detachUnlockListenersIfIdle();
 		}

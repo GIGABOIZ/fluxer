@@ -137,15 +137,15 @@ export const EmojiPicker = observer(
 			renderPreviewItem: renderEmojiPreviewItem,
 			previewLimit: 4,
 		});
-		const {favoriteEmojis, frequentlyUsedEmojis, customEmojisByGuildId, unicodeEmojisByCategory} = useEmojiCategories(
-			allUpsell.accessibleItems,
-			renderedEmojis,
-		);
+		const {favoriteEmojis, recentlyUsedEmojis, frequentlyUsedEmojis, customEmojisByGuildId, unicodeEmojisByCategory} =
+			useEmojiCategories(allUpsell.accessibleItems, renderedEmojis);
+		const showRecentlyUsedButton = recentlyUsedEmojis.length > 0 && !normalizedSearchTerm;
 		const showFrequentlyUsedButton = frequentlyUsedEmojis.length > 0 && !normalizedSearchTerm;
 		const pickerRows = useVirtualRows(
 			normalizedSearchTerm,
 			renderedEmojis,
 			favoriteEmojis,
+			recentlyUsedEmojis,
 			frequentlyUsedEmojis,
 			customEmojisByGuildId,
 			unicodeEmojisByCategory,
@@ -337,6 +337,7 @@ export const EmojiPicker = observer(
 					customEmojisByGuildId={customEmojisByGuildId}
 					unicodeEmojisByCategory={unicodeEmojisByCategory}
 					handleCategoryClick={handleCategoryClick}
+					showRecentlyUsedButton={showRecentlyUsedButton}
 					showFrequentlyUsedButton={showFrequentlyUsedButton}
 					data-flx="channel.emoji-picker.emoji-picker-category-list"
 				/>

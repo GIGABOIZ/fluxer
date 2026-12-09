@@ -21,6 +21,7 @@ export function buildPickerRows<T, R>({
 	searchTerm,
 	rendered,
 	favorites,
+	recent = [],
 	frequent,
 	byGuild,
 	extraSections = [],
@@ -28,11 +29,13 @@ export function buildPickerRows<T, R>({
 	isCollapsed,
 	createRow,
 	favoritesLabel,
+	recentLabel = '',
 	frequentLabel,
 }: {
 	searchTerm: string;
 	rendered: ReadonlyArray<T>;
 	favorites: ReadonlyArray<T>;
+	recent?: ReadonlyArray<T>;
 	frequent: ReadonlyArray<T>;
 	byGuild: ReadonlyMap<string, ReadonlyArray<T>>;
 	extraSections?: ReadonlyArray<PickerSection<T>>;
@@ -40,6 +43,7 @@ export function buildPickerRows<T, R>({
 	isCollapsed: (category: string) => boolean;
 	createRow: (items: Array<T>, index: number, guildId?: string) => R;
 	favoritesLabel: string;
+	recentLabel?: string;
 	frequentLabel: string;
 }): Array<PickerHeaderRow | R> {
 	const rows: Array<PickerHeaderRow | R> = [];
@@ -53,6 +57,7 @@ export function buildPickerRows<T, R>({
 	}
 	const sections: Array<PickerSection<T>> = [];
 	if (favorites.length) sections.push({category: 'favorites', name: favoritesLabel, items: favorites});
+	if (recent.length) sections.push({category: 'recently-used', name: recentLabel, items: recent});
 	if (frequent.length) sections.push({category: 'frequently-used', name: frequentLabel, items: frequent});
 	for (const [guildId, items] of byGuild)
 		sections.push({category: guildId, name: Guilds.getGuild(guildId)!.name, guildId, items});

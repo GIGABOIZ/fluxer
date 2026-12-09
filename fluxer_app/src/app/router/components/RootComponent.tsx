@@ -35,6 +35,7 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {isInstalledPwa} from '@app/features/ui/utils/PwaUtils';
 import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
+import * as CallCommands from '@app/features/voice/commands/CallCommands';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -346,6 +347,17 @@ export const RootComponent: React.FC<{children?: React.ReactNode}> = observer(({
 					}
 					setHasHandledNotificationNav(true);
 				})();
+				return;
+			}
+			if (event.data?.type === 'SYNC_CALL_NOTIFICATION_ACTION') {
+				const channelId = typeof event.data.channelId === 'string' ? event.data.channelId : null;
+				const action = event.data.action;
+				if (!channelId) return;
+				if (action === 'accept') {
+					CallCommands.joinCall(channelId);
+				} else if (action === 'decline') {
+					CallCommands.rejectCall(channelId);
+				}
 				return;
 			}
 			if (event.data?.type === 'PUSH_SUBSCRIPTION_CHANGE') {

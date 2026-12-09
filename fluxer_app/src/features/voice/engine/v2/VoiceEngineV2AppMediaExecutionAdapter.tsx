@@ -127,6 +127,7 @@ import type {
 	VideoCaptureOptions,
 } from 'livekit-client';
 import {Track, TrackEvent} from 'livekit-client';
+import {reaction} from 'mobx';
 
 const logger = new Logger('VoiceEngineV2AppMediaExecutionAdapter');
 const CAMERA_PUBLISH_CODEC_CORRECTION_MAX = 1;
@@ -246,6 +247,7 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
 	private cameraCaptureRefreshQueue: Promise<void> = Promise.resolve();
 	private sourceLifecycleBridge: VoiceEngineV2AppSourceLifecycleBridge | null = null;
 	private microphoneLifecycleBinding: {captureId: string; trackId: string; cleanup: () => void} | null = null;
+	private browserMicrophoneLifecycleCleanup: (() => void) | null = null;
 	private cameraLifecycleBinding: {captureId: string; trackId: string; cleanup: () => void} | null = null;
 
 	setSourceLifecycleBridge(bridge: VoiceEngineV2AppSourceLifecycleBridge | null): void {
@@ -286,9 +288,45 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
 		const captureId = `voice-mic:${track.id}`;
 		const sourceId = `voice-mic:${track.id}`;
 		this.microphoneLifecycleBinding = this.bindMediaTrackLifecycle(captureId, sourceId, track);
+
+		let cleanedUp = false;
+		const onBrowserTrackEnded = (): void => {
+			if (cleanedUp) return;
+			const reason = MediaPermission.isMicrophoneExplicitlyDenied() ? 'revoked' : 'disconnected';
+			logger.warn('Microphone capture track ended unexpectedly', {reason, trackId: track.id});
+			LocalVoiceState.setMicrophoneUnavailableReason(reason);
+			if (!LocalVoiceState.getSelfMute()) {
+				LocalVoiceState.updateSelfMute(true);
+			}
+			this.syncVoiceState({self_mute: true});
+			this.updateMediaAudioControls();
+		};
+		track.addEventListener('ended', onBrowserTrackEnded);
+		const disposePermissionReaction = reaction(
+			() => MediaPermission.isMicrophoneExplicitlyDenied(),
+			(denied: boolean) => {
+				if (!denied || cleanedUp) return;
+				LocalVoiceState.setMicrophoneUnavailableReason('revoked');
+				if (!LocalVoiceState.getSelfMute()) {
+					LocalVoiceState.updateSelfMute(true);
+				}
+				this.syncVoiceState({self_mute: true});
+				this.updateMediaAudioControls();
+			},
+		);
+		this.browserMicrophoneLifecycleCleanup = () => {
+			cleanedUp = true;
+			track.removeEventListener('ended', onBrowserTrackEnded);
+			disposePermissionReaction();
+		};
 	}
 
 	private unbindMicrophoneLifecycle(): void {
+		const browserCleanup = this.browserMicrophoneLifecycleCleanup;
+		if (browserCleanup) {
+			browserCleanup();
+			this.browserMicrophoneLifecycleCleanup = null;
+		}
 		const binding = this.microphoneLifecycleBinding;
 		if (!binding) return;
 		binding.cleanup();
@@ -955,6 +993,7 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
 			await this.publishMicrophoneAudioTrack(ctx, state);
 			this.attachLocalSpeakingDetectorForPublish(ctx, state);
 			MediaPermission.updateMicrophonePermissionGranted();
+			LocalVoiceState.setMicrophoneUnavailableReason(null);
 			this.transitionMediaState({type: 'microphone.enable.success'});
 			this.transitionMicrophoneFailureLatch({type: 'microphone.enableSucceeded'});
 			logger.info('Successfully enabled microphone');

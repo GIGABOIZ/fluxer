@@ -15,6 +15,9 @@ let normalizedEndpoint = '';
 function getStaticOrigin(): string | null {
 	const endpoint = RuntimeConfig.getSnapshotOrNull()?.staticCdnEndpoint;
 	if (endpoint == null) {
+		if (typeof window !== 'undefined' && typeof window.location?.origin === 'string' && window.location.origin !== 'null') {
+			return `${window.location.origin.replace(/\/+$/, '')}/static`;
+		}
 		return null;
 	}
 	if (endpoint !== normalizedEndpointSource) {

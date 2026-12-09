@@ -6,10 +6,14 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {AudioPlaybackPermissionModal} from '@app/features/voice/components/modals/AudioPlaybackPermissionModal';
 import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
+import {
+	getSharedVoiceAudioContext,
+	unlockSharedVoiceAudioContext,
+} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {useAudioPlayback} from '@livekit/components-react';
 import type {Room} from 'livekit-client';
 import {observer} from 'mobx-react-lite';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 const logger = new Logger('VoiceReconnectionManager');
 const AutoReconnectHandler = observer(() => {
@@ -47,19 +51,43 @@ const AudioPlaybackHandler = observer(({room}: {room: Room}) => {
 	useMediaEngineVersion();
 	const {canPlayAudio, startAudio} = useAudioPlayback(room);
 	const hasShownAudioModal = useRef(false);
+	const [contextBlocked, setContextBlocked] = useState(false);
+
 	useEffect(() => {
-		if (hasShownAudioModal.current) {
+		const ctx = getSharedVoiceAudioContext();
+		if (!ctx) return;
+		const updateState = () => {
+			setContextBlocked(ctx.state === 'suspended');
+		};
+		updateState();
+		ctx.addEventListener('statechange', updateState);
+		return () => ctx.removeEventListener('statechange', updateState);
+	}, [room]);
+
+	useEffect(() => {
+		const blocked = !canPlayAudio || contextBlocked;
+		if (!blocked) {
+			hasShownAudioModal.current = false;
+			ModalCommands.popWithKey('audio-playback-permission');
 			return;
 		}
-		if (!canPlayAudio && MediaEngine.connected) {
+		if (hasShownAudioModal.current || !MediaEngine.connected) {
+			return;
+		}
+		void unlockSharedVoiceAudioContext().then((unlocked) => {
+			if (unlocked && canPlayAudio) return;
+			if (hasShownAudioModal.current || !MediaEngine.connected) return;
 			hasShownAudioModal.current = true;
-			logger.info('Audio playback not allowed, showing permission modal');
+			logger.info('Audio playback not allowed, showing permission modal', {
+				canPlayAudio,
+				contextBlocked,
+			});
 			ModalCommands.pushWithKey(
 				modal(() => (
 					<AudioPlaybackPermissionModal
 						onStartAudio={async () => {
 							try {
-								await startAudio();
+								await Promise.all([startAudio(), unlockSharedVoiceAudioContext()]);
 								logger.info('Audio playback enabled');
 							} catch (error) {
 								logger.error('Failed to enable audio playback', error);
@@ -70,8 +98,8 @@ const AudioPlaybackHandler = observer(({room}: {room: Room}) => {
 				)),
 				'audio-playback-permission',
 			);
-		}
-	}, [canPlayAudio, startAudio]);
+		});
+	}, [canPlayAudio, contextBlocked, startAudio]);
 	return null;
 });
 export const VoiceReconnectionManager = observer(() => {

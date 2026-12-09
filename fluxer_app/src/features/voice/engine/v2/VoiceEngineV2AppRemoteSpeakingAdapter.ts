@@ -17,6 +17,7 @@ import {
 import {
 	getSharedVoiceAudioContext,
 	resolveAudioContextConstructor,
+	unlockSharedVoiceAudioContext,
 } from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {
 	computeTimeDomainRms,
@@ -31,21 +32,29 @@ import {
 	assertNonNegativeFinite,
 	assertObjectLike,
 } from '@app/features/voice/engine/v2/VoiceEngineV2AppAdapterAssertions';
+import {getEffectiveAudioState} from '@app/features/voice/engine/VoiceEffectiveAudioState';
+import voiceEngineV2AppVoiceStateAdapter from '@app/features/voice/engine/v2/VoiceEngineV2AppVoiceStateAdapter';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import {
 	clearRemoteVoicePlaybackBoost,
 	setRemoteVoicePlaybackBoost,
 } from '@app/features/voice/state/RemoteVoicePlaybackBoost';
+import {parseVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import type {Participant, RemoteAudioTrack, RemoteTrack, RemoteTrackPublication, Room} from 'livekit-client';
 
 const logger = new Logger('VoiceEngineV2AppRemoteSpeakingAdapter');
 const REMOTE_SPEAKING_ANALYSER_HANDLES_CAP = 256;
+const RTP_SYNC_AUDIO_LEVEL_FLOOR = 0.008;
 
 interface AnalyserHandle {
 	identity: string;
+	connectionId: string;
 	track: MediaStreamTrack;
-	source: MediaStreamAudioSourceNode;
-	analyser: AnalyserNode;
+	remoteTrack: RemoteAudioTrack;
+	publication: RemoteTrackPublication;
+	receiver: RTCRtpReceiver | undefined;
+	source: MediaStreamAudioSourceNode | null;
+	analyser: AnalyserNode | null;
 	samples: Float32Array<ArrayBuffer>;
 	nextTickAtMs: number;
 }
@@ -146,7 +155,6 @@ class VoiceEngineV2AppRemoteSpeakingAdapter {
 			this.disposeHandle(existing);
 		}
 		const ctx = this.getAudioContext();
-		if (!ctx) return;
 		if (this.analysers.size >= REMOTE_SPEAKING_ANALYSER_HANDLES_CAP) {
 			logger.warn('Remote speaking analyser registry full; refusing attach', {
 				identity,
@@ -155,12 +163,24 @@ class VoiceEngineV2AppRemoteSpeakingAdapter {
 			return;
 		}
 		try {
-			const source = ctx.createMediaStreamSource(new MediaStream([mediaStreamTrack]));
-			const analyser = createSpeakingAnalyser(ctx);
-			source.connect(analyser);
+			let source: MediaStreamAudioSourceNode | null = null;
+			let analyser: AnalyserNode | null = null;
+			if (ctx) {
+				source = ctx.createMediaStreamSource(new MediaStream([mediaStreamTrack]));
+				analyser = createSpeakingAnalyser(ctx);
+				source.connect(analyser);
+				if (ctx.state === 'suspended') {
+					void unlockSharedVoiceAudioContext();
+				}
+			}
+			const {connectionId} = parseVoiceParticipantIdentity(identity);
 			const handle: AnalyserHandle = {
 				identity,
+				connectionId,
 				track: mediaStreamTrack,
+				remoteTrack: audioTrack,
+				publication,
+				receiver: audioTrack.receiver,
 				source,
 				analyser,
 				samples: createSpeakingSamples(),
@@ -282,8 +302,39 @@ class VoiceEngineV2AppRemoteSpeakingAdapter {
 			}
 			return;
 		}
-		handle.analyser.getFloatTimeDomainData(handle.samples);
-		const rms = computeTimeDomainRms(handle.samples);
+		const vs = handle.connectionId
+			? voiceEngineV2AppVoiceStateAdapter.getVoiceStateByConnectionId(handle.connectionId)
+			: null;
+		const isMuted =
+			handle.publication.isMuted ||
+			handle.remoteTrack.isMuted ||
+			Boolean(vs?.self_mute) ||
+			Boolean(vs?.mute) ||
+			getEffectiveAudioState().effectiveDeaf;
+
+		let rms = 0;
+		if (!isMuted) {
+			let analyserRms = 0;
+			if (handle.analyser && this.audioContext?.state === 'running') {
+				handle.analyser.getFloatTimeDomainData(handle.samples);
+				analyserRms = computeTimeDomainRms(handle.samples);
+			}
+			let rtpLevel = 0;
+			try {
+				const syncSources = handle.receiver?.getSynchronizationSources?.();
+				if (Array.isArray(syncSources)) {
+					for (const src of syncSources) {
+						if (typeof src.audioLevel === 'number' && src.audioLevel > rtpLevel) {
+							rtpLevel = src.audioLevel;
+						}
+					}
+				}
+			} catch {
+				// Ignore transient getSynchronizationSources errors on closing receivers
+			}
+			const rtpRms = rtpLevel >= RTP_SYNC_AUDIO_LEVEL_FLOOR ? rtpLevel : 0;
+			rms = Math.max(analyserRms, rtpRms);
+		}
 		const threshold = readSpeakingThresholdRms();
 		this.applyCommands(this.transition({type: 'remote.tick', identity: handle.identity, rms, threshold, nowMs}));
 		handle.nextTickAtMs = nowMs + SPEAKING_ANALYSER_INTERVAL_MS;
@@ -291,12 +342,12 @@ class VoiceEngineV2AppRemoteSpeakingAdapter {
 
 	private disposeHandle(handle: AnalyserHandle): void {
 		try {
-			handle.source.disconnect();
+			handle.source?.disconnect();
 		} catch (error) {
 			logger.debug('Failed to disconnect remote analyser source node', {identity: handle.identity, error});
 		}
 		try {
-			handle.analyser.disconnect();
+			handle.analyser?.disconnect();
 		} catch (error) {
 			logger.debug('Failed to disconnect remote analyser node', {identity: handle.identity, error});
 		}
