@@ -457,13 +457,20 @@ async function handleVoiceStateUpdate(
 	const existingState = runtime.bus.getVoiceStateByChannelUser(rawChannelId, state.userId);
 	const requestedConnectionId =
 		typeof d.connection_id === 'string' && d.connection_id.trim() ? d.connection_id.trim() : null;
+	const sameSessionRetry =
+		existingState !== null &&
+		state.activeVoiceChannelId === rawChannelId &&
+		existingState.sessionId === state.sessionId &&
+		requestedConnectionId === null;
 	const isNewJoin =
 		existingState === null ||
 		state.activeVoiceChannelId !== rawChannelId ||
+		existingState.sessionId !== state.sessionId ||
 		requestedConnectionId === null ||
 		requestedConnectionId !== existingState.connectionId;
 	const connectionId =
 		requestedConnectionId ||
+		(sameSessionRetry ? existingState.connectionId : null) ||
 		(isNewJoin ? crypto.randomBytes(8).toString('hex') : null) ||
 		(state.activeVoiceChannelId === rawChannelId && state.activeVoiceConnectionId
 			? state.activeVoiceConnectionId

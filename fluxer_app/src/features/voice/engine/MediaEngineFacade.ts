@@ -1328,7 +1328,8 @@ class MediaEngineFacade extends Store {
 		viewerStreamKeys: ReadonlyArray<string>,
 		attempt: number,
 	): void {
-		const retryDelaysMs = [350, 1500, 4000, 7500];
+		// Retry quickly only when the socket wasn't open yet (attempt < 0); when already sent, allow normal server RTT (5s) before retrying.
+		const retryDelaysMs = attempt < 0 ? [400, 1500, 4500] : [5000, 8500];
 		const retryIndex = attempt < 0 ? 0 : attempt;
 		if (retryIndex >= retryDelaysMs.length) return;
 		this.clearVoiceServerConnectRetry();
@@ -1350,7 +1351,7 @@ class MediaEngineFacade extends Store {
 				attempt: retryIndex + 1,
 				resent,
 			});
-			this.scheduleVoiceServerConnectRetry(guildId, channelId, viewerStreamKeys, retryIndex + 1);
+			this.scheduleVoiceServerConnectRetry(guildId, channelId, viewerStreamKeys, resent ? retryIndex + 1 : -1);
 		}, retryDelaysMs[retryIndex]);
 	}
 
