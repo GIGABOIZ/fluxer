@@ -33,6 +33,7 @@ import {
 } from '@app/features/voice/components/voice_connection_status/shared';
 import {VoiceDetailsPopout} from '@app/features/voice/components/voice_connection_status/VoiceDetailsPopout';
 import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
+import VoiceMeshPeers from '@app/features/voice/engine/mesh/VoiceMeshPeers';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
 import {readEffectiveNoiseSuppressionBackend} from '@app/features/voice/utils/noise_suppression/NoiseSuppressionRuntime';
 import {VOICE_DISCONNECT_DESCRIPTOR, VOICE_IN_CHAT_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescriptors';
@@ -52,6 +53,16 @@ const CONNECTING_DESCRIPTOR = msg({
 const DISCONNECTED_DESCRIPTOR = msg({
 	message: 'Disconnected',
 	comment: 'Voice connection status when not connected.',
+	context: 'voice-connection-status',
+});
+const P2P_AUDIO_BLOCKED_DESCRIPTOR = msg({
+	message: 'Peer audio blocked',
+	comment: 'Voice connection status when connected to signaling but P2P ICE media failed between participants.',
+	context: 'voice-connection-status',
+});
+const P2P_AUDIO_BLOCKED_TOOLTIP_DESCRIPTOR = msg({
+	message: 'Direct peer-to-peer media failed (strict NAT or firewall). Check your network or configure a TURN relay.',
+	comment: 'Tooltip explaining why peer-to-peer voice audio is blocked.',
 	context: 'voice-connection-status',
 });
 const CONNECTION_FAILED_DESCRIPTOR = msg({
@@ -172,13 +183,16 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 		[showVoiceConnectionAvatarStack, showVoiceConnectionId, i18n],
 	);
 	const isPrivateChannel = channel.isPrivate();
+	const isP2pAudioBlocked = isConnected && VoiceMeshPeers.hasFailedPeer;
 	const getStatusText = () => {
 		if (isConnecting) return i18n._(CONNECTING_DESCRIPTOR);
+		if (isP2pAudioBlocked) return i18n._(P2P_AUDIO_BLOCKED_DESCRIPTOR);
 		if (isConnected) return i18n._(VOICE_IN_CHAT_DESCRIPTOR);
 		return i18n._(DISCONNECTED_DESCRIPTOR);
 	};
 	const getStatusClass = () => {
 		if (isConnecting) return styles.statusConnecting;
+		if (isP2pAudioBlocked) return styles.statusDisconnected;
 		if (isConnected) return styles.statusConnected;
 		return styles.statusDisconnected;
 	};
@@ -250,6 +264,7 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 							type="button"
 							className={clsx(styles.statusButton, getStatusClass())}
 							onContextMenu={handleVoiceConnectionStatusContextMenu}
+							title={isP2pAudioBlocked ? i18n._(P2P_AUDIO_BLOCKED_TOOLTIP_DESCRIPTOR) : undefined}
 							data-flx="voice.voice-connection-status.voice-connection-status-inner.status-button.voice-connection-status-context-menu"
 						>
 							{getStatusText()}

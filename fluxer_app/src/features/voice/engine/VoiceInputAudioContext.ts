@@ -66,6 +66,9 @@ function createEntry(options: AudioContextOptions, shared: boolean): VoiceInputC
 	const context = createVoiceAudioContext({latencyHint: 'interactive', ...options});
 	if (!context) return null;
 	keepOutputOnAudioDevice(context);
+	if (context.state === 'suspended') {
+		void context.resume().catch(() => {});
+	}
 	const entry: VoiceInputContextEntry = {
 		context,
 		holders: 0,
@@ -165,6 +168,16 @@ function leaseEntry(entry: VoiceInputContextEntry, holdsSource: boolean): VoiceI
 			entry.suspendTimer = setTimeout(() => suspendIdleEntry(entry), IDLE_SUSPEND_DELAY_MS);
 		},
 	};
+}
+
+export function resumeVoiceInputAudioContexts(): void {
+	for (const entry of entries) {
+		if (entry.context.state === 'suspended') {
+			void entry.context.resume().catch((error) => {
+				logger.debug('Voice input AudioContext resume rejected', {error});
+			});
+		}
+	}
 }
 
 export function acquireVoiceInputContext(): VoiceInputContextLease | null {

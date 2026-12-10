@@ -171,11 +171,11 @@ export function sendVoiceStateConnect(
 	guildId: string | null,
 	channelId: string,
 	viewerStreamKeys: ReadonlyArray<string> = [],
-): void {
+): boolean {
 	const socket = GatewaySessions.foregroundConnection.socket;
 	if (!socket) {
 		logger.warn('No socket');
-		return;
+		return false;
 	}
 	LocalVoiceState.ensurePermissionMute();
 	const snapshot = getVoiceEngineV2SnapshotFromMediaEngine();
@@ -185,7 +185,7 @@ export function sendVoiceStateConnect(
 	const selfMute = applyVoiceSpeakPermissionToSelfMute(guildId, channelId, effectiveSelfMute);
 	const connectionId = getVoiceConnectionContextFromMediaEngine()?.connectionId ?? null;
 	VoiceP2pConsent.commit(channelId);
-	socket.updateVoiceStateExplicit({
+	return socket.updateVoiceStateExplicit({
 		guild_id: guildId,
 		channel_id: channelId,
 		self_mute: selfMute,

@@ -460,9 +460,11 @@ async function handleVoiceStateUpdate(
 	const isNewJoin =
 		existingState === null ||
 		state.activeVoiceChannelId !== rawChannelId ||
-		(requestedConnectionId !== null && requestedConnectionId !== existingState.connectionId);
+		requestedConnectionId === null ||
+		requestedConnectionId !== existingState.connectionId;
 	const connectionId =
 		requestedConnectionId ||
+		(isNewJoin ? crypto.randomBytes(8).toString('hex') : null) ||
 		(state.activeVoiceChannelId === rawChannelId && state.activeVoiceConnectionId
 			? state.activeVoiceConnectionId
 			: null) ||

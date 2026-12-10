@@ -14,6 +14,8 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as CallCommands from '@app/features/voice/commands/CallCommands';
+import {resumeVoiceInputAudioContexts} from '@app/features/voice/engine/VoiceInputAudioContext';
+import {unlockSharedVoiceAudioContext} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {CallNotRingableModal} from '@app/features/voice/components/alerts/CallNotRingableModal';
 import {VoiceP2pConsentModal} from '@app/features/voice/components/alerts/VoiceP2pConsentModal';
 import VoiceP2pConsent from '@app/features/voice/state/VoiceP2pConsent';
@@ -58,6 +60,8 @@ export function getCallStartRequestOptions(
 }
 
 async function checkAndStartCall(channelId: string): Promise<boolean> {
+	void unlockSharedVoiceAudioContext();
+	resumeVoiceInputAudioContexts();
 	try {
 		const {ringable} = await CallCommands.checkCallEligibility(channelId);
 		if (!ringable) {
@@ -85,6 +89,8 @@ export async function requestStartCall(
 	channelId: string,
 	options: CallStartConfirmationOptions = {},
 ): Promise<void> {
+	void unlockSharedVoiceAudioContext();
+	resumeVoiceInputAudioContexts();
 	const {bypassConfirm = false, kind = 'voice', showShiftBypassConfirmationTip = false} = options;
 	if (!bypassConfirm && canOfferP2pCall(channelId)) {
 		if (VoicePrompts.getSkipP2pJoinConfirm()) {
@@ -98,10 +104,14 @@ export async function requestStartCall(
 					intent="start"
 					allowStandard={!RuntimeConfig.isSelfHosted()}
 					onP2p={async () => {
+						void unlockSharedVoiceAudioContext();
+						resumeVoiceInputAudioContexts();
 						VoiceP2pConsent.agree(channelId);
 						if (!(await checkAndStartCall(channelId))) VoiceP2pConsent.revoke(channelId);
 					}}
 					onStandard={() => {
+						void unlockSharedVoiceAudioContext();
+						resumeVoiceInputAudioContexts();
 						VoiceP2pConsent.revoke(channelId);
 						void checkAndStartCall(channelId);
 					}}

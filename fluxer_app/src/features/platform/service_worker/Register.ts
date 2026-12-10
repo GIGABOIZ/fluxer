@@ -106,10 +106,50 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 		return;
 	}
 	try {
-		const versionParam = Config.BUILD_VERSION || 'dev';
+		const versionParam = String(Config.BUILD_VERSION || 'dev');
 		const swUrl = resolveDocumentURLFromRoot('/sw.js');
-		swUrl.searchParams.set('v', String(versionParam));
-		return await navigator.serviceWorker.register(`${swUrl.pathname}${swUrl.search}`);
+		swUrl.searchParams.set('v', versionParam);
+		const hadController = Boolean(navigator.serviceWorker.controller);
+		let reloadedForUpdate = false;
+		const reloadOnceForUpdate = (targetVersion: string) => {
+			if (reloadedForUpdate) return;
+			try {
+				if (window.sessionStorage.getItem('fluxer:sw-reloaded-version') === targetVersion) return;
+				if (document.querySelector('[data-flx*="voice-connection-status"]')) return;
+				reloadedForUpdate = true;
+				window.sessionStorage.setItem('fluxer:sw-reloaded-version', targetVersion);
+				window.location.reload();
+			} catch {
+				// Ignore storage or reload errors in restricted contexts.
+			}
+		};
+		if (hadController) {
+			navigator.serviceWorker.addEventListener('controllerchange', () => {
+				reloadOnceForUpdate(`controller:${versionParam}`);
+			});
+			navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+				const data = event.data as {type?: unknown; version?: unknown} | null;
+				if (data?.type === 'SW_ACTIVATED' && typeof data.version === 'string' && data.version !== versionParam) {
+					reloadOnceForUpdate(`activated:${data.version}`);
+				}
+			});
+		}
+		const registration = await navigator.serviceWorker.register(`${swUrl.pathname}${swUrl.search}`, {
+			updateViaCache: 'none',
+		});
+		void registration.update().catch(() => {});
+		let lastUpdateCheckAt = Date.now();
+		const checkForSwUpdate = () => {
+			const now = Date.now();
+			if (now - lastUpdateCheckAt < 60_000) return;
+			lastUpdateCheckAt = now;
+			void registration.update().catch(() => {});
+		};
+		window.addEventListener('online', checkForSwUpdate);
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState === 'visible') checkForSwUpdate();
+		});
+		return registration;
 	} catch (error) {
 		logger.error('Registration failed', error);
 		return;

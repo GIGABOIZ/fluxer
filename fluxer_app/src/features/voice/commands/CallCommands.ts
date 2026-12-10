@@ -10,6 +10,7 @@ import {failureCode} from '@app/features/platform/utils/ResponseInspection';
 import Sound from '@app/features/ui/state/Sound';
 import Users from '@app/features/user/state/Users';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {resumeVoiceInputAudioContexts} from '@app/features/voice/engine/VoiceInputAudioContext';
 import {unlockSharedVoiceAudioContext} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import CallInitiator from '@app/features/voice/state/CallInitiator';
 import CallState from '@app/features/voice/state/CallState';
@@ -118,9 +119,14 @@ function setupPendingRing(channelId: string, recipients: Array<string>): void {
 	const dispose = reaction(
 		() => ({
 			connected: MediaEngine.connected,
+			connectFailed: MediaEngine.connectFailed,
 			currentChannelId: MediaEngine.channelId,
 		}),
-		({connected, currentChannelId}) => {
+		({connected, connectFailed, currentChannelId}) => {
+			if (connectFailed) {
+				clearPendingRing();
+				return;
+			}
 			if (connected && currentChannelId === channelId && pendingRing?.channelId === channelId) {
 				void ringCallRecipients(channelId, pendingRing.recipients).catch((error) => {
 					if (failureCode(error) === APIErrorCodes.NEW_CONVERSATIONS_LIMITED) {
@@ -144,6 +150,7 @@ export function startCall(channelId: string): void {
 		return;
 	}
 	void unlockSharedVoiceAudioContext();
+	resumeVoiceInputAudioContexts();
 	broadcastOutgoingCallStarted(channelId);
 	const recipients = channelRecipientIds(channelId, currentUser.id);
 	CallInitiator.markInitiated(channelId, recipients);
@@ -157,6 +164,7 @@ export function joinCall(channelId: string): void {
 		return;
 	}
 	void unlockSharedVoiceAudioContext();
+	resumeVoiceInputAudioContexts();
 	CallState.clearPendingRinging(channelId, [currentUser.id]);
 	broadcastCallDismiss(channelId);
 	void MediaEngine.connectToVoiceChannel(null, channelId);

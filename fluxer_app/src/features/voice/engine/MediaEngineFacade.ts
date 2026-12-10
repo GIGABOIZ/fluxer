@@ -105,6 +105,8 @@ import {
 import {normalizeVoiceMediaGraphViewerStreamKeys} from '@app/features/voice/engine/VoiceMediaGraph';
 import {startVoiceMediaGraphTimerScheduler} from '@app/features/voice/engine/VoiceMediaGraphTimerScheduler';
 import {bindOutputDeviceSync} from '@app/features/voice/engine/VoiceOutputDeviceSync';
+import {resumeVoiceInputAudioContexts} from '@app/features/voice/engine/VoiceInputAudioContext';
+import {unlockSharedVoiceAudioContext} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import type {LivekitParticipantSnapshot} from '@app/features/voice/engine/VoiceParticipantStateMachine';
 import {bindRoomEvents, type RoomEventDependencies} from '@app/features/voice/engine/VoiceRoomEventBinder';
 import type {VoiceStateSyncPartial, VoiceStateSyncPayload} from '@app/features/voice/engine/VoiceStateSyncTypes';
@@ -357,6 +359,7 @@ class MediaEngineFacade extends Store {
 	private applyingGatewayVoiceStateEcho = false;
 	private i18n: I18n | null = linguiI18n;
 	private pendingServerDisconnectTimeout: NodeJS.Timeout | null = null;
+	private voiceServerConnectRetryTimeout: NodeJS.Timeout | null = null;
 	private facadeSnapshot: MediaEngineFacadeSnapshot = createMediaEngineFacadeSnapshot();
 	private disconnectPromise: Promise<void> | null = null;
 	private terminalUnloadVoiceDisconnectSent = false;
@@ -1149,6 +1152,8 @@ class MediaEngineFacade extends Store {
 		channelId: string,
 		options: ConnectToVoiceChannelOptions = {},
 	): Promise<void> {
+		void unlockSharedVoiceAudioContext();
+		resumeVoiceInputAudioContexts();
 		this.terminalUnloadVoiceDisconnectSent = false;
 		VoiceCallLayout.reset();
 		const voiceChannel = this.resolveVoiceConnectChannel(guildId, channelId);
@@ -1305,7 +1310,48 @@ class MediaEngineFacade extends Store {
 		if (!options.deferNavigationUntilConnected) {
 			this.navigateToVoiceChannel(guildId, channelId);
 		}
-		sendVoiceStateConnect(guildId, channelId, initialViewerStreamKeys);
+		this.clearVoiceServerConnectRetry();
+		const sent = sendVoiceStateConnect(guildId, channelId, initialViewerStreamKeys);
+		this.scheduleVoiceServerConnectRetry(guildId, channelId, initialViewerStreamKeys, sent ? 0 : -1);
+	}
+
+	private clearVoiceServerConnectRetry(): void {
+		if (this.voiceServerConnectRetryTimeout !== null) {
+			clearTimeout(this.voiceServerConnectRetryTimeout);
+			this.voiceServerConnectRetryTimeout = null;
+		}
+	}
+
+	private scheduleVoiceServerConnectRetry(
+		guildId: string | null,
+		channelId: string,
+		viewerStreamKeys: ReadonlyArray<string>,
+		attempt: number,
+	): void {
+		const retryDelaysMs = [350, 1500, 4000, 7500];
+		const retryIndex = attempt < 0 ? 0 : attempt;
+		if (retryIndex >= retryDelaysMs.length) return;
+		this.clearVoiceServerConnectRetry();
+		this.voiceServerConnectRetryTimeout = setTimeout(() => {
+			this.voiceServerConnectRetryTimeout = null;
+			if (
+				!voiceEngineV2AppConnectionHostAdapter.connecting ||
+				voiceEngineV2AppConnectionHostAdapter.connected ||
+				voiceEngineV2AppConnectionHostAdapter.room !== null ||
+				voiceEngineV2AppConnectionHostAdapter.channelId !== channelId ||
+				voiceEngineV2AppConnectionHostAdapter.guildId !== guildId
+			) {
+				return;
+			}
+			const resent = sendVoiceStateConnect(guildId, channelId, viewerStreamKeys);
+			logger.debug('Retrying VOICE_STATE_UPDATE while awaiting VOICE_SERVER_UPDATE', {
+				guildId,
+				channelId,
+				attempt: retryIndex + 1,
+				resent,
+			});
+			this.scheduleVoiceServerConnectRetry(guildId, channelId, viewerStreamKeys, retryIndex + 1);
+		}, retryDelaysMs[retryIndex]);
 	}
 
 	async restoreVoiceSession(
@@ -1397,6 +1443,7 @@ class MediaEngineFacade extends Store {
 			return;
 		}
 		logger.debug('Voice teardown starting', {guildId, channelId, reason});
+		this.clearVoiceServerConnectRetry();
 		this.cancelPendingServerDisconnect();
 		this.transitionFacadeState({type: 'disconnect.cleanupStarted', reason});
 		await this.stopActiveScreenShareForTeardown('disconnect');
@@ -1435,6 +1482,7 @@ class MediaEngineFacade extends Store {
 			voiceEngineV2AppConnectionHostAdapter.connectionState;
 		if (!connected && !connecting && !channelId) return;
 		logger.debug('Voice teardown for channel move', {guildId, channelId});
+		this.clearVoiceServerConnectRetry();
 		this.cancelPendingServerDisconnect();
 		this.transitionFacadeState({type: 'channelMove.cleanupStarted', reason});
 		await this.stopActiveScreenShareForTeardown('channel_move');
@@ -1627,6 +1675,7 @@ class MediaEngineFacade extends Store {
 			this.pendingSessionRestore?.channelId === resolvedChannelId;
 		const currentRoom = voiceEngineV2AppConnectionHostAdapter.room;
 		const isConversion = !raw.ice_servers && currentRoom !== null && isVoiceMeshRoom(currentRoom);
+		this.clearVoiceServerConnectRetry();
 		voiceEngineV2AppConnectionHostAdapter.handleVoiceServerUpdate(
 			raw,
 			(room, attemptId, guildId, channelId) => {

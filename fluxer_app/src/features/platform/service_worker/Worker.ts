@@ -53,7 +53,7 @@ const PRECACHE_MANIFEST = typeof __FLUXER_PRECACHE_MANIFEST__ === 'undefined' ? 
 const PRECACHE_CACHE = `${WORKER_CACHE_PREFIX}-precache-${SERVICE_WORKER_VERSION}`;
 const NAVIGATION_CACHE = `${WORKER_NAVIGATION_CACHE_PREFIX}${SERVICE_WORKER_VERSION}`;
 const EXPECTED_CACHES = new Set([PRECACHE_CACHE, NAVIGATION_CACHE]);
-const NAVIGATION_NETWORK_TIMEOUT_MS = 650;
+const NAVIGATION_NETWORK_TIMEOUT_MS = 4500;
 const serviceWorkerCaches = self.caches;
 const isNativeDesktopUserAgent = (userAgent: string): boolean => /\bElectron\/\d+(?:\.\d+)*/.test(userAgent);
 
@@ -160,6 +160,10 @@ self.addEventListener('activate', (event: ExtendableEvent) => {
 			await log('info', 'activate');
 			await cleanupOldCaches();
 			await self.clients.claim();
+			const windowClients = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+			for (const client of windowClients) {
+				client.postMessage({type: 'SW_ACTIVATED', version: SERVICE_WORKER_VERSION});
+			}
 			await log('debug', 'clients claimed');
 		})(),
 	);
