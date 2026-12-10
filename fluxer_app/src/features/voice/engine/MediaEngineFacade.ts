@@ -1328,10 +1328,13 @@ class MediaEngineFacade extends Store {
 		viewerStreamKeys: ReadonlyArray<string>,
 		attempt: number,
 	): void {
-		// Retry quickly only when the socket wasn't open yet (attempt < 0); when already sent, allow normal server RTT (5s) before retrying.
-		const retryDelaysMs = attempt < 0 ? [400, 1500, 4500] : [5000, 8500];
-		const retryIndex = attempt < 0 ? 0 : attempt;
-		if (retryIndex >= retryDelaysMs.length) return;
+		// Negative attempt encodes unsent retries while Gateway reconnects; non-negative encodes waiting after a sent op 4.
+		const unsentDelaysMs = [400, 700, 1000, 1500, 2000, 2500];
+		const sentDelaysMs = [5000, 9500];
+		const isUnsent = attempt < 0;
+		const retryIndex = isUnsent ? -attempt - 1 : attempt;
+		const delays = isUnsent ? unsentDelaysMs : sentDelaysMs;
+		if (retryIndex >= delays.length) return;
 		this.clearVoiceServerConnectRetry();
 		this.voiceServerConnectRetryTimeout = setTimeout(() => {
 			this.voiceServerConnectRetryTimeout = null;
@@ -1351,8 +1354,9 @@ class MediaEngineFacade extends Store {
 				attempt: retryIndex + 1,
 				resent,
 			});
-			this.scheduleVoiceServerConnectRetry(guildId, channelId, viewerStreamKeys, resent ? retryIndex + 1 : -1);
-		}, retryDelaysMs[retryIndex]);
+			const nextAttempt = resent ? (isUnsent ? 0 : retryIndex + 1) : isUnsent ? -(retryIndex + 2) : -1;
+			this.scheduleVoiceServerConnectRetry(guildId, channelId, viewerStreamKeys, nextAttempt);
+		}, delays[retryIndex]);
 	}
 
 	async restoreVoiceSession(

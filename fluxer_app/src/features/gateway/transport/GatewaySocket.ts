@@ -42,7 +42,7 @@ import {isRecord} from '@fluxer/record_utils/src/RecordGuards';
 import EventEmitter from 'eventemitter3';
 
 const GATEWAY_TIMEOUTS = {
-	HeartbeatAck: 15000,
+	HeartbeatAck: 6000,
 	ResumeResponse: 15000,
 	ResumeWindow: 180000,
 	MinReconnect: 1000,
@@ -616,7 +616,24 @@ export class GatewaySocket extends EventEmitter<GatewaySocketEvents> {
 	}
 
 	updateVoiceStateExplicit(params: GatewayVoiceStateUpdateParams): boolean {
-		return this.sendPayload(this.buildVoiceStatePayload(params));
+		// Detect dead/half-open sockets before sending critical voice connect state so reconnect starts immediately.
+		if (
+			this.awaitingHeartbeatAck &&
+			this.lastHeartbeatSentAt !== null &&
+			Date.now() - this.lastHeartbeatSentAt >= 2000
+		) {
+			this.log.warn('Stale unacknowledged heartbeat detected during voice state update; forcing reconnect');
+			this.handleHeartbeatFailure();
+			return false;
+		}
+		const sent = this.sendPayload(this.buildVoiceStatePayload(params));
+		if (sent && params.channel_id != null && !this.awaitingHeartbeatAck) {
+			const lastAck = this.lastHeartbeatAckAt ?? this.connectStartedAt ?? 0;
+			if (Date.now() - lastAck >= 10000) {
+				this.sendHeartbeat(false);
+			}
+		}
+		return sent;
 	}
 
 	sendVoiceSignal(params: GatewayVoiceSignalParams): VoiceSignalSendResult {

@@ -58,7 +58,7 @@ export interface SyncGatewayRuntimeHandle {
 	flushPersistence: () => Promise<void>;
 }
 
-const HEARTBEAT_INTERVAL_MS = 41250;
+const HEARTBEAT_INTERVAL_MS = 15000;
 // Trigger a clean Gateway RECONNECT before Vercel's 300s maxDuration ends
 const SERVERLESS_RECONNECT_MS = 255_000;
 
