@@ -26,6 +26,7 @@ import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
 interface SocketState {
 	ws: WebSocket;
+	socketToken: string;
 	sessionId: string;
 	userId: string | null;
 	sessionIdHashBase64: string | null;
@@ -99,6 +100,14 @@ function schedulePersistenceFlush(runtime: SyncGatewayRuntimeHandle): void {
 	waitUntilVercel(promise);
 }
 
+async function flushPersistenceNow(runtime: SyncGatewayRuntimeHandle): Promise<void> {
+	const promise = runtime.flushPersistence().catch((error) => {
+		Logger.warn({error}, '[SYNC Gateway] Failed to flush persistence');
+	});
+	waitUntilVercel(promise);
+	await promise;
+}
+
 async function broadcastPresenceToPeers(params: {
 	bus: SyncRealtimeBus;
 	state: SocketState;
@@ -155,20 +164,13 @@ async function leaveActiveVoice(runtime: SyncGatewayRuntimeHandle, state: Socket
 		userId: createUserID(BigInt(state.userId)),
 		connectionId: prevConnectionId ?? undefined,
 	});
-	schedulePersistenceFlush(runtime);
+	await flushPersistenceNow(runtime);
 }
 
-async function handleIdentify(
-	runtime: SyncGatewayRuntimeHandle,
+async function authenticateSessionToken(
 	state: SocketState,
-	d: Record<string, unknown>,
-): Promise<void> {
-	const token = typeof d.token === 'string' ? d.token.trim() : '';
-	if (!token) {
-		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Missing authentication token');
-		return;
-	}
-
+	token: string,
+): Promise<Record<string, unknown> | null> {
 	const apiContext = createApiContext({
 		requestId: crypto.randomUUID(),
 		clientIp: state.clientIp,
@@ -177,10 +179,9 @@ async function handleIdentify(
 		blockedNetworkSignIn: null,
 	});
 	const requestCache = new RequestCacheImpl();
-	let sessionData: Record<string, unknown>;
 	try {
 		const rpc = createGatewayRpcService(apiContext, requestCache);
-		sessionData = (await rpc.handleSessionRequest({
+		return (await rpc.handleSessionRequest({
 			token,
 			version: 1,
 			requestCache,
@@ -189,11 +190,51 @@ async function handleIdentify(
 			guildVisitsCapable: true,
 		})) as Record<string, unknown>;
 	} catch (error) {
-		Logger.warn({error}, '[SYNC Gateway] IDENTIFY rejected');
-		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Authentication failed');
-		return;
+		Logger.warn({error}, '[SYNC Gateway] Session authentication failed');
+		return null;
 	} finally {
 		requestCache.clear();
+	}
+}
+
+function replayActiveCalls(runtime: SyncGatewayRuntimeHandle, state: SocketState, privateChannels: ReadonlyArray<{id: string}>): void {
+	for (const ch of privateChannels) {
+		const activeCall = runtime.bus.getCall(ch.id);
+		if (!activeCall) continue;
+		const caller = runtime.bus.getCallCaller(ch.id);
+		sendDispatch(state, 'CALL_CREATE', {
+			channel_id: activeCall.channel_id,
+			message_id: activeCall.message_id,
+			region: activeCall.region,
+			ringing: activeCall.ringing,
+			voice_states: activeCall.voice_states,
+			...(caller ? {caller} : {}),
+		});
+	}
+}
+
+async function establishSessionBinding(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+	mode: 'identify' | 'resume',
+): Promise<void> {
+	const token = typeof d.token === 'string' ? d.token.trim() : '';
+	if (!token) {
+		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Missing authentication token');
+		return;
+	}
+
+	const requestedSessionId = typeof d.session_id === 'string' ? d.session_id.trim() : '';
+	if (mode === 'resume' && !requestedSessionId) {
+		sendJson(state.ws, {op: GatewayOpcodes.INVALID_SESSION, d: false});
+		return;
+	}
+
+	const sessionData = await authenticateSessionToken(state, token);
+	if (!sessionData) {
+		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Authentication failed');
+		return;
 	}
 
 	await runtime.bus.syncFromRemote(true);
@@ -207,6 +248,12 @@ async function handleIdentify(
 		.createHash('sha256')
 		.update(token)
 		.digest('base64url');
+	if (mode === 'resume' && requestedSessionId) {
+		state.sessionId = requestedSessionId;
+		if (typeof d.seq === 'number' && Number.isFinite(d.seq) && d.seq > state.seq) {
+			state.seq = d.seq;
+		}
+	}
 
 	const existingVoice = runtime.bus.getUserActiveVoiceState(uidStr);
 	if (existingVoice) {
@@ -216,6 +263,7 @@ async function handleIdentify(
 		runtime.bus.setVoiceState({
 			...existingVoice,
 			sessionId: state.sessionId,
+			socketToken: state.socketToken,
 			joinedAt: Date.now(),
 		});
 	}
@@ -295,7 +343,6 @@ async function handleIdentify(
 	state.subscriber = subscriber;
 	runtime.bus.subscribe(subscriber);
 
-	const readyPresences: Array<Record<string, unknown>> = [];
 	const userRepo = getUserRepository();
 	const userPartial: Record<string, unknown> = {
 		id: sessionUser.id,
@@ -309,6 +356,29 @@ async function handleIdentify(
 		flags: sessionUser.flags ?? 0,
 	};
 
+	if (mode === 'resume') {
+		sendDispatch(state, 'RESUMED', {});
+		replayActiveCalls(runtime, state, privateChannels);
+		if (existingVoice) {
+			for (const vs of runtime.bus.getChannelVoiceStates(existingVoice.channelId)) {
+				sendDispatch(state, 'VOICE_STATE_UPDATE', serializeVoiceStateWire(vs));
+			}
+			await flushPersistenceNow(runtime);
+		} else {
+			schedulePersistenceFlush(runtime);
+		}
+		await broadcastPresenceToPeers({
+			bus: runtime.bus,
+			state,
+			userPartial,
+			status: initialStatus,
+			afk: initialAfk,
+			customStatus: initialCustomStatus,
+		});
+		return;
+	}
+
+	const readyPresences: Array<Record<string, unknown>> = [];
 	const peerUserIds = new Set<string>(state.friendIds);
 	for (const ch of privateChannels) {
 		for (const recipient of ch.recipients ?? []) {
@@ -355,18 +425,7 @@ async function handleIdentify(
 		presences: readyPresences,
 	});
 
-	for (const ch of privateChannels) {
-		const activeCall = runtime.bus.getCall(ch.id);
-		if (activeCall) {
-			sendDispatch(state, 'CALL_CREATE', {
-				channel_id: activeCall.channel_id,
-				message_id: activeCall.message_id,
-				region: activeCall.region,
-				ringing: activeCall.ringing,
-				voice_states: activeCall.voice_states,
-			});
-		}
-	}
+	replayActiveCalls(runtime, state, privateChannels);
 
 	await broadcastPresenceToPeers({
 		bus: runtime.bus,
@@ -376,7 +435,27 @@ async function handleIdentify(
 		afk: initialAfk,
 		customStatus: initialCustomStatus,
 	});
-	schedulePersistenceFlush(runtime);
+	if (existingVoice) {
+		await flushPersistenceNow(runtime);
+	} else {
+		schedulePersistenceFlush(runtime);
+	}
+}
+
+async function handleIdentify(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+): Promise<void> {
+	await establishSessionBinding(runtime, state, d, 'identify');
+}
+
+async function handleResume(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	d: Record<string, unknown>,
+): Promise<void> {
+	await establishSessionBinding(runtime, state, d, 'resume');
 }
 
 async function handleVoiceStateUpdate(
@@ -388,7 +467,7 @@ async function handleVoiceStateUpdate(
 		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_USER_MISMATCH, 'Not authenticated');
 		return;
 	}
-	await runtime.bus.syncFromRemote();
+	await runtime.bus.syncFromRemote(true);
 
 	const rawChannelId = typeof d.channel_id === 'string' && d.channel_id.trim() ? d.channel_id.trim() : null;
 	const rawGuildId = typeof d.guild_id === 'string' && d.guild_id.trim() ? d.guild_id.trim() : null;
@@ -488,6 +567,7 @@ async function handleVoiceStateUpdate(
 		userId: state.userId,
 		connectionId,
 		sessionId: state.sessionId,
+		socketToken: state.socketToken,
 		mute: existingState?.mute ?? false,
 		deaf: existingState?.deaf ?? false,
 		selfMute: Boolean(d.self_mute),
@@ -548,6 +628,8 @@ async function handleVoiceStateUpdate(
 	}
 
 	if (isNewJoin) {
+		// Flush before delivering VOICE_SERVER_UPDATE so peer instances immediately see this user's voice state for WebRTC signals
+		await flushPersistenceNow(runtime);
 		// Provide existing channel peers to newly joined client immediately
 		for (const peer of runtime.bus.getChannelVoiceStates(rawChannelId)) {
 			if (peer.userId !== state.userId) {
@@ -561,6 +643,7 @@ async function handleVoiceStateUpdate(
 			...(resolvedGuildId ? {guild_id: resolvedGuildId} : {}),
 			channel_id: rawChannelId,
 		});
+		return;
 	}
 
 	schedulePersistenceFlush(runtime);
@@ -775,6 +858,7 @@ export function attachSyncGatewayServer(params: {
 	wss.on('connection', async (ws, req) => {
 		const state: SocketState = {
 			ws,
+			socketToken: crypto.randomUUID(),
 			sessionId: crypto.randomUUID().replace(/-/g, ''),
 			userId: null,
 			sessionIdHashBase64: null,
@@ -818,13 +902,20 @@ export function attachSyncGatewayServer(params: {
 				return;
 			}
 
+			// Respond to client HEARTBEAT immediately so pending DB/Firebase work on messageChain never starves ACKs
+			if (msg.op === GatewayOpcodes.HEARTBEAT) {
+				sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
+				if (!state.userId || !state.activeVoiceChannelId) {
+					return;
+				}
+			}
+
 			state.messageChain = state.messageChain
 				.then(async () => {
 					await ensureReadyOnce();
 					const d = msg.d && typeof msg.d === 'object' ? msg.d : {};
 					switch (msg.op) {
 						case GatewayOpcodes.HEARTBEAT:
-							sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
 							if (state.userId && state.activeVoiceChannelId) {
 								const activeVoice = runtime.bus.getVoiceStateByChannelUser(
 									state.activeVoiceChannelId,
@@ -840,8 +931,10 @@ export function attachSyncGatewayServer(params: {
 							}
 							break;
 					case GatewayOpcodes.IDENTIFY:
-					case GatewayOpcodes.RESUME:
 						await handleIdentify(runtime, state, d);
+						break;
+					case GatewayOpcodes.RESUME:
+						await handleResume(runtime, state, d);
 						break;
 					case GatewayOpcodes.PRESENCE_UPDATE: {
 						if (!state.userId) break;
@@ -910,7 +1003,8 @@ export function attachSyncGatewayServer(params: {
 			if (state.userId) {
 				const uidStr = state.userId;
 				const closedSessionId = state.sessionId;
-				const graceMs = code === 4000 || code === 1012 ? 15_000 : code === 1006 ? 5_000 : 0;
+				const closedSocketToken = state.socketToken;
+				const graceMs = code === 1000 ? 0 : 15_000;
 
 				const finalizeClose = async () => {
 					if (graceMs > 0) {
@@ -924,7 +1018,12 @@ export function attachSyncGatewayServer(params: {
 							state.activeVoiceChannelId,
 							uidStr,
 						);
-						if (!currentVoice || currentVoice.sessionId === closedSessionId) {
+						const ownedByClosedSocket = currentVoice
+							? currentVoice.socketToken
+								? currentVoice.socketToken === closedSocketToken
+								: currentVoice.sessionId === closedSessionId
+							: true;
+						if (ownedByClosedSocket) {
 							await leaveActiveVoice(runtime, state);
 						} else {
 							state.activeVoiceChannelId = null;

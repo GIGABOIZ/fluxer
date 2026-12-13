@@ -4,6 +4,7 @@ import type {ChannelID, GuildID, UserID} from '@app/api/BrandedTypes';
 import type {GatewayDispatchEvent} from '@app/api/constants/Gateway';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {CallCaller, CallData, GatewayVoiceStateEntry} from '@app/api/infrastructure/IGatewayService';
+import {Logger} from '@app/api/Logger';
 import {NoopGatewayService} from '@app/api/test/NoopGatewayService';
 import {buildGuildReadyPayload} from '@app/SyncGuildPayload';
 import {
@@ -99,11 +100,19 @@ export class SyncGatewayService extends NoopGatewayService {
 		return this.bus.hasLocalSubscriber(uid) || this.bus.getPresence(uid) !== null;
 	}
 
+	private async flushRealtimeWritesNow(): Promise<void> {
+		try {
+			await this.bus.flushPendingWrites();
+		} catch (error) {
+			Logger.warn({error}, '[SYNC GatewayService] Failed to flush realtime writes');
+		}
+	}
+
 	override async getVoiceStatesForChannel(params: {
 		guildId?: GuildID;
 		channelId: ChannelID;
 	}): Promise<{voiceStates: Array<GatewayVoiceStateEntry>}> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const records = this.bus.getChannelVoiceStates(params.channelId.toString());
 		return {
 			voiceStates: records.map((record) => ({
@@ -117,7 +126,7 @@ export class SyncGatewayService extends NoopGatewayService {
 	override async getVoiceState(params: {guildId: GuildID; userId: UserID}): Promise<{
 		channel_id: string | null;
 	} | null> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const active = this.bus.getUserActiveVoiceState(params.userId.toString(), params.guildId.toString());
 		return active ? {channel_id: active.channelId} : null;
 	}
@@ -128,7 +137,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		mute: boolean;
 		deaf: boolean;
 	}): Promise<{success: boolean}> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const record = this.bus.getUserActiveVoiceState(params.userId.toString(), params.guildId.toString());
 		if (!record) {
 			return {success: false};
@@ -144,6 +153,7 @@ export class SyncGatewayService extends NoopGatewayService {
 			event: 'VOICE_STATE_UPDATE',
 			data: serializeVoiceStateWire(updated),
 		});
+		await this.flushRealtimeWritesNow();
 		return {success: true};
 	}
 
@@ -153,7 +163,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		userId: UserID;
 		connectionId?: string;
 	}): Promise<{success: boolean; ignored?: boolean}> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const existing = this.bus.getVoiceStateByChannelUser(params.channelId.toString(), params.userId.toString());
 		if (!existing) {
 			return {success: false, ignored: true};
@@ -203,6 +213,7 @@ export class SyncGatewayService extends NoopGatewayService {
 				}
 			}
 		}
+		await this.flushRealtimeWritesNow();
 		return {success: true};
 	}
 
@@ -213,7 +224,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		channelId: ChannelID | null;
 		connectionId: string | null;
 	}): Promise<{success?: boolean; error?: string}> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const existing = this.bus.getUserActiveVoiceState(params.userId.toString(), params.guildId.toString());
 		if (!existing) {
 			return {success: false};
@@ -225,6 +236,7 @@ export class SyncGatewayService extends NoopGatewayService {
 				event: 'VOICE_STATE_UPDATE',
 				data: {...serializeVoiceStateWire(existing), channel_id: null},
 			});
+			await this.flushRealtimeWritesNow();
 			return {success: true};
 		}
 		const moved: SyncVoiceStateRecord = {
@@ -238,11 +250,12 @@ export class SyncGatewayService extends NoopGatewayService {
 			event: 'VOICE_STATE_UPDATE',
 			data: serializeVoiceStateWire(moved),
 		});
+		await this.flushRealtimeWritesNow();
 		return {success: true};
 	}
 
 	override async getCall(channelId: ChannelID): Promise<CallData | null> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		return this.bus.getCall(channelId.toString());
 	}
 
@@ -254,7 +267,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		recipients: Array<string>,
 		caller?: CallCaller,
 	): Promise<CallData> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
 		const voiceStates = this.bus.getChannelVoiceStates(cid).map((vs) => ({
 			user_id: vs.userId,
@@ -291,11 +304,12 @@ export class SyncGatewayService extends NoopGatewayService {
 			messageId: call.message_id,
 			caller,
 		});
+		await this.flushRealtimeWritesNow();
 		return call;
 	}
 
 	override async updateCallRegion(channelId: ChannelID, region: string | null): Promise<boolean> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
 		const call = this.bus.getCall(cid);
 		if (!call) return false;
@@ -312,6 +326,7 @@ export class SyncGatewayService extends NoopGatewayService {
 				voice_states: call.voice_states,
 			},
 		});
+		await this.flushRealtimeWritesNow();
 		return true;
 	}
 
@@ -320,7 +335,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		recipients: Array<string>,
 		caller?: CallCaller,
 	): Promise<boolean> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
 		const call = this.bus.getCall(cid);
 		if (!call) return false;
@@ -350,11 +365,12 @@ export class SyncGatewayService extends NoopGatewayService {
 			messageId: call.message_id,
 			caller,
 		});
+		await this.flushRealtimeWritesNow();
 		return true;
 	}
 
 	override async stopRingingCallRecipients(channelId: ChannelID, recipients: Array<string>): Promise<boolean> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
 		const call = this.bus.getCall(cid);
 		if (!call) return false;
@@ -377,11 +393,12 @@ export class SyncGatewayService extends NoopGatewayService {
 			channelId: cid,
 			messageId: call.message_id,
 		});
+		await this.flushRealtimeWritesNow();
 		return true;
 	}
 
 	async endCall(channelId: ChannelID): Promise<void> {
-		await this.bus.syncFromRemote();
+		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
 		const existing = this.bus.deleteCall(cid);
 		const channelVoiceStates = this.bus.getChannelVoiceStates(cid);
@@ -404,6 +421,7 @@ export class SyncGatewayService extends NoopGatewayService {
 				messageId: existing?.message_id,
 			});
 		}
+		await this.flushRealtimeWritesNow();
 	}
 
 	override async joinGuild(params: {userId: UserID; guildId: GuildID}): Promise<void> {
@@ -429,6 +447,7 @@ export class SyncGatewayService extends NoopGatewayService {
 
 	override async leaveGuild(params: {userId: UserID; guildId: GuildID}): Promise<void> {
 		await super.leaveGuild(params);
+		await this.bus.syncFromRemote(true);
 		const existingVoice = this.bus.getUserActiveVoiceState(params.userId.toString(), params.guildId.toString());
 		if (existingVoice) {
 			this.bus.deleteVoiceState(existingVoice.channelId, existingVoice.userId);
@@ -437,6 +456,7 @@ export class SyncGatewayService extends NoopGatewayService {
 				event: 'VOICE_STATE_UPDATE',
 				data: {...serializeVoiceStateWire(existingVoice), channel_id: null},
 			});
+			await this.flushRealtimeWritesNow();
 		}
 		this.bus.publishEvent({
 			target: {kind: 'user', userId: params.userId.toString()},

@@ -118,6 +118,7 @@ export class VoiceMeshPeer {
 	private pc: RTCPeerConnection | null = null;
 	private transceivers: ReadonlyArray<RTCRtpTransceiver> = [];
 	private generation = 0;
+	private generationRetries = 0;
 	private answered = false;
 	private restarting = false;
 	private closed = false;
@@ -393,7 +394,7 @@ export class VoiceMeshPeer {
 		this.restartTimer = setTimeout(() => {
 			this.restartTimer = null;
 			if (pc.connectionState !== 'connected') {
-				this.fail();
+				this.handleRestartFailure();
 				return;
 			}
 			this.restarting = false;
@@ -485,38 +486,56 @@ export class VoiceMeshPeer {
 			};
 			track.addEventListener('unmute', onTrackUnmuted, {once: true});
 		};
-		pc.onconnectionstatechange = () => {
+		const syncTransportState = () => {
 			if (this.pc !== pc) return;
-			this.handleConnectionState(pc.connectionState);
+			this.handleConnectionState(pc.connectionState, pc.iceConnectionState);
 		};
+		pc.onconnectionstatechange = syncTransportState;
+		pc.oniceconnectionstatechange = syncTransportState;
 		this.pc = pc;
 		return pc;
 	}
 
-	private handleConnectionState(state: RTCPeerConnectionState): void {
-		switch (state) {
-			case 'connected':
-				this.clearTimers();
-				this.restarting = false;
-				this.setupMs ??= Math.round(performance.now() - this.createdAt);
-				this.setStatus('connected');
-				return;
-			case 'disconnected':
-				this.disconnectedTimer ??= setTimeout(() => {
-					this.disconnectedTimer = null;
-					void this.enqueue(() => this.recover());
-				}, DISCONNECTED_GRACE_MS);
-				return;
-			case 'failed':
-				if (this.restarting) {
-					this.fail();
-					return;
-				}
-				void this.enqueue(() => this.recover());
-				return;
-			default:
-				return;
+	private handleConnectionState(state: RTCPeerConnectionState, iceState?: RTCIceConnectionState): void {
+		if (state === 'connected') {
+			this.clearTimers();
+			this.restarting = false;
+			this.generationRetries = 0;
+			this.setupMs ??= Math.round(performance.now() - this.createdAt);
+			this.setStatus('connected');
+			return;
 		}
+		if (state === 'failed' || iceState === 'failed') {
+			if (this.restarting) {
+				this.handleRestartFailure();
+				return;
+			}
+			void this.enqueue(() => this.recover());
+			return;
+		}
+		if (state === 'disconnected' || iceState === 'disconnected') {
+			this.disconnectedTimer ??= setTimeout(() => {
+				this.disconnectedTimer = null;
+				void this.enqueue(() => this.recover());
+			}, DISCONNECTED_GRACE_MS);
+		}
+	}
+
+	private handleRestartFailure(): void {
+		if (this.closed || this.status === 'failed') return;
+		if (this.generationRetries < 1) {
+			this.generationRetries += 1;
+			this.restarting = false;
+			this.clearTimers();
+			if (this.isOfferer) {
+				void this.enqueue(() => this.startGeneration());
+			} else {
+				this.armSetupDeadline();
+				this.send({t: 'need-offer', g: this.generation + 1});
+			}
+			return;
+		}
+		this.fail();
 	}
 
 	private fail(): void {
@@ -558,6 +577,7 @@ export class VoiceMeshPeer {
 		pc.onicecandidate = null;
 		pc.ontrack = null;
 		pc.onconnectionstatechange = null;
+		pc.oniceconnectionstatechange = null;
 		pc.close();
 	}
 

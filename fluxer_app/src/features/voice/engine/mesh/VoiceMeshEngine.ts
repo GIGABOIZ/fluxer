@@ -384,13 +384,16 @@ export class VoiceMeshEngine extends RTCEngine {
 		const publication = participant.getTrackPublicationBySid(info.sid);
 		if (!publication) return;
 		const receiver = peer.rtpReceiver(src);
-		const serverMuted =
-			src === 'microphone' &&
-			voiceEngineV2AppVoiceStateAdapter.getVoiceStateByConnectionId(peer.connectionId)?.mute === true;
+		const peerVoiceState =
+			src === 'microphone'
+				? voiceEngineV2AppVoiceStateAdapter.getVoiceStateByConnectionId(peer.connectionId)
+				: undefined;
+		const isRemoteMuted =
+			info.m || (src === 'microphone' && Boolean(peerVoiceState?.mute || peerVoiceState?.self_mute));
 		const shouldSubscribe = receiver !== null && receiver.track.readyState === 'live' && publication.isDesired;
 		const existingTrack = publication.track;
 		if (shouldSubscribe && existingTrack?.mediaStreamTrack === receiver.track) {
-			existingTrack.setMuted(serverMuted);
+			existingTrack.setMuted(isRemoteMuted);
 			return;
 		}
 		if (existingTrack) {
@@ -399,7 +402,7 @@ export class VoiceMeshEngine extends RTCEngine {
 		}
 		if (shouldSubscribe) {
 			participant.addSubscribedMediaTrack(receiver.track, info.sid, new MediaStream([receiver.track]), receiver);
-			publication.track?.setMuted(serverMuted);
+			publication.track?.setMuted(isRemoteMuted);
 		}
 	}
 
@@ -481,7 +484,7 @@ export class VoiceMeshEngine extends RTCEngine {
 	}
 
 	private readonly handleSignal = (signal: VoiceMeshIncomingSignal): void => {
-		if (!this.room || signal.channelId !== this.target.channelId || signal.guildId !== this.target.guildId) return;
+		if (!this.room || signal.channelId !== this.target.channelId || (signal.guildId ?? null) !== (this.target.guildId ?? null)) return;
 		const peer = this.peers.get(signal.from);
 		if (peer) {
 			if (signal.userId === peer.userId) peer.handleSignal(signal.data);

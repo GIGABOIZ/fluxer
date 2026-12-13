@@ -35,6 +35,7 @@ export interface PrebootNetworkHint {
 	readonly accountKey: string;
 	readonly gatewayEndpoint: string;
 	readonly discoveryUrl: string | null;
+	readonly compression?: 'none' | 'zstd-stream';
 }
 
 declare global {
@@ -125,6 +126,7 @@ export function writePrebootNetworkHint(hint: PrebootNetworkHint): void {
 			a: hint.accountKey,
 			g: gateway,
 			d: boundedUrl(hint.discoveryUrl, ['http:', 'https:']),
+			...(hint.compression ? {c: hint.compression} : {}),
 		}),
 	);
 }

@@ -92,8 +92,8 @@ export async function requestStartCall(
 	void unlockSharedVoiceAudioContext();
 	resumeVoiceInputAudioContexts();
 	const {bypassConfirm = false, kind = 'voice', showShiftBypassConfirmationTip = false} = options;
-	if (!bypassConfirm && canOfferP2pCall(channelId)) {
-		if (VoicePrompts.getSkipP2pJoinConfirm()) {
+	if (canOfferP2pCall(channelId)) {
+		if (RuntimeConfig.isSelfHosted() || bypassConfirm || VoicePrompts.getSkipP2pJoinConfirm()) {
 			VoiceP2pConsent.agree(channelId);
 			if (!(await checkAndStartCall(channelId))) VoiceP2pConsent.revoke(channelId);
 			return;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
+import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import Channels from '@app/features/channel/state/Channels';
 import * as VoiceStateCommands from '@app/features/devtools/commands/VoiceStateCommands';
 import {CAMERA_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
@@ -641,7 +642,10 @@ export const VoiceMoreOptionsMenu: React.FC<VoiceMoreOptionsMenuProps> = observe
 	const isDmVoiceCall = connectedChannelId != null && (MediaEngine.guildId ?? null) === null;
 	const connectedChannel = connectedChannelId != null ? Channels.getChannel(connectedChannelId) : undefined;
 	void MediaEngine.getAllVoiceStates();
-	const canSwitchToStandardCall = isActiveVoiceChannelP2p() && (isDmVoiceCall || !connectedChannel?.rtcP2p);
+	const canSwitchToStandardCall =
+		!RuntimeConfig.isSelfHosted() &&
+		isActiveVoiceChannelP2p() &&
+		(isDmVoiceCall || !connectedChannel?.rtcP2p);
 	const currentRegion =
 		isDmVoiceCall && connectedChannelId
 			? (CallState.getCall(connectedChannelId)?.region ?? AUTOMATIC_VOICE_REGION_ID)

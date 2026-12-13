@@ -940,7 +940,8 @@ class MediaEngineFacade extends Store {
 			const user = userId ? Users.getUser(userId) : undefined;
 			return user ? [NicknameUtils.getNickname(user, guildId, channelId)] : [];
 		});
-		const allowSwitch = guildId === null || Channels.getChannel(channelId)?.rtcP2p !== true;
+		const allowSwitch =
+			!RuntimeConfig.isSelfHosted() && (guildId === null || Channels.getChannel(channelId)?.rtcP2p !== true);
 		ModalCommands.pushWithKey(
 			modal(() =>
 				React.createElement(VoiceP2pPeerFailedModal, {
@@ -955,6 +956,7 @@ class MediaEngineFacade extends Store {
 	}
 
 	switchToStandardCall(): void {
+		if (RuntimeConfig.isSelfHosted()) return;
 		const {guildId, channelId, connectionId} = voiceEngineV2AppConnectionHostAdapter.connectionState;
 		if (!channelId || !connectionId) return;
 		logger.info('Switching P2P call to a standard call', {guildId, channelId});

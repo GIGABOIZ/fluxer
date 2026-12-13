@@ -331,6 +331,7 @@ export class PooledGatewayConnection {
 			accountKey,
 			gatewayEndpoint: snapshot.gatewayEndpoint,
 			discoveryUrl: instanceKey === null ? null : InstanceSnapshotStore.discoveryUrlFor(instanceKey),
+			compression: RuntimeConfig.isSelfHosted() ? 'none' : 'zstd-stream',
 		});
 	}
 
@@ -462,7 +463,7 @@ export class PooledGatewayConnection {
 	): GatewaySocket {
 		LocalPresence.updatePresence();
 		const presence = LocalPresence.getGatewayPresence();
-		const compression: CompressionType = 'zstd-stream';
+		const compression: CompressionType = RuntimeConfig.isSelfHosted() ? 'none' : 'zstd-stream';
 		logger.info(`Using gateway compression: ${compression}`);
 		let identifyFlags = 0;
 		identifyFlags |= GatewayIdentifyFlags.DEBOUNCE_MESSAGE_REACTIONS;

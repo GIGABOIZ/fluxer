@@ -88,6 +88,7 @@ export interface SyncVoiceStateRecord {
 	selfStream: boolean;
 	suppress: boolean;
 	p2p: boolean;
+	socketToken?: string;
 	viewerStreamKeys?: Array<string>;
 	member?: unknown;
 	joinedAt: number;
@@ -160,7 +161,10 @@ const IDLE_READ_FRESHNESS_MS = 160;
 const MAX_CAS_RETRIES = 12;
 const DEFAULT_STUN_URLS = [
 	'stun:stun.l.google.com:19302',
+	'stun:stun1.l.google.com:19302',
+	'stun:stun2.l.google.com:19302',
 	'stun:stun.cloudflare.com:3478',
+	'stun:stun.cloudflare.com:3478?transport=tcp',
 ];
 
 function sleep(ms: number): Promise<void> {
@@ -565,6 +569,52 @@ export class SyncRealtimeBus {
 		return receivedNew;
 	}
 
+	private mergeRemoteStateMapsFromSnapshot(snapshot: Partial<SyncRealtimeSnapshot>, now: number): void {
+		this.applyStateMapsFromSnapshot(snapshot, now);
+		for (const op of this.pendingVoiceOps) {
+			if (op.kind === 'set') {
+				if (now - op.record.joinedAt <= VOICE_STALE_MS) {
+					this.voiceStates.set(op.key, op.record);
+				}
+			} else {
+				this.voiceStates.delete(op.key);
+			}
+		}
+		for (const op of this.pendingCallOps) {
+			if (op.kind === 'set') {
+				this.calls.set(op.channelId, op.call);
+			} else {
+				this.calls.delete(op.channelId);
+			}
+		}
+		for (const op of this.pendingPresenceOps) {
+			if (op.kind === 'set') {
+				if (now - op.record.updatedAt <= PRESENCE_STALE_MS) {
+					this.presences.set(op.userId, op.record);
+				}
+			} else {
+				this.presences.delete(op.userId);
+			}
+		}
+	}
+
+	private reconcileStateMapsAfterFlush(
+		baseSnapshot: SyncRealtimeSnapshot,
+		now: number,
+		fetchedRemote: boolean,
+	): void {
+		if (!fetchedRemote) return;
+		if (
+			this.pendingVoiceOps.length === 0 &&
+			this.pendingCallOps.length === 0 &&
+			this.pendingPresenceOps.length === 0
+		) {
+			this.applyStateMapsFromSnapshot(baseSnapshot, now);
+			return;
+		}
+		this.mergeRemoteStateMapsFromSnapshot(baseSnapshot, now);
+	}
+
 	private applyRemoteSnapshot(snapshot: Partial<SyncRealtimeSnapshot>): void {
 		if (typeof snapshot.seq === 'number' && snapshot.seq > this.seq) {
 			this.seq = snapshot.seq;
@@ -572,6 +622,8 @@ export class SyncRealtimeBus {
 		const now = Date.now();
 		if (!this.dirty) {
 			this.applyStateMapsFromSnapshot(snapshot, now);
+		} else {
+			this.mergeRemoteStateMapsFromSnapshot(snapshot, now);
 		}
 
 		if (this.dispatchUnseenRemoteEvents(snapshot.events ?? [], now)) {
@@ -890,14 +942,7 @@ export class SyncRealtimeBus {
 					);
 					this.lastSyncedAt = updatedAt;
 					this.lastRemoteUpdatedAt = updatedAt;
-					if (
-						fetchedRemote &&
-						this.pendingVoiceOps.length === 0 &&
-						this.pendingCallOps.length === 0 &&
-						this.pendingPresenceOps.length === 0
-					) {
-						this.applyStateMapsFromSnapshot(baseSnapshot, updatedAt);
-					}
+					this.reconcileStateMapsAfterFlush(baseSnapshot, updatedAt, fetchedRemote);
 				} catch (error) {
 					this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
 					this.pendingCallOps = [...callOps, ...this.pendingCallOps];
@@ -1015,14 +1060,7 @@ export class SyncRealtimeBus {
 						this.remoteEtag = putRes.etag;
 					}
 					this.lastSyncedAt = Date.now();
-					if (
-						fetchedRemote &&
-						this.pendingVoiceOps.length === 0 &&
-						this.pendingCallOps.length === 0 &&
-						this.pendingPresenceOps.length === 0
-					) {
-						this.applyStateMapsFromSnapshot(baseSnapshot, this.lastSyncedAt);
-					}
+					this.reconcileStateMapsAfterFlush(baseSnapshot, this.lastSyncedAt, fetchedRemote);
 					break;
 				} catch (error) {
 					if (!useFirebase && this.handleBlobSuspension(error)) {

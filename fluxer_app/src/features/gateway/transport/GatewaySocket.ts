@@ -42,7 +42,7 @@ import {isRecord} from '@fluxer/record_utils/src/RecordGuards';
 import EventEmitter from 'eventemitter3';
 
 const GATEWAY_TIMEOUTS = {
-	HeartbeatAck: 6000,
+	HeartbeatAck: 12000,
 	ResumeResponse: 15000,
 	ResumeWindow: 180000,
 	MinReconnect: 1000,
@@ -1004,6 +1004,7 @@ export class GatewaySocket extends EventEmitter<GatewaySocketEvents> {
 		if (!payload.t) return;
 		switch (payload.t) {
 			case 'READY': {
+				this.clearResumeTimeout();
 				const data = payload.d as {
 					session_id: string;
 				};

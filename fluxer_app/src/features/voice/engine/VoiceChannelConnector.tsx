@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import Channels from '@app/features/channel/state/Channels';
+import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -78,7 +79,7 @@ export function requestP2pConsent(
 	onCancel: () => void,
 ): boolean {
 	if (VoiceP2pConsent.isAgreed(channelId)) return true;
-	if (VoicePrompts.getSkipP2pJoinConfirm()) {
+	if (RuntimeConfig.isSelfHosted() || VoicePrompts.getSkipP2pJoinConfirm()) {
 		VoiceP2pConsent.agree(channelId);
 		return true;
 	}

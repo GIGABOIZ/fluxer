@@ -147,6 +147,10 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
 			this.connectWebAudio(audioContext, this.attachedElements[0]);
 		} else if (!audioContext) {
 			this.disconnectWebAudio();
+			for (const element of this.attachedElements) {
+				element.muted = false;
+				element.volume = this.elementVolume ?? 1;
+			}
 		}
 	}
 
@@ -159,18 +163,31 @@ export default class RemoteAudioTrack extends RemoteTrack<Track.Kind.Audio> {
 
 	private connectWebAudio(context: AudioContext, element: HTMLMediaElement) {
 		this.disconnectWebAudio();
-		this.sourceNode = context.createMediaStreamSource(element.srcObject as MediaStream);
-		let lastNode: AudioNode = this.sourceNode;
-		this.webAudioPluginNodes.forEach((node) => {
-			lastNode.connect(node);
-			lastNode = node;
-		});
-		this.gainNode = context.createGain();
-		lastNode.connect(this.gainNode);
-		this.gainNode.connect(context.destination);
+		if (!element.srcObject) {
+			element.muted = false;
+			element.volume = this.elementVolume ?? 1;
+			return;
+		}
+		try {
+			this.sourceNode = context.createMediaStreamSource(element.srcObject as MediaStream);
+			let lastNode: AudioNode = this.sourceNode;
+			this.webAudioPluginNodes.forEach((node) => {
+				lastNode.connect(node);
+				lastNode = node;
+			});
+			this.gainNode = context.createGain();
+			lastNode.connect(this.gainNode);
+			this.gainNode.connect(context.destination);
 
-		if (this.elementVolume !== undefined) {
-			this.gainNode.gain.setTargetAtTime(this.elementVolume, 0, 0.1);
+			if (this.elementVolume !== undefined) {
+				this.gainNode.gain.setTargetAtTime(this.elementVolume, 0, 0.1);
+			}
+		} catch (e) {
+			this.disconnectWebAudio();
+			element.muted = false;
+			element.volume = this.elementVolume ?? 1;
+			this.emit(TrackEvent.AudioPlaybackFailed, e instanceof Error ? e : new Error(String(e)));
+			return;
 		}
 
 		if (context.state !== 'running') {
