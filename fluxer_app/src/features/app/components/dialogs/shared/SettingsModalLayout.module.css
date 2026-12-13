@@ -16,8 +16,8 @@
 	--settings-border-color: var(--background-modifier-accent);
 	--settings-hover-background: var(--surface-interactive-hover-bg);
 	--settings-hover-border-color: color-mix(in srgb, var(--background-modifier-accent) 72%, var(--text-tertiary));
-	--settings-selected-background: var(--surface-interactive-selected-bg);
-	--settings-selected-border-color: color-mix(in srgb, var(--background-modifier-accent) 72%, var(--text-tertiary));
+	--settings-selected-background: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+	--settings-selected-border-color: color-mix(in srgb, var(--brand-primary-light) 26%, transparent);
 	--settings-selected-color: var(--text-primary);
 	--settings-sidebar-highlight: var(--text-primary);
 	--settings-sidebar-selected-background: var(--settings-selected-background);
@@ -161,7 +161,8 @@
 	justify-content: space-between;
 	padding: 0 1rem;
 	flex-shrink: 0;
-	background: var(--background-secondary);
+	background: color-mix(in srgb, var(--background-secondary) 86%, transparent);
+	backdrop-filter: blur(16px);
 	border-bottom: 0.0625rem solid var(--settings-border-color);
 	contain: layout style paint;
 }

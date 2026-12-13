@@ -29,6 +29,8 @@
 	touch-action: pan-y;
 	word-break: break-word;
 	-webkit-tap-highlight-color: transparent;
+	border-radius: var(--radius-md);
+	transition: background-color 110ms ease;
 	display: grid;
 	grid-template-columns: var(--chat-horizontal-padding, var(--chat-horizontal-padding-default)) var(
 			--message-avatar-size
@@ -281,9 +283,10 @@
 	content: '';
 	display: block;
 	position: absolute;
-	inset-block: 0;
+	inset-block: 0.125rem;
 	inset-inline-start: 0;
 	width: var(--message-highlight-bar-width);
+	border-radius: var(--radius-full);
 	background-color: transparent;
 	pointer-events: none;
 }

@@ -51,11 +51,11 @@ interface ThemePalette {
 }
 
 export const COLOR_FAMILIES: Record<string, ColorFamily> = {
-	neutralDark: {hue: 258, saturation: 10, useSaturationFactor: true},
+	neutralDark: {hue: 248, saturation: 16, useSaturationFactor: true},
 	neutralLight: {hue: 220, saturation: 10, useSaturationFactor: true},
-	brand: {hue: 242, saturation: 70, useSaturationFactor: true},
-	link: {hue: 198, saturation: 92, useSaturationFactor: true},
-	accentPurple: {hue: 278, saturation: 85, useSaturationFactor: true},
+	brand: {hue: 252, saturation: 82, useSaturationFactor: true},
+	link: {hue: 202, saturation: 94, useSaturationFactor: true},
+	accentPurple: {hue: 274, saturation: 88, useSaturationFactor: true},
 	statusOnline: {hue: 152, saturation: 72, useSaturationFactor: true},
 	legacyDark: {hue: 220, saturation: 13, useSaturationFactor: true},
 	legacyLink: {hue: 210, saturation: 100, useSaturationFactor: true},
@@ -72,7 +72,7 @@ export const COLOR_FAMILIES: Record<string, ColorFamily> = {
 export const COLOR_SCALES: Record<string, Scale> = {
 	darkSurface: {
 		family: 'neutralDark',
-		range: [5, 24],
+		range: [1.5, 11.5],
 		curve: 'easeOut',
 		stops: [
 			{name: '--background-primary', position: 0},
@@ -107,7 +107,7 @@ export const COLOR_SCALES: Record<string, Scale> = {
 	},
 	darkText: {
 		family: 'neutralDark',
-		range: [60, 96],
+		range: [64, 98],
 		curve: 'easeInOut',
 		stops: [
 			{name: '--text-tertiary-secondary', position: 0},
@@ -188,13 +188,13 @@ export const COLOR_SCALES: Record<string, Scale> = {
 	},
 };
 
-const DARK_BRAND_TINT: BrandTint = {surface: '--background-secondary', rest: 36, hover: 48};
+const DARK_BRAND_TINT: BrandTint = {surface: '--background-secondary', rest: 26, hover: 36};
 
 export const THEME_PALETTES: Record<ColorSystemTheme, ThemePalette> = {
 	[ThemeTypes.DARK]: {
 		surfaceScale: 'darkSurface',
 		surfaceAliases: {},
-		selectedOverlay: {family: 'neutralDark', lightness: 100, alpha: 0.1},
+		selectedOverlay: {hue: 252, saturation: 82, lightness: 66, alpha: 0.16, useSaturationFactor: true},
 		brandTint: DARK_BRAND_TINT,
 	},
 	[ThemeTypes.COAL]: {

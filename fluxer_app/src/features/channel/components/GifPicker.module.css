@@ -6,18 +6,18 @@
 	height: 100%;
 	grid-template-rows: 1fr;
 	overflow: hidden;
-	background-color: var(--background-primary);
-	--gif-picker-category-overlay-bg: rgb(0 0 0 / 0.68);
-	--gif-picker-category-overlay-hover-bg: rgb(0 0 0 / 0.5);
-	--gif-picker-gif-overlay-bg: rgb(0 0 0 / 0.18);
-	--gif-picker-gif-overlay-hover-bg: rgb(0 0 0 / 0.04);
+	background-color: transparent;
+	--gif-picker-category-overlay-bg: rgb(0 0 0 / 0.62);
+	--gif-picker-category-overlay-hover-bg: rgb(0 0 0 / 0.42);
+	--gif-picker-gif-overlay-bg: rgb(0 0 0 / 0.14);
+	--gif-picker-gif-overlay-hover-bg: rgb(0 0 0 / 0.02);
 }
 
 .gifPickerMain {
 	position: relative;
 	min-height: 0;
 	overflow: hidden;
-	background-color: var(--background-primary);
+	background-color: transparent;
 }
 
 .autoSizerWrapper {
@@ -48,7 +48,7 @@
 
 .virtualList {
 	overflow-anchor: none;
-	background-color: var(--background-primary);
+	background-color: transparent;
 }
 
 .scrollContent {
@@ -166,18 +166,26 @@
 
 .gridItem {
 	position: relative;
-	border-radius: 0.375rem;
-	background-color: var(--background-secondary);
+	border-radius: 0.625rem;
+	background-color: color-mix(in srgb, var(--background-secondary) 85%, rgb(255 255 255 / 0.04));
 	cursor: pointer;
 	pointer-events: auto;
 	width: 100%;
 	box-sizing: border-box;
-	border: 0.0625rem solid transparent;
-	transition: border-color 0.1s ease-out;
+	border: 0.0625rem solid rgb(255 255 255 / 0.08);
+	transition:
+		border-color 140ms ease,
+		box-shadow 140ms ease,
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	outline: none;
 	overflow: hidden;
 	isolation: isolate;
 	contain: paint;
+}
+
+.gridItem:hover {
+	border-color: color-mix(in srgb, var(--brand-primary-light) 45%, transparent);
+	box-shadow: 0 0.5rem 1.25rem rgb(0 0 0 / 0.42);
 }
 
 .gridItemFocused {
@@ -188,10 +196,10 @@
 .gridItemBackdrop {
 	position: absolute;
 	inset: 0.0625rem;
-	transition: background-color 0.1s ease-out;
+	transition: background-color 0.12s ease-out;
 	z-index: 2;
-	background-color: var(--gif-picker-category-overlay-bg);
-	border-radius: calc(0.375rem - 0.0625rem);
+	background: linear-gradient(180deg, rgb(0 0 0 / 0.2) 0%, var(--gif-picker-category-overlay-bg) 100%);
+	border-radius: calc(0.625rem - 0.0625rem);
 	pointer-events: none;
 }
 
@@ -211,7 +219,7 @@
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	border-radius: calc(0.375rem - 0.0625rem);
+	border-radius: calc(0.625rem - 0.0625rem);
 	background-color: var(--background-secondary);
 	z-index: 1;
 }
@@ -221,25 +229,33 @@
 }
 
 .gridItemFavorites .gridItemBackdrop {
-	background-color: color-mix(in srgb, var(--brand-primary) 60%, transparent);
+	background: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--brand-primary) 54%, transparent),
+		color-mix(in srgb, var(--accent-purple) 42%, transparent)
+	);
 }
 
 .gridItemCategoryEmpty {
-	background-color: var(--brand-primary-light);
+	background: linear-gradient(
+		145deg,
+		color-mix(in srgb, var(--brand-primary) 26%, var(--background-secondary-alt)),
+		color-mix(in srgb, var(--accent-purple) 18%, var(--background-primary))
+	);
 }
 
 .gridItemCategoryEmpty .gridItemBackdrop {
 	inset: 0;
 	border-radius: inherit;
-	background-color: color-mix(in srgb, var(--brand-primary-light) 40%, transparent);
+	background: linear-gradient(135deg, color-mix(in srgb, var(--brand-primary-light) 14%, transparent), transparent);
 }
 
 .gridItemFavorites.gridItemCategoryEmpty {
-	background-color: var(--brand-primary);
+	background: linear-gradient(135deg, var(--brand-primary), var(--accent-purple));
 }
 
 .gridItemFavorites.gridItemCategoryEmpty .gridItemBackdrop {
-	background-color: color-mix(in srgb, var(--brand-primary) 40%, transparent);
+	background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 65%);
 }
 
 .gridItemCategoryTitle {
@@ -349,14 +365,18 @@
 }
 
 .suggestionTag {
-	padding: 0.5rem 1rem;
-	border: none;
-	border-radius: 1rem;
-	background-color: var(--background-tertiary);
+	padding: 0.4375rem 0.9375rem;
+	border: 0.0625rem solid var(--border-color);
+	border-radius: 62.4375rem;
+	background-color: color-mix(in srgb, var(--background-tertiary) 78%, rgb(255 255 255 / 0.05));
 	color: var(--text-primary);
 	font-size: 0.875rem;
+	font-weight: 500;
 	cursor: pointer;
-	transition: background-color 0.2s ease;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		transform 140ms ease;
 }
 
 @media (hover: hover) {

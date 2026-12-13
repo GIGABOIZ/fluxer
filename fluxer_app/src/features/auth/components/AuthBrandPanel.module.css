@@ -94,7 +94,13 @@ span.wordmark {
 	.split {
 		flex: 0 0 18rem;
 		padding: 2.5rem 1.5rem;
-		border-inline-end: 0.0625rem solid var(--background-modifier-accent);
+		border-inline-end: 0.0625rem solid var(--user-area-divider-color);
+		background: radial-gradient(
+			circle at 50% 42%,
+			rgb(111 86 245 / 0.16),
+			rgb(56 189 248 / 0.05) 52%,
+			transparent 76%
+		);
 	}
 
 	.split .identity {
@@ -108,6 +114,8 @@ span.wordmark {
 		height: auto;
 		max-inline-size: none;
 		aspect-ratio: var(--auth-brand-logo-ratio, 1);
+		border-radius: 1.5rem;
+		filter: drop-shadow(0 0.5rem 1.75rem rgb(111 86 245 / 0.34));
 	}
 
 	.split:has(.logo[data-pending]) > * {

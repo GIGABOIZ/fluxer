@@ -28,10 +28,19 @@
 	min-height: 2.25rem;
 	padding-block: 0.5rem;
 	padding-inline: 2.25rem 2.5rem;
-	font-size: 1rem;
+	font-size: 0.9375rem;
 	border-radius: var(--radius-md);
-	background-color: color-mix(in srgb, var(--form-surface-background) 85%, black);
+	background-color: color-mix(in srgb, var(--background-primary) 82%, rgb(255 255 255 / 0.05));
+	border: 0.0625rem solid var(--border-color);
+	transition:
+		border-color 140ms ease,
+		box-shadow 140ms ease;
 	flex: 1;
+}
+
+.searchInput:focus-within {
+	border-color: var(--border-color-focus);
+	box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--brand-primary) 20%, transparent);
 }
 
 .clearButton {

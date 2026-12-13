@@ -90,7 +90,13 @@
 	overflow: hidden;
 	position: relative;
 	z-index: 1;
-	background-color: #000;
+	background: radial-gradient(
+		ellipse 70% 58% at 50% 45%,
+		rgb(111 86 245 / 0.16),
+		rgb(59 130 246 / 0.06) 45%,
+		#040408 82%
+	);
+	border-bottom: 0.0625rem solid rgb(167 139 250 / 0.14);
 }
 
 .contentAreaAudioOnly {
@@ -103,7 +109,12 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: #000;
+	background: radial-gradient(
+		ellipse 68% 58% at 50% 45%,
+		rgb(111 86 245 / 0.16),
+		rgb(59 130 246 / 0.06) 45%,
+		#040408 82%
+	);
 	padding: var(--compact-call-audio-avatar-padding-top)
 		max(var(--compact-call-edge-padding), env(safe-area-inset-right, 0px))
 		var(--compact-call-audio-avatar-padding-bottom)
@@ -234,17 +245,18 @@
 .fullscreenButtonWrap button {
 	width: var(--compact-call-secondary-button-size);
 	height: var(--compact-call-secondary-button-size);
-	border: 0.0625rem solid rgba(255, 255, 255, 0.12);
+	border: 0.0625rem solid rgba(167, 139, 250, 0.22);
 	border-radius: var(--compact-call-secondary-button-radius);
-	background-color: #000;
+	background-color: rgba(14, 15, 26, 0.85);
+	backdrop-filter: blur(14px) saturate(140%);
 	box-shadow:
-		0 0.1875rem 0.625rem rgba(0, 0, 0, 0.26),
+		0 0.25rem 0.75rem rgba(0, 0, 0, 0.4),
 		inset 0 0.0625rem 0 rgba(255, 255, 255, 0.08);
-	color: rgba(255, 255, 255, 0.9);
+	color: rgba(255, 255, 255, 0.92);
 	transition:
-		background-color 140ms linear,
-		border-color 140ms linear,
-		color 140ms linear;
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
 }
 
 .fullscreenButtonWrap button > svg {
@@ -253,8 +265,8 @@
 }
 
 .fullscreenButtonWrap button:hover {
-	border-color: rgba(255, 255, 255, 0.2);
-	background-color: #111;
+	border-color: rgba(167, 139, 250, 0.42);
+	background-color: rgba(24, 26, 44, 0.92);
 	color: #fff;
 }
 
@@ -265,24 +277,25 @@
 	width: var(--compact-call-secondary-button-size);
 	height: var(--compact-call-secondary-button-size);
 	padding: 0;
-	border: 0.0625rem solid rgba(255, 255, 255, 0.12);
+	border: 0.0625rem solid rgba(167, 139, 250, 0.22);
 	border-radius: var(--compact-call-secondary-button-radius);
-	background-color: #000;
-	color: rgba(255, 255, 255, 0.9);
+	background-color: rgba(14, 15, 26, 0.85);
+	backdrop-filter: blur(14px) saturate(140%);
+	color: rgba(255, 255, 255, 0.92);
 	line-height: 1;
 	cursor: pointer;
 	box-shadow:
-		0 0.1875rem 0.625rem rgba(0, 0, 0, 0.26),
+		0 0.25rem 0.75rem rgba(0, 0, 0, 0.4),
 		inset 0 0.0625rem 0 rgba(255, 255, 255, 0.08);
 	transition:
-		background-color 140ms linear,
-		border-color 140ms linear,
-		color 140ms linear;
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
 }
 
 .heightTogglePill:hover {
-	background-color: #111;
-	border-color: rgba(255, 255, 255, 0.2);
+	background-color: rgba(24, 26, 44, 0.92);
+	border-color: rgba(167, 139, 250, 0.42);
 	color: #fff;
 }
 

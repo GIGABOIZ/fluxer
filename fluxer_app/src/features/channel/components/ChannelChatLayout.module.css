@@ -10,6 +10,11 @@
 	min-width: 0;
 	overflow: hidden;
 	background-color: var(--composer-surface-color);
+	background-image: radial-gradient(
+		ellipse 75% 32% at 50% -4%,
+		color-mix(in srgb, var(--brand-primary) 7%, transparent),
+		transparent 70%
+	);
 	contain: layout style;
 }
 

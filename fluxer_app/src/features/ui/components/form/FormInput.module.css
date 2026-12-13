@@ -4,15 +4,21 @@
 	width: 100%;
 	resize: none;
 	appearance: none;
-	border-radius: 0.5rem;
+	border-radius: 0.625rem;
 	border: 0.0625rem solid var(--background-modifier-accent);
+	background-color: color-mix(in srgb, var(--background-primary) 80%, rgb(255 255 255 / 0.04));
 	padding: 0.625rem 1rem;
 	font-size: 0.875rem;
 	line-height: 1.25rem;
 	color: var(--text-primary);
-	transition-property: color, background-color, border-color;
+	transition-property: color, background-color, border-color, box-shadow;
 	transition-duration: 150ms;
 	transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:global(.theme-light) .input,
+:global(.theme-matcha_cream) .input {
+	background-color: var(--form-surface-background);
 }
 
 .input::placeholder {
@@ -33,6 +39,7 @@
 
 .input.focusable:focus-within {
 	border-color: var(--background-modifier-accent-focus);
+	box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--brand-primary) 22%, transparent);
 }
 
 .input.error {

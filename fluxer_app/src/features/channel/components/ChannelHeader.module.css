@@ -16,13 +16,14 @@
 	height: var(--layout-header-height);
 	min-height: var(--layout-header-height);
 	border-bottom: 0.0625rem solid var(--user-area-divider-color);
-	background-color: var(--background-secondary-lighter);
+	background-color: color-mix(in srgb, var(--background-secondary) 84%, transparent);
+	backdrop-filter: blur(16px) saturate(135%);
 	padding: 0 var(--channel-header-padding-inline);
 	color: var(--channel-header-text-primary);
 }
 
 .headerWrapper {
-	--channel-header-background: var(--background-secondary-lighter);
+	--channel-header-background: color-mix(in srgb, var(--background-secondary) 84%, transparent);
 	background-color: var(--channel-header-background);
 	display: flex;
 	flex-direction: column;

@@ -97,3 +97,15 @@ export const getSpriteSheetBackground = (skinTone?: string): string => {
 	}
 	return `url(${basePath})`;
 };
+
+let preloadedDefaultSpritesheet = false;
+export const preloadDefaultEmojiSpritesheet = (): void => {
+	if (preloadedDefaultSpritesheet || typeof window === 'undefined' || typeof Image === 'undefined') {
+		return;
+	}
+	preloadedDefaultSpritesheet = true;
+	const retina = (window.devicePixelRatio ?? 1) > 1;
+	const img = new Image();
+	img.decoding = 'async';
+	img.src = retina ? spriteDefault2x : spriteDefault1x;
+};

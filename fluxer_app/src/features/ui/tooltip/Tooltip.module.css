@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
 .tooltip {
-	--tooltip-surface: var(--settings-surface-background, var(--form-surface-background));
+	--tooltip-surface: color-mix(in srgb, var(--background-primary) 88%, rgb(255 255 255 / 0.06));
 	--tooltip-border-width: 0.0625rem;
-	--tooltip-border-color: var(--settings-border-color, var(--background-modifier-accent));
-	--tooltip-shadow: 0 0.5rem 1rem rgb(0 0 0 / 0.22);
+	--tooltip-border-color: var(--floating-surface-ring-color-strong);
+	--tooltip-shadow: 0 0.625rem 1.75rem rgb(0 0 0 / 0.55), inset 0 0.0625rem 0 rgb(255 255 255 / 0.07);
 	--tooltip-danger-text: var(
 		--settings-danger-text,
 		color-mix(in srgb, var(--status-danger) 78%, var(--text-primary) 22%)

@@ -32,8 +32,8 @@ export const NAGBAR_TONES: Readonly<Record<NagbarToneKind, NagbarTone>> = Object
 	[NagbarToneKind.MAINTENANCE_ACTIVE]: Object.freeze({backgroundColor: '#9a3412', textColor: '#ffffff'}),
 	[NagbarToneKind.MAINTENANCE_COMPLETED]: Object.freeze({backgroundColor: '#166534', textColor: '#ffffff'}),
 	[NagbarToneKind.BRAND]: Object.freeze({
-		backgroundColor: 'var(--brand-primary)',
-		textColor: 'var(--text-on-brand-primary)',
+		backgroundColor: 'color-mix(in srgb, var(--brand-primary) 34%, #090a14 66%)',
+		textColor: '#f8fafc',
 	}),
 	[NagbarToneKind.DANGER]: Object.freeze({
 		backgroundColor: 'var(--status-danger)',

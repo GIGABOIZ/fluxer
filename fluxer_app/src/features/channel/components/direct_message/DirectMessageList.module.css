@@ -37,14 +37,19 @@
 	display: flex;
 	align-items: center;
 	width: 100%;
-	height: 1.75rem;
+	height: 1.875rem;
 	padding: 0 var(--spacing-3);
 	border: none;
 	border-radius: var(--radius-md);
-	background-color: transparent;
+	background-color: color-mix(in srgb, var(--background-primary) 72%, rgb(255 255 255 / 0.05));
+	box-shadow: inset 0 0 0 0.0625rem var(--user-area-divider-color);
 	color: var(--text-primary-muted);
 	font-size: 0.8125rem;
 	font-weight: 500;
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease,
+		color 140ms ease;
 }
 
 :global(:where(html.window-focused, html.unfocused-fully-interactive):not(.window-focus-activation-guard))
@@ -257,6 +262,10 @@
 	background-color: transparent;
 	color: var(--text-primary-muted);
 	box-shadow: none;
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease,
+		color 140ms ease;
 }
 
 .clickableItemIcon {
@@ -293,7 +302,8 @@
 
 .clickableItemSelected {
 	composes: clickableItem;
-	background-color: color-mix(in srgb, var(--surface-interactive-selected-bg) 35%, transparent);
+	background-color: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+	box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--brand-primary-light) 22%, transparent);
 	color: var(--surface-interactive-selected-color);
 }
 

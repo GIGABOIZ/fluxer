@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
 :global(:root) {
-	--voice-surface-0: #0d0d0f;
-	--voice-surface-1: #151517;
-	--voice-surface-2: #1c1c1e;
-	--voice-surface-3: #232326;
-	--voice-surface-4: #2a2a2d;
-	--voice-overlay-strong: rgba(0, 0, 0, 0.78);
-	--voice-overlay: rgba(0, 0, 0, 0.62);
-	--voice-overlay-soft: rgba(0, 0, 0, 0.46);
+	--voice-surface-0: #040407;
+	--voice-surface-1: #090a11;
+	--voice-surface-2: #0f101b;
+	--voice-surface-3: #141625;
+	--voice-surface-4: #1b1d30;
+	--voice-overlay-strong: rgba(4, 5, 10, 0.82);
+	--voice-overlay: rgba(6, 7, 14, 0.66);
+	--voice-overlay-soft: rgba(6, 7, 14, 0.48);
 	--voice-overlay-light: rgba(255, 255, 255, 0.12);
 	--voice-overlay-light-strong: rgba(255, 255, 255, 0.2);
 	--voice-text-strong: #fff;
@@ -20,10 +20,10 @@
 	--voice-status-success: var(--status-online);
 	--voice-status-warning: var(--status-warning);
 	--voice-status-danger: var(--status-danger);
-	--voice-hud-material-border: rgba(255, 255, 255, 0.1);
-	--voice-hud-material-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.24);
-	--voice-hud-button-bg: #000;
-	--voice-hud-button-bg-hover: #111;
+	--voice-hud-material-border: rgb(167 139 250 / 0.22);
+	--voice-hud-material-shadow: 0 0.375rem 1rem rgba(0, 0, 0, 0.42);
+	--voice-hud-button-bg: rgb(10 11 19 / 0.78);
+	--voice-hud-button-bg-hover: rgb(22 24 38 / 0.9);
 	--voice-edge-gradient-extension: 2.5rem;
 	--voice-edge-gradient-base: rgba(0, 0, 0, 0.84);
 	--voice-edge-gradient-mid: rgba(0, 0, 0, 0.58);
@@ -51,8 +51,12 @@
 	flex-direction: column;
 	container-type: size;
 	overflow: hidden;
-	border-radius: 0.75rem;
-	background-color: var(--voice-surface-2);
+	border-radius: 1rem;
+	background: linear-gradient(155deg, rgb(19 21 34 / 0.92), rgb(9 10 17 / 0.96));
+	box-shadow:
+		inset 0 0.0625rem 0 rgb(255 255 255 / 0.08),
+		inset 0 0 0 0.0625rem rgb(255 255 255 / 0.07),
+		0 0.875rem 2.25rem rgb(0 0 0 / 0.45);
 	width: 100%;
 	aspect-ratio: 16 / 9;
 	max-width: 100%;
@@ -62,22 +66,27 @@
 	content: '';
 	position: absolute;
 	inset: 0;
-	border-radius: var(--radius-lg);
+	border-radius: inherit;
 	border: 0 solid var(--voice-status-success);
-	transition-property: border;
-	transition-delay: 0.1s;
-	transition-duration: 0.2s;
+	box-shadow: 0 0 0 transparent;
+	transition:
+		border 0.16s ease,
+		box-shadow 0.2s ease;
 	pointer-events: none;
 }
 
 .pinnedParticipant::after {
 	border-width: 0 !important;
+	box-shadow: none !important;
 }
 
 .lkParticipantTile[data-speaking='true']::after {
 	transition-delay: 0s;
-	transition-duration: 0.2s;
+	transition-duration: 0.18s;
 	border-width: var(--speaking-indicator-width);
+	box-shadow:
+		inset 0 0 1.25rem color-mix(in srgb, var(--voice-status-success) 24%, transparent),
+		0 0 1.5rem color-mix(in srgb, var(--voice-status-success) 28%, transparent);
 }
 
 .lkParticipantTile video {
@@ -102,11 +111,11 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background-color: var(--voice-surface-3);
+	background: radial-gradient(circle at 50% 42%, rgb(111 86 245 / 0.14), rgb(11 12 20 / 0.92) 72%);
 	opacity: 0;
 	transition: none;
 	pointer-events: none;
-	border-radius: var(--radius-lg);
+	border-radius: 1rem;
 }
 
 .lkParticipantTile[data-video-muted='true'] .lkParticipantPlaceholder {
@@ -149,11 +158,12 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0;
-	padding: 0.1875rem 0.375rem;
+	padding: 0.25rem 0.5rem;
 	border: 0.0625rem solid var(--voice-hud-material-border);
-	border-radius: 0.5625rem;
-	background: #000;
-	box-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.18);
+	border-radius: 0.625rem;
+	background: var(--voice-hud-button-bg);
+	backdrop-filter: blur(14px) saturate(140%);
+	box-shadow: var(--voice-hud-material-shadow);
 	color: var(--voice-text-strong);
 	font-size: 0.75rem;
 	font-weight: 500;
@@ -220,7 +230,8 @@
 	display: inline-flex;
 	align-items: stretch;
 	height: 1.5rem;
-	background: #000;
+	background: var(--voice-hud-button-bg);
+	backdrop-filter: blur(14px) saturate(140%);
 	border-radius: 0.5rem;
 	color: var(--voice-text-strong);
 	opacity: 0;
@@ -289,6 +300,12 @@
 	overflow: visible;
 	padding: 1rem 0;
 	box-sizing: border-box;
+	background: radial-gradient(
+		ellipse 75% 55% at 50% 44%,
+		rgb(111 86 245 / 0.12),
+		rgb(59 130 246 / 0.05) 48%,
+		transparent 78%
+	);
 }
 
 .gridLayoutWrapperCompact {
