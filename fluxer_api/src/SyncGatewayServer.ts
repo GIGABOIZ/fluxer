@@ -1194,21 +1194,65 @@ export async function handleSyncGatewayHttpRequest(
 		drainPending();
 
 		if (frames.length === 0 && waitMs > 0 && !request.signal.aborted) {
+			const REMOTE_POLL_INTERVAL_MS = 300;
+			const deadline = Date.now() + waitMs;
 			await new Promise<void>((resolve) => {
 				let done = false;
-				let waitTimer: NodeJS.Timeout | null = null;
+				let stepTimer: NodeJS.Timeout | null = null;
 				let coalesceTimer: NodeJS.Timeout | null = null;
+				let syncing = false;
 
 				const finish = () => {
 					if (done) return;
 					done = true;
-					if (waitTimer) clearTimeout(waitTimer);
+					if (stepTimer) clearTimeout(stepTimer);
 					if (coalesceTimer) clearTimeout(coalesceTimer);
 					request.signal.removeEventListener('abort', onAbort);
 					runtime.bus.unsubscribe(tempSub);
 					resolve();
 				};
 				const onAbort = () => finish();
+
+				const scheduleNextRemoteCheck = () => {
+					if (done || request.signal.aborted || closed || frames.length > 0) {
+						finish();
+						return;
+					}
+					const remaining = deadline - Date.now();
+					if (remaining <= 0) {
+						finish();
+						return;
+					}
+					const delay = Math.min(REMOTE_POLL_INTERVAL_MS, remaining);
+					stepTimer = setTimeout(() => {
+						stepTimer = null;
+						if (done || request.signal.aborted || closed) {
+							finish();
+							return;
+						}
+						if (syncing) {
+							scheduleNextRemoteCheck();
+							return;
+						}
+						syncing = true;
+						void runtime.bus
+							.syncFromRemote(false, true)
+							.catch(() => {})
+							.finally(() => {
+								syncing = false;
+								if (done || request.signal.aborted || closed) {
+									finish();
+									return;
+								}
+								drainPending();
+								if (frames.length > 0) {
+									finish();
+									return;
+								}
+								scheduleNextRemoteCheck();
+							});
+					}, delay);
+				};
 
 				const tempSub: SyncGatewaySubscriber = {
 					sessionId: claims.s,
@@ -1241,7 +1285,7 @@ export async function handleSyncGatewayHttpRequest(
 
 				runtime.bus.subscribe(tempSub);
 				request.signal.addEventListener('abort', onAbort, {once: true});
-				waitTimer = setTimeout(finish, waitMs);
+				scheduleNextRemoteCheck();
 			});
 
 			if (!closed && !request.signal.aborted) {
