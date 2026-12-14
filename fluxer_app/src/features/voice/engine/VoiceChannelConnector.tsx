@@ -168,11 +168,63 @@ export function checkMultipleConnections(
 	return true;
 }
 
+const PENDING_DISCONNECT_TTL_MS = 20_000;
+const PENDING_DISCONNECT_RETRY_MS = 300;
+
+interface PendingVoiceDisconnect {
+	guildId: string | null;
+	connectionId: string | null;
+	expiresAt: number;
+}
+
+let pendingVoiceDisconnect: PendingVoiceDisconnect | null = null;
+let pendingVoiceDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPendingVoiceDisconnect(): void {
+	pendingVoiceDisconnect = null;
+	if (pendingVoiceDisconnectTimer !== null) {
+		clearTimeout(pendingVoiceDisconnectTimer);
+		pendingVoiceDisconnectTimer = null;
+	}
+}
+
+function schedulePendingVoiceDisconnectFlush(): void {
+	if (pendingVoiceDisconnectTimer !== null || !pendingVoiceDisconnect) return;
+	pendingVoiceDisconnectTimer = setTimeout(() => {
+		pendingVoiceDisconnectTimer = null;
+		const pending = pendingVoiceDisconnect;
+		if (!pending) return;
+		if (Date.now() > pending.expiresAt) {
+			pendingVoiceDisconnect = null;
+			return;
+		}
+		const socket = GatewaySessions.foregroundConnection.socket;
+		if (socket && socket.isConnected()) {
+			const sent = socket.updateVoiceStateExplicit({
+				guild_id: pending.guildId,
+				channel_id: null,
+				self_mute: true,
+				self_deaf: true,
+				self_video: false,
+				self_stream: false,
+				viewer_stream_keys: [],
+				connection_id: pending.connectionId,
+			});
+			if (sent) {
+				pendingVoiceDisconnect = null;
+				return;
+			}
+		}
+		schedulePendingVoiceDisconnectFlush();
+	}, PENDING_DISCONNECT_RETRY_MS);
+}
+
 export function sendVoiceStateConnect(
 	guildId: string | null,
 	channelId: string,
 	viewerStreamKeys: ReadonlyArray<string> = [],
 ): boolean {
+	clearPendingVoiceDisconnect();
 	const socket = GatewaySessions.foregroundConnection.socket;
 	if (!socket || !socket.isConnected()) {
 		logger.warn('Socket unavailable or not ready for voice state connect');
@@ -201,11 +253,20 @@ export function sendVoiceStateConnect(
 
 export function sendVoiceStateDisconnect(guildId: string | null, connectionId: string | null): void {
 	const socket = GatewaySessions.foregroundConnection.socket;
-	if (!socket) {
-		logger.warn('No socket');
+	if (!socket || !socket.isConnected()) {
+		logger.warn('Gateway socket not ready for voice state disconnect; queuing flush on reconnect', {
+			guildId,
+			connectionId,
+		});
+		pendingVoiceDisconnect = {
+			guildId,
+			connectionId,
+			expiresAt: Date.now() + PENDING_DISCONNECT_TTL_MS,
+		};
+		schedulePendingVoiceDisconnectFlush();
 		return;
 	}
-	socket.updateVoiceStateExplicit({
+	const sent = socket.updateVoiceStateExplicit({
 		guild_id: guildId,
 		channel_id: null,
 		self_mute: true,
@@ -215,6 +276,16 @@ export function sendVoiceStateDisconnect(guildId: string | null, connectionId: s
 		viewer_stream_keys: [],
 		connection_id: connectionId,
 	});
+	if (sent) {
+		clearPendingVoiceDisconnect();
+		return;
+	}
+	pendingVoiceDisconnect = {
+		guildId,
+		connectionId,
+		expiresAt: Date.now() + PENDING_DISCONNECT_TTL_MS,
+	};
+	schedulePendingVoiceDisconnectFlush();
 }
 
 export function syncVoiceStateToServer(

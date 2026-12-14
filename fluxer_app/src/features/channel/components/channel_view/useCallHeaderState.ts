@@ -42,14 +42,14 @@ export function useCallHeaderState(channel?: Channel | null): CallHeaderState {
 	const isDeviceConnectingToChannelCall =
 		matchesConnectionContext && (MediaEngine.connecting || (MediaEngine.connected && !isDeviceInRoomForChannelCall));
 	let controlsVariant: CallHeaderControlsVariant;
-	if (!callExistsAndOngoing) {
-		controlsVariant = 'hidden';
-	} else if (isDeviceInRoomForChannelCall) {
+	if (isDeviceInRoomForChannelCall) {
 		controlsVariant = 'inCall';
-	} else if (isRingingForCurrentUserOnThisDevice) {
-		controlsVariant = 'incoming';
 	} else if (isDeviceConnectingToChannelCall) {
 		controlsVariant = 'connecting';
+	} else if (!callExistsAndOngoing) {
+		controlsVariant = 'hidden';
+	} else if (isRingingForCurrentUserOnThisDevice) {
+		controlsVariant = 'incoming';
 	} else if (isCurrentUserParticipantInCall) {
 		controlsVariant = 'inCall';
 	} else {

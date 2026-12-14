@@ -285,6 +285,16 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		}
 		const text = typeof data === 'string' ? data : this.utf8Decoder.decode(data);
 		const parsed = JSON.parse(text) as unknown;
+		if (
+			this.httpToken &&
+			typeof parsed === 'object' &&
+			parsed !== null &&
+			(parsed as {op?: unknown}).op === 1
+		) {
+			// Dispatch heartbeats out-of-band so an in-flight state/resume /send never starves heartbeat ACKs.
+			void this.sendBatch([parsed], true);
+			return;
+		}
 		this.queuedPayloads.push(parsed);
 		if (!this.flushScheduled) {
 			this.flushScheduled = true;
@@ -295,7 +305,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 				}
 				const batch = this.queuedPayloads;
 				this.queuedPayloads = [];
-				this.flushChain = this.flushChain.then(() => this.sendBatch(batch));
+				this.flushChain = this.flushChain.then(() => this.sendBatch(batch, false));
 			});
 		}
 	}
@@ -312,66 +322,91 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		}
 	}
 
-	private async sendBatch(payloads: Array<unknown>): Promise<void> {
+	private async sendBatch(payloads: Array<unknown>, priorityHeartbeat = false): Promise<void> {
 		if (this.disposed || this.state !== GatewayWireReadyState.OPEN || payloads.length === 0) return;
-		try {
-			const timeoutSignal =
-				typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(HTTP_GATEWAY_SEND_TIMEOUT_MS) : null;
-			const signal =
-				timeoutSignal && typeof AbortSignal.any === 'function'
-					? AbortSignal.any([this.abortController.signal, timeoutSignal])
-					: this.abortController.signal;
-			const res = await fetch(this.endpoints.sendUrl, {
-				method: 'POST',
-				headers: {'Content-Type': 'application/json'},
-				body: JSON.stringify({
-					...(this.httpToken ? {httpToken: this.httpToken} : {}),
-					seq: this.seq,
-					payloads,
-				}),
-				signal,
-			});
-			if (this.disposed || this.state !== GatewayWireReadyState.OPEN) return;
-			if (!res.ok) {
-				throw new Error(`HTTP gateway send failed with status ${res.status}`);
-			}
-			const data = (await res.json()) as {
-				ok?: boolean;
-				httpToken?: string;
-				seq?: number;
-				deliveredIds?: Array<string>;
-				frames?: Array<Record<string, unknown>>;
-				closed?: {code: number; reason: string} | null;
-			};
-			if (typeof data.httpToken === 'string') {
-				this.httpToken = data.httpToken;
-			}
-			if (typeof data.seq === 'number') {
-				this.seq = Math.max(this.seq, data.seq);
-			}
-			if (Array.isArray(data.deliveredIds)) {
-				this.recordDeliveredIds(data.deliveredIds);
-			}
-			if (Array.isArray(data.frames)) {
-				for (const frame of data.frames) {
-					if (this.disposed || this.state !== GatewayWireReadyState.OPEN) break;
-					this.emit('message', {target: this, data: JSON.stringify(frame)});
+		const maxAttempts = 2;
+		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+			try {
+				const timeoutSignal =
+					typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(HTTP_GATEWAY_SEND_TIMEOUT_MS) : null;
+				const signal =
+					timeoutSignal && typeof AbortSignal.any === 'function'
+						? AbortSignal.any([this.abortController.signal, timeoutSignal])
+						: this.abortController.signal;
+				const res = await fetch(this.endpoints.sendUrl, {
+					method: 'POST',
+					headers: {'Content-Type': 'application/json'},
+					body: JSON.stringify({
+						...(this.httpToken ? {httpToken: this.httpToken} : {}),
+						seq: this.seq,
+						payloads,
+					}),
+					signal,
+				});
+				if (this.disposed || this.state !== GatewayWireReadyState.OPEN) return;
+				if (!res.ok) {
+					const err = new Error(`HTTP gateway send failed with status ${res.status}`);
+					if (res.status >= 500 && attempt < maxAttempts) {
+						log.warn('HTTP gateway send transient server error; retrying', {status: res.status, attempt});
+						await new Promise((r) => setTimeout(r, 250 * attempt));
+						continue;
+					}
+					throw err;
 				}
-			}
-			if (data.closed) {
-				this.finishClose(data.closed.code, data.closed.reason, true);
+				const data = (await res.json()) as {
+					ok?: boolean;
+					httpToken?: string;
+					seq?: number;
+					deliveredIds?: Array<string>;
+					frames?: Array<Record<string, unknown>>;
+					closed?: {code: number; reason: string} | null;
+				};
+				if (typeof data.httpToken === 'string') {
+					this.httpToken = data.httpToken;
+				}
+				if (typeof data.seq === 'number') {
+					this.seq = Math.max(this.seq, data.seq);
+				}
+				if (Array.isArray(data.deliveredIds)) {
+					this.recordDeliveredIds(data.deliveredIds);
+				}
+				if (Array.isArray(data.frames)) {
+					for (const frame of data.frames) {
+						if (this.disposed || this.state !== GatewayWireReadyState.OPEN) break;
+						this.emit('message', {target: this, data: JSON.stringify(frame)});
+					}
+				}
+				if (data.closed) {
+					this.finishClose(data.closed.code, data.closed.reason, true);
+					return;
+				}
+				if (this.httpToken && !this.polling) {
+					this.polling = true;
+					void this.runPollLoop();
+				}
+				return;
+			} catch (error) {
+				if (this.disposed || this.state !== GatewayWireReadyState.OPEN || this.abortController.signal.aborted) {
+					return;
+				}
+				if (attempt < maxAttempts) {
+					log.warn('HTTP gateway send transient failure; retrying', {
+						attempt,
+						priorityHeartbeat,
+						error: describeError(error),
+					});
+					await new Promise((r) => setTimeout(r, 250 * attempt));
+					continue;
+				}
+				if (priorityHeartbeat) {
+					// Let GatewaySocket's HeartbeatAck timeout handle clean resumable reconnect if heartbeat ACKs stay stalled.
+					log.warn('HTTP gateway priority heartbeat failed', {error: describeError(error)});
+					return;
+				}
+				log.error('HTTP gateway send failed', error);
+				this.finishClose(WEBSOCKET_ABNORMAL_CLOSURE, describeError(error), false);
 				return;
 			}
-			if (this.httpToken && !this.polling) {
-				this.polling = true;
-				void this.runPollLoop();
-			}
-		} catch (error) {
-			if (this.disposed || this.state !== GatewayWireReadyState.OPEN || this.abortController.signal.aborted) {
-				return;
-			}
-			log.error('HTTP gateway send failed', error);
-			this.finishClose(WEBSOCKET_ABNORMAL_CLOSURE, describeError(error), false);
 		}
 	}
 

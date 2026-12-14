@@ -240,7 +240,7 @@ async function establishSessionBinding(
 		return;
 	}
 
-	await runtime.bus.syncFromRemote(true);
+	await runtime.bus.syncFromRemote(mode === 'identify', true).catch(() => {});
 	state.preBindEventIds = runtime.bus.getRecentEventIds();
 
 	const sessionUser = sessionData.user as Record<string, unknown> & {id: string};
@@ -473,11 +473,20 @@ async function handleVoiceStateUpdate(
 		sendGatewayError(state, GatewayErrorCodes.VOICE_USER_MISMATCH, 'Not authenticated');
 		return;
 	}
-	await runtime.bus.syncFromRemote(true);
+	await runtime.bus.syncFromRemote(false, true);
 
 	const rawChannelId = typeof d.channel_id === 'string' && d.channel_id.trim() ? d.channel_id.trim() : null;
 	const rawGuildId = typeof d.guild_id === 'string' && d.guild_id.trim() ? d.guild_id.trim() : null;
+	const leaveConnectionId =
+		typeof d.connection_id === 'string' && d.connection_id.trim() ? d.connection_id.trim() : null;
 	if (!rawChannelId) {
+		if (
+			leaveConnectionId &&
+			state.activeVoiceConnectionId &&
+			leaveConnectionId !== state.activeVoiceConnectionId
+		) {
+			return;
+		}
 		await leaveActiveVoice(runtime, state);
 		return;
 	}

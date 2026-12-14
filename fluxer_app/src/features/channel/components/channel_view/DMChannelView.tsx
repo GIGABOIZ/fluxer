@@ -334,8 +334,8 @@ export const DMChannelView = observer(({channelId}: DMChannelViewProps) => {
 		showCompactVoiceView && isCompactCallExpanded && styles.channelGridVoiceCallExpanded,
 	);
 	let callSurface: ReactNode = null;
-	if (callExistsAndOngoing && call && channel) {
-		if (isMobileExperience) {
+	if (((callExistsAndOngoing && call) || showCompactVoiceView) && channel) {
+		if (isMobileExperience && call) {
 			callSurface = (
 				<div className={dmStyles.callBannerMobile} data-flx="channel.channel-view.dm-channel-view.div--3">
 					<div className={dmStyles.callBannerMobileLabel} data-flx="channel.channel-view.dm-channel-view.div--4">
@@ -370,20 +370,22 @@ export const DMChannelView = observer(({channelId}: DMChannelViewProps) => {
 					onToggleExpanded={handleToggleCompactCallExpanded}
 					unreadCount={compactCallUnreadCount}
 					avatarFallback={
-						<CallParticipantsRow
-							call={call}
-							channel={channel}
-							participantAvatarEntries={participantAvatarEntries}
-							className={dmStyles.compactCallParticipantsRow}
-							data-flx="channel.channel-view.dm-channel-view.call-participants-row"
-						/>
+						call ? (
+							<CallParticipantsRow
+								call={call}
+								channel={channel}
+								participantAvatarEntries={participantAvatarEntries}
+								className={dmStyles.compactCallParticipantsRow}
+								data-flx="channel.channel-view.dm-channel-view.call-participants-row"
+							/>
+						) : undefined
 					}
 					onFullscreenRequest={handleOpenVoiceCallFullscreenView}
 					reserveHeaderChrome={showCompactVoiceView}
 					data-flx="channel.channel-view.dm-channel-view.channel-compact-call-surface"
 				/>
 			);
-		} else {
+		} else if (call) {
 			callSurface = (
 				<div
 					className={clsx(styles.compactCallWrapper, isResizingCompactCallBanner && styles.compactCallWrapperResizing)}
