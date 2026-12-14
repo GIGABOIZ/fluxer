@@ -299,7 +299,7 @@ async function rtdbReadJsonNode(
 	if (ifNoneMatch) {
 		headers['If-None-Match'] = ifNoneMatch;
 	}
-	const res = await fetch(url, {method: 'GET', headers});
+	const res = await fetch(url, {method: 'GET', headers, signal: AbortSignal.timeout(8_000)});
 	const etag = res.headers.get('etag');
 	if (res.status === 304) {
 		return {statusCode: 304, rawJson: null, etag: etag || ifNoneMatch || null};
@@ -340,6 +340,7 @@ async function rtdbPutJsonNode(
 		method: 'PUT',
 		headers,
 		body: JSON.stringify({_json: rawJson}),
+		signal: AbortSignal.timeout(8_000),
 	});
 	if (res.status === 412) {
 		throw new FirebaseCasConflictError(`Firebase RTDB CAS mismatch on ${rtdbPath}`);
@@ -411,7 +412,7 @@ async function firestoreReadDoc(
 ): Promise<FirebaseRemoteReadResult> {
 	const headers = await firestoreHeaders(cfg);
 	const url = `${firestoreDocBase(cfg)}/${encodeURIComponent(collectionId)}/${encodeURIComponent(docId)}`;
-	const res = await fetch(url, {method: 'GET', headers});
+	const res = await fetch(url, {method: 'GET', headers, signal: AbortSignal.timeout(8_000)});
 	if (res.status === 404) {
 		return {statusCode: 404, rawJson: null, etag: null};
 	}

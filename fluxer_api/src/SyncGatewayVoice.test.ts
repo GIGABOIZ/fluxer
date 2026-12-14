@@ -52,7 +52,10 @@ vi.mock('@app/api/database/FirebaseClient', () => {
 			if (ifNoneMatch && ifNoneMatch === remoteState.etag) return {statusCode: 304, etag: remoteState.etag, rawJson: null};
 			return {statusCode: 200, etag: remoteState.etag, rawJson: JSON.stringify(remoteState.snapshot)};
 		}),
-		putFirebaseRealtime: vi.fn(async (rawJson: string) => {
+		putFirebaseRealtime: vi.fn(async (rawJson: string, currentEtag: string | null) => {
+			if (currentEtag && remoteState.snapshot && currentEtag !== remoteState.etag) {
+				throw new FirebaseCasConflictError('Mock CAS mismatch');
+			}
 			remoteState.snapshot = JSON.parse(rawJson) as Record<string, unknown>;
 			remoteState.etag = `etag-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 			return {etag: remoteState.etag};
@@ -304,5 +307,191 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 		ws3.receiveFromClient({op: GatewayOpcodes.RESUME, d: {token: 'valid-user-a', session_id: ''}});
 		const invalidMsg = await ws3.nextSent((m) => m.op === GatewayOpcodes.INVALID_SESSION, 3000, 'ws3.INVALID_SESSION');
 		expect(invalidMsg.d).toBe(false);
+	});
+
+	it('serializes concurrent flushPendingWrites and preserves in-flight voiceStates across remote sync', async () => {
+		const {getFirebaseRealtime, putFirebaseRealtime} = await import('@app/api/database/FirebaseClient');
+		let releasePut!: () => void;
+		const putStarted = new Promise<void>((resolveStarted) => {
+			vi.mocked(putFirebaseRealtime).mockImplementationOnce(async (rawJson: string) => {
+				resolveStarted();
+				await new Promise<void>((resolvePut) => {
+					releasePut = resolvePut;
+				});
+				remoteState.snapshot = JSON.parse(rawJson) as Record<string, unknown>;
+				remoteState.etag = 'etag-2';
+				return {etag: 'etag-2'};
+			});
+		});
+
+		const bus = new SyncRealtimeBus();
+		bus.setVoiceState({
+			guildId: null,
+			channelId: '9001',
+			userId: '1001',
+			connectionId: 'conn-1',
+			sessionId: 'sess-1',
+			mute: false,
+			deaf: false,
+			selfMute: false,
+			selfDeaf: false,
+			selfVideo: false,
+			selfStream: false,
+			suppress: false,
+			p2p: true,
+			joinedAt: Date.now(),
+		});
+
+		const flush1 = bus.flushPendingWrites();
+		await putStarted;
+
+		// While flush1 is uploading, a concurrent remote sync must NOT wipe in-flight voiceState
+		remoteState.snapshot = {version: 1, seq: 1, voiceStates: {}, calls: {}, presences: {}, events: []};
+		await bus.syncFromRemote(true);
+		expect(bus.getVoiceStateByChannelUser('9001', '1001')?.connectionId).toBe('conn-1');
+
+		// Queue another mutation + two concurrent flushers while flush1 is still in flight
+		bus.setVoiceState({
+			guildId: null,
+			channelId: '9001',
+			userId: '1001',
+			connectionId: 'conn-1',
+			sessionId: 'sess-1',
+			mute: false,
+			deaf: false,
+			selfMute: true,
+			selfDeaf: false,
+			selfVideo: false,
+			selfStream: false,
+			suppress: false,
+			p2p: true,
+			joinedAt: Date.now(),
+		});
+
+		let releaseFlush2!: () => void;
+		const put2Started = new Promise<void>((resolveStarted2) => {
+			vi.mocked(putFirebaseRealtime).mockImplementationOnce(async (rawJson: string) => {
+				resolveStarted2();
+				await new Promise<void>((r) => {
+					releaseFlush2 = r;
+				});
+				remoteState.snapshot = JSON.parse(rawJson) as Record<string, unknown>;
+				remoteState.etag = 'etag-3';
+				return {etag: 'etag-3'};
+			});
+		});
+
+		const flush2a = bus.flushPendingWrites();
+		const flush2b = bus.flushPendingWrites();
+		let flush2ResolvedEarly = false;
+		void flush2a.then(() => {
+			flush2ResolvedEarly = true;
+		});
+		void flush2b.then(() => {
+			flush2ResolvedEarly = true;
+		});
+
+		releasePut();
+		await put2Started;
+		await new Promise((r) => setTimeout(r, 15));
+
+		// Concurrent flushers must wait until the follow-up commit actually completes
+		expect(flush2ResolvedEarly).toBe(false);
+		expect(vi.mocked(getFirebaseRealtime)).toHaveBeenCalled();
+
+		releaseFlush2();
+		await Promise.all([flush1, flush2a, flush2b]);
+		expect(
+			(remoteState.snapshot as {voiceStates: Record<string, {selfMute: boolean}>}).voiceStates['9001:1001']?.selfMute,
+		).toBe(true);
+	});
+
+	it('reconciles simultaneous DM call disconnects into CALL_DELETE with zero zombie call', async () => {
+		const {createChannelID, createUserID} = await import('@app/api/BrandedTypes');
+		const busA = new SyncRealtimeBus();
+		const busB = new SyncRealtimeBus();
+		const eventsA: Array<{event: string; data: unknown}> = [];
+		const eventsB: Array<{event: string; data: unknown}> = [];
+
+		const subA = {
+			sessionId: 's-a',
+			userId: '1001',
+			guildIds: new Set<string>(),
+			addGuild: () => {},
+			removeGuild: () => {},
+			onRealtimeEvent: (evt: {event: string; data: unknown}) => eventsA.push({event: evt.event, data: evt.data}),
+		};
+		const subB = {
+			sessionId: 's-b',
+			userId: '1002',
+			guildIds: new Set<string>(),
+			addGuild: () => {},
+			removeGuild: () => {},
+			onRealtimeEvent: (evt: {event: string; data: unknown}) => eventsB.push({event: evt.event, data: evt.data}),
+		};
+		busA.subscribe(subA);
+		busB.subscribe(subB);
+
+		busA.setVoiceState({
+			guildId: null,
+			channelId: '9001',
+			userId: '1001',
+			connectionId: 'conn-a',
+			sessionId: 's-a',
+			mute: false,
+			deaf: false,
+			selfMute: false,
+			selfDeaf: false,
+			selfVideo: false,
+			selfStream: false,
+			suppress: false,
+			p2p: true,
+			joinedAt: Date.now(),
+		});
+		busA.setVoiceState({
+			guildId: null,
+			channelId: '9001',
+			userId: '1002',
+			connectionId: 'conn-b',
+			sessionId: 's-b',
+			mute: false,
+			deaf: false,
+			selfMute: false,
+			selfDeaf: false,
+			selfVideo: false,
+			selfStream: false,
+			suppress: false,
+			p2p: true,
+			joinedAt: Date.now(),
+		});
+		const svcA = new SyncGatewayService(busA);
+		const svcB = new SyncGatewayService(busB);
+		await svcA.createCall(
+			createChannelID(9001n),
+			'msg-call-1',
+			'automatic',
+			[],
+			['1001', '1002'],
+		);
+		await busB.syncFromRemote(true);
+
+		// Concurrent disconnect before either commits
+		await Promise.all([
+			svcA.disconnectVoiceUserIfInChannel({
+				channelId: createChannelID(9001n),
+				userId: createUserID(1001n),
+			}),
+			svcB.disconnectVoiceUserIfInChannel({
+				channelId: createChannelID(9001n),
+				userId: createUserID(1002n),
+			}),
+		]);
+		await Promise.all([busA.syncFromRemote(true), busB.syncFromRemote(true)]);
+
+		expect(busA.getCall('9001')).toBeNull();
+		expect(busB.getCall('9001')).toBeNull();
+		expect([...eventsA, ...eventsB].some((e) => e.event === 'CALL_DELETE')).toBe(true);
+		busA.unsubscribe(subA);
+		busB.unsubscribe(subB);
 	});
 });

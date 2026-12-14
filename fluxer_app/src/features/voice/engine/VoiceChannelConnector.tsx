@@ -174,8 +174,8 @@ export function sendVoiceStateConnect(
 	viewerStreamKeys: ReadonlyArray<string> = [],
 ): boolean {
 	const socket = GatewaySessions.foregroundConnection.socket;
-	if (!socket) {
-		logger.warn('No socket');
+	if (!socket || !socket.isConnected()) {
+		logger.warn('Socket unavailable or not ready for voice state connect');
 		return false;
 	}
 	LocalVoiceState.ensurePermissionMute();

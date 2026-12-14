@@ -138,7 +138,7 @@ interface SyncRealtimeSnapshot {
 
 type PendingVoiceOp =
 	| {kind: 'set'; key: string; record: SyncVoiceStateRecord}
-	| {kind: 'delete'; key: string};
+	| {kind: 'delete'; key: string; channelId: string};
 
 type PendingCallOp =
 	| {kind: 'set'; channelId: string; call: CallData}
@@ -151,7 +151,13 @@ type PendingPresenceOp =
 const RT_BLOB_PATH = '_sync_rt/v1/state.json';
 const MAX_EVENT_TAIL = 160;
 const EVENT_TTL_MS = 90_000;
+const VOICE_SIGNAL_TTL_MS = 25_000;
 const VOICE_STALE_MS = 12 * 60 * 60_000;
+
+function isEventExpired(event: SyncRealtimeEvent, now: number): boolean {
+	const ttl = event.event === 'VOICE_SIGNAL' ? VOICE_SIGNAL_TTL_MS : EVENT_TTL_MS;
+	return now - event.createdAt > ttl;
+}
 const PRESENCE_STALE_MS = 10 * 60_000;
 const REMOTE_POLL_INTERVAL_MS = 300;
 const FAST_POLL_INTERVAL_MS = 55;
@@ -267,6 +273,9 @@ export class SyncRealtimeBus {
 	private pendingCallOps: Array<PendingCallOp> = [];
 	private pendingPresenceOps: Array<PendingPresenceOp> = [];
 	private pendingEvents: Array<SyncRealtimeEvent> = [];
+	private inFlightVoiceOps: Array<PendingVoiceOp> = [];
+	private inFlightCallOps: Array<PendingCallOp> = [];
+	private inFlightPresenceOps: Array<PendingPresenceOp> = [];
 
 	private seq = 0;
 	private remoteEtag: string | null = null;
@@ -554,10 +563,25 @@ export class SyncRealtimeBus {
 		}
 	}
 
+	private hasLocalMutations(): boolean {
+		return (
+			this.dirty ||
+			this.inFlightVoiceOps.length > 0 ||
+			this.inFlightCallOps.length > 0 ||
+			this.inFlightPresenceOps.length > 0
+		);
+	}
+
+	private clearInFlightOps(): void {
+		this.inFlightVoiceOps = [];
+		this.inFlightCallOps = [];
+		this.inFlightPresenceOps = [];
+	}
+
 	private dispatchUnseenRemoteEvents(events: ReadonlyArray<SyncRealtimeEvent>, now: number): boolean {
 		let receivedNew = false;
 		for (const event of events) {
-			if (now - event.createdAt > EVENT_TTL_MS) {
+			if (isEventExpired(event, now)) {
 				continue;
 			}
 			const isNew = this.recordSeenEvent(event);
@@ -571,29 +595,35 @@ export class SyncRealtimeBus {
 
 	private mergeRemoteStateMapsFromSnapshot(snapshot: Partial<SyncRealtimeSnapshot>, now: number): void {
 		this.applyStateMapsFromSnapshot(snapshot, now);
-		for (const op of this.pendingVoiceOps) {
-			if (op.kind === 'set') {
-				if (now - op.record.joinedAt <= VOICE_STALE_MS) {
-					this.voiceStates.set(op.key, op.record);
+		for (const ops of [this.inFlightVoiceOps, this.pendingVoiceOps]) {
+			for (const op of ops) {
+				if (op.kind === 'set') {
+					if (now - op.record.joinedAt <= VOICE_STALE_MS) {
+						this.voiceStates.set(op.key, op.record);
+					}
+				} else {
+					this.voiceStates.delete(op.key);
 				}
-			} else {
-				this.voiceStates.delete(op.key);
 			}
 		}
-		for (const op of this.pendingCallOps) {
-			if (op.kind === 'set') {
-				this.calls.set(op.channelId, op.call);
-			} else {
-				this.calls.delete(op.channelId);
+		for (const ops of [this.inFlightCallOps, this.pendingCallOps]) {
+			for (const op of ops) {
+				if (op.kind === 'set') {
+					this.calls.set(op.channelId, op.call);
+				} else {
+					this.calls.delete(op.channelId);
+				}
 			}
 		}
-		for (const op of this.pendingPresenceOps) {
-			if (op.kind === 'set') {
-				if (now - op.record.updatedAt <= PRESENCE_STALE_MS) {
-					this.presences.set(op.userId, op.record);
+		for (const ops of [this.inFlightPresenceOps, this.pendingPresenceOps]) {
+			for (const op of ops) {
+				if (op.kind === 'set') {
+					if (now - op.record.updatedAt <= PRESENCE_STALE_MS) {
+						this.presences.set(op.userId, op.record);
+					}
+				} else {
+					this.presences.delete(op.userId);
 				}
-			} else {
-				this.presences.delete(op.userId);
 			}
 		}
 	}
@@ -620,7 +650,7 @@ export class SyncRealtimeBus {
 			this.seq = snapshot.seq;
 		}
 		const now = Date.now();
-		if (!this.dirty) {
+		if (!this.hasLocalMutations()) {
 			this.applyStateMapsFromSnapshot(snapshot, now);
 		} else {
 			this.mergeRemoteStateMapsFromSnapshot(snapshot, now);
@@ -686,7 +716,7 @@ export class SyncRealtimeBus {
 		const existing = this.voiceStates.get(key) ?? null;
 		this.voiceStates.delete(key);
 		if (existing && this.isRemoteSyncEnabled()) {
-			this.pendingVoiceOps.push({kind: 'delete', key});
+			this.pendingVoiceOps.push({kind: 'delete', key, channelId});
 			this.scheduleBackgroundFlush();
 		}
 		return existing;
@@ -699,7 +729,7 @@ export class SyncRealtimeBus {
 				removed.push(record);
 				this.voiceStates.delete(key);
 				if (this.isRemoteSyncEnabled()) {
-					this.pendingVoiceOps.push({kind: 'delete', key});
+					this.pendingVoiceOps.push({kind: 'delete', key, channelId: record.channelId});
 				}
 			}
 		}
@@ -826,10 +856,11 @@ export class SyncRealtimeBus {
 			clearTimeout(this.debouncedFlushTimer);
 			this.debouncedFlushTimer = null;
 		}
-		if (this.flushInFlight) {
+		while (this.flushInFlight) {
 			await this.flushInFlight;
 			if (!this.dirty) return;
 		}
+		if (!this.dirty) return;
 		const run = this.performFlush().finally(() => {
 			if (this.flushInFlight === run) {
 				this.flushInFlight = null;
@@ -845,7 +876,7 @@ export class SyncRealtimeBus {
 		callOps: ReadonlyArray<PendingCallOp>,
 		presenceOps: ReadonlyArray<PendingPresenceOp>,
 		eventOps: ReadonlyArray<SyncRealtimeEvent>,
-	): void {
+	): Array<SyncRealtimeEvent> {
 		const now = Date.now();
 		for (const [k, v] of Object.entries(baseSnapshot.voiceStates)) {
 			if (now - v.joinedAt > VOICE_STALE_MS) delete baseSnapshot.voiceStates[k];
@@ -854,9 +885,14 @@ export class SyncRealtimeBus {
 			if (now - v.updatedAt > PRESENCE_STALE_MS) delete baseSnapshot.presences[k];
 		}
 
+		const voiceDeletedChannels = new Set<string>();
 		for (const op of voiceOps) {
-			if (op.kind === 'set') baseSnapshot.voiceStates[op.key] = op.record;
-			else delete baseSnapshot.voiceStates[op.key];
+			if (op.kind === 'set') {
+				baseSnapshot.voiceStates[op.key] = op.record;
+			} else {
+				delete baseSnapshot.voiceStates[op.key];
+				voiceDeletedChannels.add(op.channelId);
+			}
 		}
 		for (const op of callOps) {
 			if (op.kind === 'set') baseSnapshot.calls[op.channelId] = op.call;
@@ -867,19 +903,65 @@ export class SyncRealtimeBus {
 			else delete baseSnapshot.presences[op.userId];
 		}
 
+		// Reconcile DM calls after CAS merge so simultaneous participant disconnects never leave a zombie call
+		const reconciledDeletes: Array<SyncRealtimeEvent> = [];
+		const deletedCallChannels = new Set<string>();
+		for (const channelId of voiceDeletedChannels) {
+			const call = baseSnapshot.calls[channelId];
+			if (!call) continue;
+			const liveUserIds = new Set<string>();
+			for (const vs of Object.values(baseSnapshot.voiceStates)) {
+				if (vs.channelId === channelId) {
+					liveUserIds.add(vs.userId);
+				}
+			}
+			const nextVoiceStates = call.voice_states.filter((vs) => liveUserIds.has(vs.user_id));
+			if (nextVoiceStates.length === 0 && call.ringing.length === 0) {
+				delete baseSnapshot.calls[channelId];
+				deletedCallChannels.add(channelId);
+				const nextSeq = Math.max(baseSnapshot.seq, this.seq) + 1;
+				this.seq = nextSeq;
+				baseSnapshot.seq = nextSeq;
+				reconciledDeletes.push({
+					id: `reconcile-call-delete-${channelId}-${nextSeq}-${now}`,
+					seq: nextSeq,
+					originInstanceId: '__reconcile__',
+					createdAt: now,
+					target: {kind: 'users', userIds: call.recipients},
+					event: 'CALL_DELETE',
+					data: {channel_id: channelId},
+				});
+			} else if (nextVoiceStates.length !== call.voice_states.length) {
+				baseSnapshot.calls[channelId] = {
+					...call,
+					voice_states: nextVoiceStates,
+				};
+			}
+		}
+
 		const mergedEvents = new Map<string, SyncRealtimeEvent>();
 		for (const evt of baseSnapshot.events) {
-			if (now - evt.createdAt <= EVENT_TTL_MS) {
+			if (!isEventExpired(evt, now)) {
 				mergedEvents.set(evt.id, evt);
 			}
 		}
 		for (const evt of eventOps) {
+			if (
+				evt.event === 'CALL_UPDATE' &&
+				deletedCallChannels.has(String((evt.data as {channel_id?: unknown} | null)?.channel_id ?? ''))
+			) {
+				continue;
+			}
+			mergedEvents.set(evt.id, evt);
+		}
+		for (const evt of reconciledDeletes) {
 			mergedEvents.set(evt.id, evt);
 		}
 		baseSnapshot.events = [...mergedEvents.values()]
 			.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq)
 			.slice(-MAX_EVENT_TAIL);
 		baseSnapshot.seq = Math.max(baseSnapshot.seq, this.seq);
+		return reconciledDeletes;
 	}
 
 	private async performFlush(): Promise<void> {
@@ -897,6 +979,10 @@ export class SyncRealtimeBus {
 			if (voiceOps.length === 0 && callOps.length === 0 && presenceOps.length === 0 && eventOps.length === 0) {
 				continue;
 			}
+
+			this.inFlightVoiceOps = voiceOps;
+			this.inFlightCallOps = callOps;
+			this.inFlightPresenceOps = presenceOps;
 
 			if (this.useDatabaseRealtime()) {
 				try {
@@ -930,7 +1016,7 @@ export class SyncRealtimeBus {
 							this.touchActivity();
 						}
 					}
-					this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
+					const reconciledDeletes = this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
 					const updatedAt = Date.now();
 					await upsertOne(
 						SyncRealtimeState.insert({
@@ -942,13 +1028,20 @@ export class SyncRealtimeBus {
 					);
 					this.lastSyncedAt = updatedAt;
 					this.lastRemoteUpdatedAt = updatedAt;
+					this.clearInFlightOps();
 					this.reconcileStateMapsAfterFlush(baseSnapshot, updatedAt, fetchedRemote);
+					for (const evt of reconciledDeletes) {
+						if (this.recordSeenEvent(evt)) {
+							this.dispatchLocal(evt);
+						}
+					}
 				} catch (error) {
 					this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
 					this.pendingCallOps = [...callOps, ...this.pendingCallOps];
 					this.pendingPresenceOps = [...presenceOps, ...this.pendingPresenceOps];
 					this.pendingEvents = [...eventOps, ...this.pendingEvents];
 					this.dirty = true;
+					this.clearInFlightOps();
 					Logger.warn({error}, '[SYNC Realtime] Failed to flush database realtime snapshot; queued for retry');
 					this.scheduleBackgroundFlush(100);
 					break;
@@ -957,135 +1050,149 @@ export class SyncRealtimeBus {
 			}
 
 			if (!this.useFirebaseRealtime() && !this.useBlobRealtime()) {
+				this.clearInFlightOps();
 				continue;
 			}
 
 			const useFirebase = this.useFirebaseRealtime();
 
-			for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
-				let baseSnapshot: SyncRealtimeSnapshot = {
-					version: 1,
-					seq: this.seq,
-					voiceStates: {},
-					calls: {},
-					presences: {},
-					events: [],
-				};
-				let currentEtag: string | null = this.remoteEtag;
+			try {
+				for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
+					let baseSnapshot: SyncRealtimeSnapshot = {
+						version: 1,
+						seq: this.seq,
+						voiceStates: {},
+						calls: {},
+						presences: {},
+						events: [],
+					};
+					let currentEtag: string | null = this.remoteEtag;
 
-				let fetchedRemote = false;
+					let fetchedRemote = false;
 
-				if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
-					if (useFirebase) {
-						const fb = await getFirebaseRealtime(null).catch(() => null);
-						if (fb && fb.statusCode === 200 && fb.rawJson) {
-							fetchedRemote = true;
-							const parsed = JSON.parse(fb.rawJson) as Partial<SyncRealtimeSnapshot>;
-							baseSnapshot = {
-								version: 1,
-								seq: parsed.seq ?? 0,
-								voiceStates: parsed.voiceStates ?? {},
-								calls: parsed.calls ?? {},
-								presences: parsed.presences ?? {},
-								events: parsed.events ?? [],
-							};
-							if (baseSnapshot.seq > this.seq) {
-								this.seq = baseSnapshot.seq;
+					if (attempt > 0 || !currentEtag || currentEtag.startsWith('W/')) {
+						if (useFirebase) {
+							const fb = await getFirebaseRealtime(null).catch(() => null);
+							if (fb && fb.statusCode === 200 && fb.rawJson) {
+								fetchedRemote = true;
+								const parsed = JSON.parse(fb.rawJson) as Partial<SyncRealtimeSnapshot>;
+								baseSnapshot = {
+									version: 1,
+									seq: parsed.seq ?? 0,
+									voiceStates: parsed.voiceStates ?? {},
+									calls: parsed.calls ?? {},
+									presences: parsed.presences ?? {},
+									events: parsed.events ?? [],
+								};
+								if (baseSnapshot.seq > this.seq) {
+									this.seq = baseSnapshot.seq;
+								}
+								if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+									this.touchActivity();
+								}
 							}
-							if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
-								this.touchActivity();
+							currentEtag = fb?.etag || null;
+						} else {
+							const [remote, headMeta] = await Promise.all([
+								getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch((err) => {
+									this.handleBlobSuspension(err);
+									return null;
+								}),
+								headBlob(RT_BLOB_PATH).catch((err) => {
+									this.handleBlobSuspension(err);
+									return null;
+								}),
+							]);
+							if (this.blobSuspended) {
+								this.clearInFlightOps();
+								break;
+							}
+							if (remote && remote.statusCode === 200 && remote.buffer) {
+								fetchedRemote = true;
+								const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
+								baseSnapshot = {
+									version: 1,
+									seq: parsed.seq ?? 0,
+									voiceStates: parsed.voiceStates ?? {},
+									calls: parsed.calls ?? {},
+									presences: parsed.presences ?? {},
+									events: parsed.events ?? [],
+								};
+								if (baseSnapshot.seq > this.seq) {
+									this.seq = baseSnapshot.seq;
+								}
+								// Dispatch any concurrent remote events immediately so updating remoteEtag below never skips them
+								if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
+									this.touchActivity();
+								}
+								currentEtag =
+									headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
+							} else if (headMeta?.etag) {
+								currentEtag = headMeta.etag;
+							} else {
+								currentEtag = null;
 							}
 						}
-						currentEtag = fb?.etag || null;
 					} else {
-						const [remote, headMeta] = await Promise.all([
-							getBlobBuffer(RT_BLOB_PATH, {useCache: false}).catch((err) => {
-								this.handleBlobSuspension(err);
-								return null;
-							}),
-							headBlob(RT_BLOB_PATH).catch((err) => {
-								this.handleBlobSuspension(err);
-								return null;
-							}),
-						]);
-						if (this.blobSuspended) {
+						for (const [k, v] of this.voiceStates.entries()) baseSnapshot.voiceStates[k] = v;
+						for (const [k, v] of this.calls.entries()) baseSnapshot.calls[k] = v;
+						for (const [k, v] of this.presences.entries()) baseSnapshot.presences[k] = v;
+						baseSnapshot.events = [...this.recentEvents];
+					}
+
+					const reconciledDeletes = this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
+
+					try {
+						if (useFirebase) {
+							const putRes = await putFirebaseRealtime(JSON.stringify(baseSnapshot), currentEtag);
+							this.remoteEtag = putRes.etag;
+						} else {
+							const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
+								access: 'private',
+								allowOverwrite: currentEtag !== null,
+								contentType: 'application/json',
+								...(currentEtag ? {ifMatch: currentEtag} : {}),
+							});
+							this.remoteEtag = putRes.etag;
+						}
+						this.lastSyncedAt = Date.now();
+						this.clearInFlightOps();
+						this.reconcileStateMapsAfterFlush(baseSnapshot, this.lastSyncedAt, fetchedRemote);
+						for (const evt of reconciledDeletes) {
+							if (this.recordSeenEvent(evt)) {
+								this.dispatchLocal(evt);
+							}
+						}
+						break;
+					} catch (error) {
+						if (!useFirebase && this.handleBlobSuspension(error)) {
+							this.clearInFlightOps();
 							break;
 						}
-						if (remote && remote.statusCode === 200 && remote.buffer) {
-							fetchedRemote = true;
-							const parsed = JSON.parse(remote.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
-							baseSnapshot = {
-								version: 1,
-								seq: parsed.seq ?? 0,
-								voiceStates: parsed.voiceStates ?? {},
-								calls: parsed.calls ?? {},
-								presences: parsed.presences ?? {},
-								events: parsed.events ?? [],
-							};
-							if (baseSnapshot.seq > this.seq) {
-								this.seq = baseSnapshot.seq;
-							}
-							// Dispatch any concurrent remote events immediately so updating remoteEtag below never skips them
-							if (this.dispatchUnseenRemoteEvents(baseSnapshot.events, Date.now())) {
-								this.touchActivity();
-							}
-							currentEtag =
-								headMeta?.etag || (remote.etag && !remote.etag.startsWith('W/') ? remote.etag : null) || remote.etag || null;
-						} else if (headMeta?.etag) {
-							currentEtag = headMeta.etag;
-						} else {
-							currentEtag = null;
+						const isCasConflict = useFirebase
+							? error instanceof FirebaseCasConflictError ||
+								(error instanceof FirebaseError && (error.status === 409 || error.status === 412))
+							: error instanceof BlobPreconditionFailedError ||
+								(error instanceof VercelBlobError &&
+									(error.status === 409 ||
+										error.status === 412 ||
+										/already exists|precondition|etag/i.test(error.message)));
+						if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
+							this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
+							this.pendingCallOps = [...callOps, ...this.pendingCallOps];
+							this.pendingPresenceOps = [...presenceOps, ...this.pendingPresenceOps];
+							this.pendingEvents = [...eventOps, ...this.pendingEvents];
+							this.dirty = true;
+							this.clearInFlightOps();
+							Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot; queued for retry');
+							this.scheduleBackgroundFlush(100);
+							return;
 						}
+						await sleep(10 + attempt * 15 + Math.floor(Math.random() * 12));
 					}
-				} else {
-					for (const [k, v] of this.voiceStates.entries()) baseSnapshot.voiceStates[k] = v;
-					for (const [k, v] of this.calls.entries()) baseSnapshot.calls[k] = v;
-					for (const [k, v] of this.presences.entries()) baseSnapshot.presences[k] = v;
-					baseSnapshot.events = [...this.recentEvents];
 				}
-
-				this.applySnapshotOps(baseSnapshot, voiceOps, callOps, presenceOps, eventOps);
-
-				try {
-					if (useFirebase) {
-						const putRes = await putFirebaseRealtime(JSON.stringify(baseSnapshot), currentEtag);
-						this.remoteEtag = putRes.etag;
-					} else {
-						const putRes = await putBlob(RT_BLOB_PATH, JSON.stringify(baseSnapshot), {
-							access: 'private',
-							allowOverwrite: currentEtag !== null,
-							contentType: 'application/json',
-							...(currentEtag ? {ifMatch: currentEtag} : {}),
-						});
-						this.remoteEtag = putRes.etag;
-					}
-					this.lastSyncedAt = Date.now();
-					this.reconcileStateMapsAfterFlush(baseSnapshot, this.lastSyncedAt, fetchedRemote);
-					break;
-				} catch (error) {
-					if (!useFirebase && this.handleBlobSuspension(error)) {
-						break;
-					}
-					const isCasConflict = useFirebase
-						? error instanceof FirebaseCasConflictError ||
-							(error instanceof FirebaseError && (error.status === 409 || error.status === 412))
-						: error instanceof BlobPreconditionFailedError ||
-							(error instanceof VercelBlobError &&
-								(error.status === 409 ||
-									error.status === 412 ||
-									/already exists|precondition|etag/i.test(error.message)));
-					if (!isCasConflict || attempt === MAX_CAS_RETRIES) {
-						this.pendingVoiceOps = [...voiceOps, ...this.pendingVoiceOps];
-						this.pendingCallOps = [...callOps, ...this.pendingCallOps];
-						this.pendingPresenceOps = [...presenceOps, ...this.pendingPresenceOps];
-						this.pendingEvents = [...eventOps, ...this.pendingEvents];
-						this.dirty = true;
-						Logger.warn({error, attempt}, '[SYNC Realtime] Failed to flush realtime snapshot; queued for retry');
-						this.scheduleBackgroundFlush(100);
-						return;
-					}
-					await sleep(10 + attempt * 15 + Math.floor(Math.random() * 12));
-				}
+			} finally {
+				this.clearInFlightOps();
 			}
 		}
 	}

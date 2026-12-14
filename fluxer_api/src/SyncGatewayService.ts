@@ -185,8 +185,13 @@ export class SyncGatewayService extends NoopGatewayService {
 		} else {
 			const call = this.bus.getCall(existing.channelId);
 			if (call) {
-				call.voice_states = call.voice_states.filter((vs) => vs.user_id !== existing.userId);
-				if (call.voice_states.length === 0) {
+				const remainingUserIds = new Set(
+					this.bus.getChannelVoiceStates(existing.channelId).map((vs) => vs.userId),
+				);
+				call.voice_states = call.voice_states.filter(
+					(vs) => vs.user_id !== existing.userId && remainingUserIds.has(vs.user_id),
+				);
+				if (call.voice_states.length === 0 && call.ringing.length === 0) {
 					this.bus.deleteCall(existing.channelId);
 					this.bus.publishEvent({
 						target: {kind: 'users', userIds: call.recipients},
