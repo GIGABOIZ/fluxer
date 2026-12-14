@@ -473,18 +473,18 @@ export class SyncRealtimeBus {
 		}
 	}
 
-	async syncFromRemote(force = false): Promise<void> {
+	async syncFromRemote(force = false, bypassFreshness = false): Promise<void> {
 		if (!this.isRemoteSyncEnabled()) {
 			return;
 		}
 		const freshnessMs = this.getReadFreshnessMs(this.isRealtimeHot());
-		if (!force && Date.now() - this.lastSyncedAt < freshnessMs) {
+		if (!force && !bypassFreshness && Date.now() - this.lastSyncedAt < freshnessMs) {
 			return;
 		}
 		if (this.syncInFlight) {
 			const wasForced = this.syncInFlightForced;
 			await this.syncInFlight;
-			if (!force || wasForced) {
+			if ((!force && !bypassFreshness) || wasForced) {
 				return;
 			}
 		}
@@ -841,6 +841,23 @@ export class SyncRealtimeBus {
 			if (sub.userId === userId) return true;
 		}
 		return false;
+	}
+
+	getRecentEventsForTarget(params: {userId: string; guildIds: ReadonlySet<string>}): Array<SyncRealtimeEvent> {
+		const now = Date.now();
+		return this.recentEvents
+			.filter((event) => {
+				if (isEventExpired(event, now)) return false;
+				if (event.target.kind === 'user') return event.target.userId === params.userId;
+				if (event.target.kind === 'users') return event.target.userIds.includes(params.userId);
+				return params.guildIds.has(event.target.guildId);
+			})
+			.sort((a, b) => a.createdAt - b.createdAt || a.seq - b.seq);
+	}
+
+	getRecentEventIds(): Array<string> {
+		const now = Date.now();
+		return this.recentEvents.filter((event) => !isEventExpired(event, now)).map((event) => event.id);
 	}
 
 	async flushPendingWrites(): Promise<void> {

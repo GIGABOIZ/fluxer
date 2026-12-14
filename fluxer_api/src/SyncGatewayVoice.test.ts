@@ -85,6 +85,25 @@ vi.mock('@app/api/middleware/ServiceMiddleware', () => ({
 					user_settings: {status: 'online', custom_status: null},
 				};
 			}
+			if (token === 'valid-user-b') {
+				return {
+					user: {
+						id: '1002',
+						username: 'userb',
+						discriminator: '0000',
+						avatar: null,
+						avatar_color: null,
+						global_name: 'User B',
+						bot: false,
+						system: false,
+						flags: 0,
+					},
+					guilds: [],
+					relationships: [],
+					private_channels: [{id: '9001', recipients: [{id: '1001'}]}],
+					user_settings: {status: 'online', custom_status: null},
+				};
+			}
 			throw new Error('Invalid token');
 		}),
 	})),
@@ -113,7 +132,7 @@ vi.mock('@app/api/channel/repositories/ChannelDataRepository', () => ({
 	},
 }));
 
-import {attachSyncGatewayServer, type SyncGatewayRuntimeHandle} from '@app/SyncGatewayServer';
+import {attachSyncGatewayServer, handleSyncGatewayHttpRequest, type SyncGatewayRuntimeHandle} from '@app/SyncGatewayServer';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncRealtimeBus} from '@app/SyncRealtimeBus';
 
@@ -493,5 +512,144 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 		expect([...eventsA, ...eventsB].some((e) => e.event === 'CALL_DELETE')).toBe(true);
 		busA.unsubscribe(subA);
 		busB.unsubscribe(subB);
+	});
+
+	it('delivers IDENTIFY, VOICE_STATE_UPDATE, mute, VOICE_SIGNAL, and HEARTBEAT across instances over HTTP gateway', async () => {
+		const {createChannelID} = await import('@app/api/BrandedTypes');
+		remoteState.snapshot = null;
+		remoteState.etag = 'etag-http-1';
+		const busA = new SyncRealtimeBus();
+		const busB = new SyncRealtimeBus();
+		const runtimeA: SyncGatewayRuntimeHandle = {
+			bus: busA,
+			gatewayService: new SyncGatewayService(busA),
+			ensureReady: async () => {},
+			flushPersistence: async () => {
+				await busA.flushPendingWrites();
+			},
+		};
+		const runtimeB: SyncGatewayRuntimeHandle = {
+			bus: busB,
+			gatewayService: new SyncGatewayService(busB),
+			ensureReady: async () => {},
+			flushPersistence: async () => {
+				await busB.flushPendingWrites();
+			},
+		};
+
+		const postJson = async (runtime: SyncGatewayRuntimeHandle, path: string, body: unknown) => {
+			const req = new Request(`https://sync.example${path}`, {
+				method: 'POST',
+				headers: {'Content-Type': 'application/json'},
+				body: JSON.stringify(body),
+			});
+			const res = await handleSyncGatewayHttpRequest(req, runtime);
+			expect(res).not.toBeNull();
+			return res!.status === 204 ? null : ((await res!.json()) as Record<string, unknown>);
+		};
+
+		const idA = (await postJson(runtimeA, '/gateway/http/send', {
+			payload: {op: 2, d: {token: 'valid-user-a'}},
+		}))!;
+		expect(idA.ok).toBe(true);
+		expect(typeof idA.httpToken).toBe('string');
+		expect((idA.frames as Array<{t?: string}>).some((f) => f.t === 'READY')).toBe(true);
+
+		const idB = (await postJson(runtimeB, '/gateway/http/send', {
+			payload: {op: 2, d: {token: 'valid-user-b'}},
+		}))!;
+		expect(idB.ok).toBe(true);
+		expect(typeof idB.httpToken).toBe('string');
+
+		const joinA = (await postJson(runtimeA, '/gateway/http/send', {
+			httpToken: idA.httpToken,
+			seq: idA.seq,
+			payload: {
+				op: 4,
+				d: {channel_id: '9001', guild_id: null, self_mute: false, self_deaf: false, self_video: false, p2p: true},
+			},
+		}))!;
+		const vsuA = (joinA.frames as Array<{t?: string; d?: {connection_id?: string}}>).find(
+			(f) => f.t === 'VOICE_SERVER_UPDATE',
+		);
+		expect(vsuA?.d?.connection_id).toBeTruthy();
+		await runtimeA.gatewayService.createCall(createChannelID(9001n), 'msg-http-call', 'automatic', ['1002'], ['1001', '1002']);
+
+		const joinB = (await postJson(runtimeB, '/gateway/http/send', {
+			httpToken: idB.httpToken,
+			seq: idB.seq,
+			payload: {
+				op: 4,
+				d: {channel_id: '9001', guild_id: null, self_mute: false, self_deaf: false, self_video: false, p2p: true},
+			},
+		}))!;
+		const vsuB = (joinB.frames as Array<{t?: string; d?: {connection_id?: string}}>).find(
+			(f) => f.t === 'VOICE_SERVER_UPDATE',
+		);
+		expect(vsuB?.d?.connection_id).toBeTruthy();
+
+		// B mutes on runtimeB -> A polls runtimeA and receives self_mute: true + VOICE_SIGNAL
+		await postJson(runtimeB, '/gateway/http/send', {
+			httpToken: idB.httpToken,
+			seq: joinB.seq,
+			payloads: [
+				{
+					op: 4,
+					d: {
+						channel_id: '9001',
+						guild_id: null,
+						self_mute: true,
+						self_deaf: false,
+						self_video: false,
+						connection_id: vsuB!.d!.connection_id,
+					},
+				},
+				{
+					op: 13,
+					d: {
+						channel_id: '9001',
+						guild_id: null,
+						to: vsuA!.d!.connection_id,
+						data: {t: 'tracks', v: 1, tracks: [{src: 'microphone', sid: 's1', m: true}]},
+					},
+				},
+			],
+		});
+
+		const hbA = (await postJson(runtimeA, '/gateway/http/send', {
+			httpToken: idA.httpToken,
+			seq: joinA.seq,
+			payload: {op: 1, d: 1},
+		}))!;
+		expect((hbA.frames as Array<{op?: number}>).some((f) => f.op === 11)).toBe(true);
+
+		const pollA = (await postJson(runtimeA, '/gateway/http/poll', {
+			httpToken: idA.httpToken,
+			deliveredIds: idA.deliveredIds ?? [],
+			seq: hbA.seq,
+			waitMs: 500,
+		}))!;
+		const framesA = pollA.frames as Array<{t?: string; d?: Record<string, unknown>}>;
+		expect(
+			framesA.some((f) => f.t === 'VOICE_STATE_UPDATE' && f.d?.user_id === '1002' && f.d?.self_mute === true),
+		).toBe(true);
+		expect(framesA.some((f) => f.t === 'VOICE_SIGNAL' && f.d?.user_id === '1002')).toBe(true);
+
+		await postJson(runtimeA, '/gateway/http/disconnect', {httpToken: idA.httpToken, code: 1000});
+		const pollB = (await postJson(runtimeB, '/gateway/http/poll', {
+			httpToken: idB.httpToken,
+			deliveredIds: idB.deliveredIds ?? [],
+			seq: joinB.seq,
+			waitMs: 500,
+		}))!;
+		const framesB = pollB.frames as Array<{t?: string; d?: Record<string, unknown>}>;
+		expect(
+			framesB.some(
+				(f) =>
+					f.t === 'CALL_UPDATE' &&
+					Array.isArray(f.d?.voice_states) &&
+					!(f.d.voice_states as Array<{user_id?: string}>).some((vs) => vs.user_id === '1001'),
+			),
+		).toBe(true);
 	});
 });

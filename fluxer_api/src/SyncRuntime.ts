@@ -50,6 +50,7 @@ import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {TestMediaService} from '@app/api/test/TestMediaService';
 import type {HonoApp, HonoEnv} from '@app/api/types/HonoEnv';
 import {SyncUsersServiceClient} from '@app/SyncInProcessServices';
+import {handleSyncGatewayHttpRequest} from '@app/SyncGatewayServer';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
 import {SyncRealtimeBus} from '@app/SyncRealtimeBus';
@@ -564,6 +565,11 @@ export class SyncRuntime {
 				},
 			});
 			return res;
+		}
+
+		const gatewayHttpResponse = await handleSyncGatewayHttpRequest(request, this);
+		if (gatewayHttpResponse) {
+			return withCorsHeaders(gatewayHttpResponse, reqOrigin);
 		}
 
 		let response = await this.app.fetch(forwardReq, env as Record<string, unknown> | undefined);

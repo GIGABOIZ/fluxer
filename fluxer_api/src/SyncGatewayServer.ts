@@ -25,7 +25,9 @@ import {GatewayCloseCodes, GatewayErrorCodes, GatewayOpcodes} from '@fluxer/cons
 import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
 interface SocketState {
-	ws: WebSocket;
+	send: (payload: Record<string, unknown>) => void;
+	close: (code: number, reason: string) => void;
+	subscribeToBus: boolean;
 	socketToken: string;
 	sessionId: string;
 	userId: string | null;
@@ -40,6 +42,7 @@ interface SocketState {
 	reconnectTimer: NodeJS.Timeout | null;
 	subscriber: SyncGatewaySubscriber | null;
 	messageChain: Promise<void>;
+	preBindEventIds?: Array<string>;
 }
 
 const pendingCloseCleanupTimers = new Map<string, NodeJS.Timeout>();
@@ -78,7 +81,7 @@ function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
 
 function sendDispatch(state: SocketState, event: string, data: unknown): void {
 	state.seq += 1;
-	sendJson(state.ws, {
+	state.send({
 		op: GatewayOpcodes.DISPATCH,
 		s: state.seq,
 		t: event,
@@ -86,8 +89,8 @@ function sendDispatch(state: SocketState, event: string, data: unknown): void {
 	});
 }
 
-function sendGatewayError(ws: WebSocket, code: string, message: string): void {
-	sendJson(ws, {
+function sendGatewayError(state: SocketState, code: string, message: string): void {
+	state.send({
 		op: GatewayOpcodes.GATEWAY_ERROR,
 		d: {code, message},
 	});
@@ -221,23 +224,24 @@ async function establishSessionBinding(
 ): Promise<void> {
 	const token = typeof d.token === 'string' ? d.token.trim() : '';
 	if (!token) {
-		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Missing authentication token');
+		state.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Missing authentication token');
 		return;
 	}
 
 	const requestedSessionId = typeof d.session_id === 'string' ? d.session_id.trim() : '';
 	if (mode === 'resume' && !requestedSessionId) {
-		sendJson(state.ws, {op: GatewayOpcodes.INVALID_SESSION, d: false});
+		state.send({op: GatewayOpcodes.INVALID_SESSION, d: false});
 		return;
 	}
 
 	const sessionData = await authenticateSessionToken(state, token);
 	if (!sessionData) {
-		state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Authentication failed');
+		state.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Authentication failed');
 		return;
 	}
 
 	await runtime.bus.syncFromRemote(true);
+	state.preBindEventIds = runtime.bus.getRecentEventIds();
 
 	const sessionUser = sessionData.user as Record<string, unknown> & {id: string};
 	const uidStr = sessionUser.id;
@@ -336,12 +340,14 @@ async function establishSessionBinding(
 				sessionIdHashes.length === 0 ||
 				(state.sessionIdHashBase64 && sessionIdHashes.includes(state.sessionIdHashBase64))
 			) {
-				state.ws.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Session terminated');
+				state.close(GatewayCloseCodes.AUTHENTICATION_FAILED, 'Session terminated');
 			}
 		},
 	};
-	state.subscriber = subscriber;
-	runtime.bus.subscribe(subscriber);
+	if (state.subscribeToBus) {
+		state.subscriber = subscriber;
+		runtime.bus.subscribe(subscriber);
+	}
 
 	const userRepo = getUserRepository();
 	const userPartial: Record<string, unknown> = {
@@ -464,7 +470,7 @@ async function handleVoiceStateUpdate(
 	d: Record<string, unknown>,
 ): Promise<void> {
 	if (!state.userId) {
-		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_USER_MISMATCH, 'Not authenticated');
+		sendGatewayError(state, GatewayErrorCodes.VOICE_USER_MISMATCH, 'Not authenticated');
 		return;
 	}
 	await runtime.bus.syncFromRemote(true);
@@ -480,14 +486,14 @@ async function handleVoiceStateUpdate(
 	try {
 		channelId = createChannelID(BigInt(rawChannelId));
 	} catch {
-		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_CHANNEL_ID, 'Invalid channel ID');
+		sendGatewayError(state, GatewayErrorCodes.VOICE_INVALID_CHANNEL_ID, 'Invalid channel ID');
 		return;
 	}
 
 	const channelRepo = new ChannelDataRepository();
 	const channel = await channelRepo.findUnique(channelId);
 	if (!channel) {
-		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_CHANNEL_NOT_FOUND, 'Unknown channel');
+		sendGatewayError(state, GatewayErrorCodes.VOICE_CHANNEL_NOT_FOUND, 'Unknown channel');
 		return;
 	}
 
@@ -497,13 +503,13 @@ async function handleVoiceStateUpdate(
 
 	if (resolvedGuildId) {
 		if (rawGuildId && rawGuildId !== resolvedGuildId) {
-			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_GUILD_ID, 'Guild mismatch for channel');
+			sendGatewayError(state, GatewayErrorCodes.VOICE_INVALID_GUILD_ID, 'Guild mismatch for channel');
 			return;
 		}
 		const guildId = channel.guildId as GuildID;
 		const isMember = await runtime.gatewayService.hasGuildMember({guildId, userId: uid});
 		if (!isMember) {
-			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_MEMBER_NOT_FOUND, 'Not a member of this guild');
+			sendGatewayError(state, GatewayErrorCodes.VOICE_MEMBER_NOT_FOUND, 'Not a member of this guild');
 			return;
 		}
 		const canConnect = await runtime.gatewayService.checkPermission({
@@ -513,18 +519,18 @@ async function handleVoiceStateUpdate(
 			permission: Permissions.VIEW_CHANNEL | Permissions.CONNECT,
 		});
 		if (!canConnect) {
-			sendGatewayError(state.ws, GatewayErrorCodes.VOICE_PERMISSION_DENIED, 'Missing voice connect permission');
+			sendGatewayError(state, GatewayErrorCodes.VOICE_PERMISSION_DENIED, 'Missing voice connect permission');
 			return;
 		}
 		const memberLookup = await runtime.gatewayService.getGuildMember({guildId, userId: uid});
 		memberData = memberLookup.memberData;
 	} else if (channel.type === ChannelTypes.DM || channel.type === ChannelTypes.GROUP_DM) {
 		if (!channel.recipientIds.has(uid)) {
-			sendGatewayError(state.ws, GatewayErrorCodes.DM_NOT_RECIPIENT, 'Not a participant of this conversation');
+			sendGatewayError(state, GatewayErrorCodes.DM_NOT_RECIPIENT, 'Not a participant of this conversation');
 			return;
 		}
 	} else {
-		sendGatewayError(state.ws, GatewayErrorCodes.VOICE_INVALID_CHANNEL_TYPE, 'Unsupported voice channel type');
+		sendGatewayError(state, GatewayErrorCodes.VOICE_INVALID_CHANNEL_TYPE, 'Unsupported voice channel type');
 		return;
 	}
 
@@ -826,6 +832,496 @@ async function handleGuildMemberRequest(
 	}
 }
 
+async function dispatchGatewayClientOp(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	op: number | undefined,
+	d: Record<string, unknown>,
+): Promise<boolean> {
+	switch (op) {
+		case GatewayOpcodes.HEARTBEAT:
+			if (state.userId && state.activeVoiceChannelId) {
+				const activeVoice = runtime.bus.getVoiceStateByChannelUser(state.activeVoiceChannelId, state.userId);
+				if (activeVoice && Date.now() - activeVoice.joinedAt > 60_000) {
+					runtime.bus.setVoiceState({
+						...activeVoice,
+						joinedAt: Date.now(),
+					});
+					schedulePersistenceFlush(runtime);
+				}
+			}
+			return false;
+		case GatewayOpcodes.IDENTIFY:
+			await handleIdentify(runtime, state, d);
+			return false;
+		case GatewayOpcodes.RESUME:
+			await handleResume(runtime, state, d);
+			return false;
+		case GatewayOpcodes.PRESENCE_UPDATE: {
+			if (!state.userId) return false;
+			const status = typeof d.status === 'string' ? d.status : 'online';
+			const afk = Boolean(d.afk);
+			const customStatus = d.custom_status ?? null;
+			runtime.bus.setPresence({
+				userId: state.userId,
+				status,
+				afk,
+				customStatus,
+				updatedAt: Date.now(),
+			});
+			const user = await getUserRepository().findUnique(createUserID(BigInt(state.userId)));
+			if (user) {
+				await broadcastPresenceToPeers({
+					bus: runtime.bus,
+					state,
+					userPartial: {
+						id: user.id.toString(),
+						username: user.username,
+						discriminator: user.discriminator.toString().padStart(4, '0'),
+						avatar: user.avatarHash ?? null,
+						avatar_color: user.avatarColor ?? null,
+						global_name: user.globalName ?? null,
+						bot: user.isBot,
+						system: user.isSystem,
+						flags: Number(user.flags ?? 0n),
+					},
+					status,
+					afk,
+					customStatus,
+				});
+				return true;
+			}
+			return false;
+		}
+		case GatewayOpcodes.VOICE_STATE_UPDATE:
+			await handleVoiceStateUpdate(runtime, state, d);
+			return true;
+		case GatewayOpcodes.VOICE_SIGNAL:
+			await handleVoiceSignal(runtime, state, d);
+			return true;
+		case GatewayOpcodes.REQUEST_GUILD_MEMBERS:
+		case GatewayOpcodes.LAZY_REQUEST:
+			await handleGuildMemberRequest(runtime, state, op, d);
+			return false;
+		default:
+			return false;
+	}
+}
+
+interface HttpGatewayTokenClaims {
+	u: string;
+	s: string;
+	h: string | null;
+	g: Array<string>;
+	f: Array<string>;
+	exp: number;
+}
+
+const HTTP_GATEWAY_TOKEN_TTL_MS = 12 * 60 * 60_000;
+const HTTP_GATEWAY_MAX_POLL_WAIT_MS = 8000;
+
+function getHttpGatewaySigningKey(): Buffer {
+	const seed =
+		process.env.SYNC_SECRET_SEED?.trim() ||
+		process.env.BLOB_READ_WRITE_TOKEN?.trim() ||
+		process.env.FIREBASE_DATABASE_URL?.trim() ||
+		process.env.VERCEL_PROJECT_ID?.trim() ||
+		'sync-local-dev-deterministic-seed';
+	return crypto.createHmac('sha256', seed).update('sync:http-gateway-v1').digest();
+}
+
+function signHttpGatewayToken(claims: Omit<HttpGatewayTokenClaims, 'exp'>): string {
+	const full: HttpGatewayTokenClaims = {...claims, exp: Date.now() + HTTP_GATEWAY_TOKEN_TTL_MS};
+	const payloadB64 = Buffer.from(JSON.stringify(full), 'utf8').toString('base64url');
+	const sig = crypto.createHmac('sha256', getHttpGatewaySigningKey()).update(payloadB64).digest('base64url');
+	return `${payloadB64}.${sig}`;
+}
+
+function verifyHttpGatewayToken(rawToken: unknown): HttpGatewayTokenClaims | null {
+	if (typeof rawToken !== 'string' || !rawToken.includes('.')) return null;
+	const [payloadB64, sigB64] = rawToken.split('.');
+	if (!payloadB64 || !sigB64) return null;
+	const expectedSig = crypto
+		.createHmac('sha256', getHttpGatewaySigningKey())
+		.update(payloadB64)
+		.digest('base64url');
+	if (
+		sigB64.length !== expectedSig.length ||
+		!crypto.timingSafeEqual(Buffer.from(sigB64), Buffer.from(expectedSig))
+	) {
+		return null;
+	}
+	try {
+		const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as HttpGatewayTokenClaims;
+		if (
+			typeof parsed.u !== 'string' ||
+			typeof parsed.s !== 'string' ||
+			!Array.isArray(parsed.g) ||
+			!Array.isArray(parsed.f) ||
+			typeof parsed.exp !== 'number' ||
+			Date.now() > parsed.exp
+		) {
+			return null;
+		}
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+
+function jsonGatewayResponse(payload: unknown, status = 200): Response {
+	return new Response(JSON.stringify(payload), {
+		status,
+		headers: {
+			'Content-Type': 'application/json',
+			'Cache-Control': 'no-store',
+		},
+	});
+}
+
+export async function handleSyncGatewayHttpRequest(
+	request: Request,
+	runtime: SyncGatewayRuntimeHandle,
+): Promise<Response | null> {
+	const pathname = new URL(request.url).pathname.replace(/\/+$/, '');
+	if (!pathname.startsWith('/gateway/http/')) {
+		return null;
+	}
+	if (request.method !== 'POST') {
+		return jsonGatewayResponse({ok: false, error: 'Method not allowed'}, 405);
+	}
+
+	const rawText = await request.text().catch(() => '');
+	let body: Record<string, unknown> = {};
+	if (rawText.trim()) {
+		try {
+			body = JSON.parse(rawText) as Record<string, unknown>;
+		} catch {
+			return jsonGatewayResponse({ok: false, error: 'Invalid JSON body'}, 400);
+		}
+	}
+
+	const clientIp =
+		request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+		request.headers.get('x-real-ip')?.trim() ||
+		null;
+
+	if (pathname === '/gateway/http/send') {
+		const rawPayloads = Array.isArray(body.payloads)
+			? (body.payloads as Array<{op?: number; d?: Record<string, unknown>}>)
+			: body.payload && typeof body.payload === 'object'
+				? [body.payload as {op?: number; d?: Record<string, unknown>}]
+				: [];
+
+		const frames: Array<Record<string, unknown>> = [];
+		let closed: {code: number; reason: string} | null = null;
+		let claims = verifyHttpGatewayToken(body.httpToken);
+		const initialSeq = typeof body.seq === 'number' && Number.isFinite(body.seq) ? body.seq : 0;
+
+		const state: SocketState = {
+			send: (payload) => {
+				frames.push(payload);
+			},
+			close: (code, reason) => {
+				closed = {code, reason};
+			},
+			subscribeToBus: false,
+			socketToken: claims?.s ?? crypto.randomUUID(),
+			sessionId: claims?.s ?? crypto.randomUUID().replace(/-/g, ''),
+			userId: claims?.u ?? null,
+			sessionIdHashBase64: claims?.h ?? null,
+			guildIds: new Set(claims?.g ?? []),
+			friendIds: new Set(claims?.f ?? []),
+			seq: initialSeq,
+			clientIp,
+			activeVoiceChannelId: null,
+			activeVoiceGuildId: null,
+			activeVoiceConnectionId: null,
+			reconnectTimer: null,
+			subscriber: null,
+			messageChain: Promise.resolve(),
+		};
+
+		let issuedHttpToken: string | undefined;
+		let needsFlush = false;
+		let voiceHydrated = false;
+		const deliveredIds: Array<string> = [];
+
+		for (const item of rawPayloads) {
+			if (closed) break;
+			if (!item || typeof item !== 'object') continue;
+			const op = item.op;
+			const d = item.d && typeof item.d === 'object' ? (item.d as Record<string, unknown>) : {};
+
+			if (op === GatewayOpcodes.IDENTIFY || op === GatewayOpcodes.RESUME) {
+				await runtime.ensureReady();
+				await dispatchGatewayClientOp(runtime, state, op, d);
+				if (state.userId && !closed) {
+					claims = {
+						u: state.userId,
+						s: state.sessionId,
+						h: state.sessionIdHashBase64,
+						g: [...state.guildIds],
+						f: [...state.friendIds],
+						exp: Date.now() + HTTP_GATEWAY_TOKEN_TTL_MS,
+					};
+					issuedHttpToken = signHttpGatewayToken({
+						u: state.userId,
+						s: state.sessionId,
+						h: state.sessionIdHashBase64,
+						g: [...state.guildIds],
+						f: [...state.friendIds],
+					});
+					voiceHydrated = true;
+					needsFlush = true;
+					if (state.preBindEventIds) {
+						deliveredIds.push(...state.preBindEventIds);
+					}
+				}
+				continue;
+			}
+
+			if (!claims || !state.userId) {
+				closed = {code: GatewayCloseCodes.AUTHENTICATION_FAILED, reason: 'Invalid HTTP gateway session'};
+				break;
+			}
+
+			if (op === GatewayOpcodes.HEARTBEAT) {
+				frames.push({op: GatewayOpcodes.HEARTBEAT_ACK});
+				const activeVoice = runtime.bus.getUserActiveVoiceState(state.userId);
+				if (activeVoice && Date.now() - activeVoice.joinedAt > 60_000) {
+					runtime.bus.setVoiceState({...activeVoice, joinedAt: Date.now()});
+					needsFlush = true;
+				}
+				continue;
+			}
+
+			await runtime.ensureReady();
+			if (!voiceHydrated) {
+				if (!runtime.bus.getUserActiveVoiceState(state.userId)) {
+					await runtime.bus.syncFromRemote();
+				}
+				const existingVoice = runtime.bus.getUserActiveVoiceState(state.userId);
+				if (existingVoice) {
+					state.activeVoiceChannelId = existingVoice.channelId;
+					state.activeVoiceGuildId = existingVoice.guildId;
+					state.activeVoiceConnectionId = existingVoice.connectionId;
+				}
+				voiceHydrated = true;
+			}
+
+			const mutated = await dispatchGatewayClientOp(runtime, state, op, d);
+			if (mutated) needsFlush = true;
+		}
+
+		if (needsFlush) {
+			await flushPersistenceNow(runtime);
+		}
+
+		return jsonGatewayResponse({
+			ok: !closed,
+			frames,
+			closed,
+			seq: state.seq,
+			...(issuedHttpToken ? {httpToken: issuedHttpToken} : {}),
+			...(deliveredIds.length > 0 ? {deliveredIds} : {}),
+		});
+	}
+
+	if (pathname === '/gateway/http/poll') {
+		const claims = verifyHttpGatewayToken(body.httpToken);
+		if (!claims) {
+			return jsonGatewayResponse({
+				ok: false,
+				frames: [],
+				closed: {code: GatewayCloseCodes.AUTHENTICATION_FAILED, reason: 'Invalid HTTP gateway session'},
+			});
+		}
+
+		await runtime.ensureReady();
+		const deliveredSet = new Set(
+			Array.isArray(body.deliveredIds) ? (body.deliveredIds as Array<string>).slice(-400) : [],
+		);
+		let nextSeq = typeof body.seq === 'number' && Number.isFinite(body.seq) ? body.seq : 0;
+		const waitMs =
+			typeof body.waitMs === 'number' && Number.isFinite(body.waitMs)
+				? Math.min(Math.max(0, body.waitMs), HTTP_GATEWAY_MAX_POLL_WAIT_MS)
+				: HTTP_GATEWAY_MAX_POLL_WAIT_MS;
+		const guildIds = new Set(claims.g);
+		let guildChanged = false;
+		let closed: {code: number; reason: string} | null = null;
+		const frames: Array<Record<string, unknown>> = [];
+		const newDeliveredIds: Array<string> = [];
+
+		const drainPending = () => {
+			const events = runtime.bus.getRecentEventsForTarget({userId: claims.u, guildIds});
+			for (const evt of events) {
+				if (deliveredSet.has(evt.id)) continue;
+				deliveredSet.add(evt.id);
+				newDeliveredIds.push(evt.id);
+				if (evt.event === 'GUILD_CREATE') {
+					const gid = (evt.data as {id?: string} | null)?.id;
+					if (gid && !guildIds.has(gid)) {
+						guildIds.add(gid);
+						guildChanged = true;
+					}
+				} else if (evt.event === 'GUILD_DELETE') {
+					const gid = (evt.data as {id?: string} | null)?.id;
+					if (gid && guildIds.delete(gid)) {
+						guildChanged = true;
+					}
+				}
+				nextSeq += 1;
+				frames.push({
+					op: GatewayOpcodes.DISPATCH,
+					s: nextSeq,
+					t: evt.event,
+					d: evt.data,
+				});
+			}
+		};
+
+		await runtime.bus.syncFromRemote(false, true);
+		drainPending();
+
+		if (frames.length === 0 && waitMs > 0 && !request.signal.aborted) {
+			await new Promise<void>((resolve) => {
+				let done = false;
+				let waitTimer: NodeJS.Timeout | null = null;
+				let coalesceTimer: NodeJS.Timeout | null = null;
+
+				const finish = () => {
+					if (done) return;
+					done = true;
+					if (waitTimer) clearTimeout(waitTimer);
+					if (coalesceTimer) clearTimeout(coalesceTimer);
+					request.signal.removeEventListener('abort', onAbort);
+					runtime.bus.unsubscribe(tempSub);
+					resolve();
+				};
+				const onAbort = () => finish();
+
+				const tempSub: SyncGatewaySubscriber = {
+					sessionId: claims.s,
+					userId: claims.u,
+					guildIds,
+					addGuild: (gid: string) => {
+						if (!guildIds.has(gid)) {
+							guildIds.add(gid);
+							guildChanged = true;
+						}
+					},
+					removeGuild: (gid: string) => {
+						if (guildIds.delete(gid)) {
+							guildChanged = true;
+						}
+					},
+					onRealtimeEvent: (evt: SyncRealtimeEvent) => {
+						if (deliveredSet.has(evt.id)) return;
+						if (!coalesceTimer) {
+							coalesceTimer = setTimeout(finish, 12);
+						}
+					},
+					terminateIfMatches: (sessionIdHashes?: ReadonlyArray<string>) => {
+						if (!sessionIdHashes || sessionIdHashes.length === 0 || (claims.h && sessionIdHashes.includes(claims.h))) {
+							closed = {code: GatewayCloseCodes.AUTHENTICATION_FAILED, reason: 'Session terminated'};
+							finish();
+						}
+					},
+				};
+
+				runtime.bus.subscribe(tempSub);
+				request.signal.addEventListener('abort', onAbort, {once: true});
+				waitTimer = setTimeout(finish, waitMs);
+			});
+
+			if (!closed && !request.signal.aborted) {
+				drainPending();
+			}
+		}
+
+		const shouldRefreshToken = guildChanged || Date.now() > claims.exp - HTTP_GATEWAY_TOKEN_TTL_MS / 2;
+		const refreshedToken = shouldRefreshToken
+			? signHttpGatewayToken({
+					u: claims.u,
+					s: claims.s,
+					h: claims.h,
+					g: [...guildIds],
+					f: claims.f,
+				})
+			: undefined;
+
+		return jsonGatewayResponse({
+			ok: !closed,
+			frames,
+			closed,
+			seq: nextSeq,
+			deliveredIds: newDeliveredIds,
+			...(refreshedToken ? {httpToken: refreshedToken} : {}),
+		});
+	}
+
+	if (pathname === '/gateway/http/disconnect') {
+		const claims = verifyHttpGatewayToken(body.httpToken);
+		if (!claims) {
+			return new Response(null, {status: 204});
+		}
+		await runtime.ensureReady();
+		await runtime.bus.syncFromRemote(true);
+		const existingVoice = runtime.bus.getUserActiveVoiceState(claims.u);
+		const state: SocketState = {
+			send: () => {},
+			close: () => {},
+			subscribeToBus: false,
+			socketToken: claims.s,
+			sessionId: claims.s,
+			userId: claims.u,
+			sessionIdHashBase64: claims.h,
+			guildIds: new Set(claims.g),
+			friendIds: new Set(claims.f),
+			seq: 0,
+			clientIp,
+			activeVoiceChannelId: existingVoice?.sessionId === claims.s ? existingVoice.channelId : null,
+			activeVoiceGuildId: existingVoice?.sessionId === claims.s ? existingVoice.guildId : null,
+			activeVoiceConnectionId: existingVoice?.sessionId === claims.s ? existingVoice.connectionId : null,
+			reconnectTimer: null,
+			subscriber: null,
+			messageChain: Promise.resolve(),
+		};
+		if (state.activeVoiceChannelId) {
+			await leaveActiveVoice(runtime, state);
+		}
+		if (!runtime.bus.hasLocalSubscriber(claims.u)) {
+			runtime.bus.deletePresence(claims.u);
+			const user = await getUserRepository().findUnique(createUserID(BigInt(claims.u))).catch(() => null);
+			if (user) {
+				await broadcastPresenceToPeers({
+					bus: runtime.bus,
+					state,
+					userPartial: {
+						id: user.id.toString(),
+						username: user.username,
+						discriminator: user.discriminator.toString().padStart(4, '0'),
+						avatar: user.avatarHash ?? null,
+						avatar_color: user.avatarColor ?? null,
+						global_name: user.globalName ?? null,
+						bot: user.isBot,
+						system: user.isSystem,
+						flags: Number(user.flags ?? 0n),
+					},
+					status: 'offline',
+					afk: false,
+					customStatus: null,
+				});
+			}
+			await flushPersistenceNow(runtime);
+		}
+		return new Response(null, {status: 204});
+	}
+
+	return null;
+}
+
 export function attachSyncGatewayServer(params: {
 	server: http.Server;
 	runtime: SyncGatewayRuntimeHandle;
@@ -857,7 +1353,9 @@ export function attachSyncGatewayServer(params: {
 
 	wss.on('connection', async (ws, req) => {
 		const state: SocketState = {
-			ws,
+			send: (payload) => sendJson(ws, payload),
+			close: (code, reason) => ws.close(code, reason),
+			subscribeToBus: true,
 			socketToken: crypto.randomUUID(),
 			sessionId: crypto.randomUUID().replace(/-/g, ''),
 			userId: null,
@@ -914,77 +1412,10 @@ export function attachSyncGatewayServer(params: {
 				.then(async () => {
 					await ensureReadyOnce();
 					const d = msg.d && typeof msg.d === 'object' ? msg.d : {};
-					switch (msg.op) {
-						case GatewayOpcodes.HEARTBEAT:
-							if (state.userId && state.activeVoiceChannelId) {
-								const activeVoice = runtime.bus.getVoiceStateByChannelUser(
-									state.activeVoiceChannelId,
-									state.userId,
-								);
-								if (activeVoice && Date.now() - activeVoice.joinedAt > 5 * 60_000) {
-									runtime.bus.setVoiceState({
-										...activeVoice,
-										joinedAt: Date.now(),
-									});
-									schedulePersistenceFlush(runtime);
-								}
-							}
-							break;
-					case GatewayOpcodes.IDENTIFY:
-						await handleIdentify(runtime, state, d);
-						break;
-					case GatewayOpcodes.RESUME:
-						await handleResume(runtime, state, d);
-						break;
-					case GatewayOpcodes.PRESENCE_UPDATE: {
-						if (!state.userId) break;
-						const status = typeof d.status === 'string' ? d.status : 'online';
-						const afk = Boolean(d.afk);
-						const customStatus = d.custom_status ?? null;
-						runtime.bus.setPresence({
-							userId: state.userId,
-							status,
-							afk,
-							customStatus,
-							updatedAt: Date.now(),
-						});
-						const user = await getUserRepository().findUnique(createUserID(BigInt(state.userId)));
-						if (user) {
-							await broadcastPresenceToPeers({
-								bus: runtime.bus,
-								state,
-								userPartial: {
-									id: user.id.toString(),
-									username: user.username,
-									discriminator: user.discriminator.toString().padStart(4, '0'),
-									avatar: user.avatarHash ?? null,
-									avatar_color: user.avatarColor ?? null,
-									global_name: user.globalName ?? null,
-									bot: user.isBot,
-									system: user.isSystem,
-									flags: Number(user.flags ?? 0n),
-								},
-								status,
-								afk,
-								customStatus,
-							});
-							schedulePersistenceFlush(runtime);
-						}
-						break;
+					const shouldFlushPresence = await dispatchGatewayClientOp(runtime, state, msg.op, d);
+					if (msg.op === GatewayOpcodes.PRESENCE_UPDATE && shouldFlushPresence) {
+						schedulePersistenceFlush(runtime);
 					}
-					case GatewayOpcodes.VOICE_STATE_UPDATE:
-						await handleVoiceStateUpdate(runtime, state, d);
-						break;
-					case GatewayOpcodes.VOICE_SIGNAL:
-						await handleVoiceSignal(runtime, state, d);
-						break;
-					case GatewayOpcodes.REQUEST_GUILD_MEMBERS:
-					case GatewayOpcodes.LAZY_REQUEST:
-						await handleGuildMemberRequest(runtime, state, msg.op, d);
-						break;
-					default:
-						break;
-				}
 				})
 				.catch((error) => {
 					Logger.error({error, op: msg.op}, '[SYNC Gateway] Message handling error');

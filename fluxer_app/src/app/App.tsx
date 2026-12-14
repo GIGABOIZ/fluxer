@@ -239,6 +239,11 @@ export const AppWrapper = observer(({children}: AppWrapperProps) => {
 	const hasIncomingCallSignal = CallState.calls.size > 0 || MockIncomingCall.mockCall != null;
 	const [incomingCallEverSeen, setIncomingCallEverSeen] = useState(hasIncomingCallSignal);
 	useEffect(() => {
+		if (!isAuthLayout) {
+			void LoadableIncomingCallManager.preload();
+		}
+	}, [isAuthLayout]);
+	useEffect(() => {
 		if (hasIncomingCallSignal) {
 			setIncomingCallEverSeen(true);
 		}
