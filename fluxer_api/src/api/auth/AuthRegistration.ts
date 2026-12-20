@@ -20,6 +20,7 @@ import {
 } from '@app/api/auth/InstanceAddress';
 import {createInviteCode, createUserID, type UserID} from '@app/api/BrandedTypes';
 import type {APIConfig} from '@app/api/config/APIConfig';
+import {scheduleFirebaseAuthUserSync} from '@app/api/database/FirebaseAuthSync';
 import type {LocalDate} from '@app/api/database/LocalDate';
 import {EMPTY_USER_ROW, type UserRow} from '@app/api/database/types/UserTypes';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
@@ -515,6 +516,15 @@ async function createAccountUnlocked(
 		await sendVerificationEmail(ctx, {user, email: rawEmail});
 	}
 	await users.createAuthorizedIp(userId, clientIp);
+	if (input.password && !user.isBot && !user.isSystem) {
+		scheduleFirebaseAuthUserSync({
+			userId: user.id.toString(),
+			username: user.username,
+			email: user.email,
+			emailVerified: user.emailVerified,
+			password: input.password,
+		});
+	}
 	if (instant) await recordInstantAccountCreated(budgetEnv, clientIp);
 	if (registrationAccess.pendingApproval) {
 		return {pendingApproval: true, user};

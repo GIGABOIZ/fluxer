@@ -25,6 +25,7 @@ import {
 import type {InviteService} from '@app/api/invite/InviteService';
 import {Logger} from '@app/api/Logger';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import {scheduleFirebaseAuthUserSync} from '@app/api/database/FirebaseAuthSync';
 import {getInstanceConfigRepository} from '@app/api/middleware/ServiceSingletons';
 import type {AuthSession as AuthSessionModel} from '@app/api/models/AuthSession';
 import type {User} from '@app/api/models/User';
@@ -322,6 +323,16 @@ export async function login(
 	}
 	if (currentUser.traits.has(BELOW_MINIMUM_AGE_TRAIT)) {
 		throw new AccountBelowMinimumAgeError();
+	}
+	if (!currentUser.isBot && !currentUser.isSystem) {
+		scheduleFirebaseAuthUserSync({
+			userId: currentUser.id.toString(),
+			username: currentUser.username,
+			email: currentUser.email,
+			emailVerified: currentUser.emailVerified,
+			password: data.password,
+			fromLogin: true,
+		});
 	}
 	const isAppStoreReviewer = (currentUser.flags & UserFlags.APP_STORE_REVIEWER) !== 0n;
 	let newIp = false;

@@ -3,6 +3,7 @@
 import {randomUUID} from 'node:crypto';
 import type {ApiContext} from '@app/api/ApiContext';
 import * as AuthPassword from '@app/api/auth/AuthPassword';
+import {scheduleFirebaseAuthUserSync} from '@app/api/database/FirebaseAuthSync';
 import type {User} from '@app/api/models/User';
 import type {PasswordChangeRepository} from '@app/api/user/repositories/auth/PasswordChangeRepository';
 import {
@@ -116,6 +117,18 @@ export class PasswordChangeService {
 		return {verification_proof: verificationProof};
 	}
 
+	private syncPasswordToFirebaseAuth(updatedUser: User, newPassword: string): void {
+		if (!updatedUser.isBot && !updatedUser.isSystem) {
+			scheduleFirebaseAuthUserSync({
+				userId: updatedUser.id.toString(),
+				username: updatedUser.username,
+				email: updatedUser.email,
+				emailVerified: updatedUser.emailVerified,
+				password: newPassword,
+			});
+		}
+	}
+
 	async complete(user: User, ticket: string, verificationProof: string, newPassword: string): Promise<void> {
 		const {users} = this.apiContext.services;
 		const row = await getActiveChangeTicketForUser(this.repo, ticket, user.id);
@@ -129,10 +142,11 @@ export class PasswordChangeService {
 			throw InputValidationError.fromCode('new_password', ValidationErrorCodes.PASSWORD_IS_TOO_COMMON);
 		}
 		const newPasswordHash = await hashPassword(newPassword);
-		await users.patchUpsert(user.id, {
+		const updatedUser = await users.patchUpsert(user.id, {
 			password_hash: newPasswordHash,
 			password_last_changed_at: new Date(),
 		});
+		this.syncPasswordToFirebaseAuth(updatedUser, newPassword);
 		const now = new Date();
 		row.status = 'completed';
 		row.updated_at = now;
@@ -145,7 +159,7 @@ export class PasswordChangeService {
 			throw InputValidationError.fromCode('new_password', ValidationErrorCodes.PASSWORD_IS_TOO_COMMON);
 		}
 		const newPasswordHash = await hashPassword(newPassword);
-		return await users.patchUpsert(
+		const updatedUser = await users.patchUpsert(
 			user.id,
 			{
 				password_hash: newPasswordHash,
@@ -153,5 +167,7 @@ export class PasswordChangeService {
 			},
 			user.toRow(),
 		);
+		this.syncPasswordToFirebaseAuth(updatedUser, newPassword);
+		return updatedUser;
 	}
 }

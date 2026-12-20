@@ -186,6 +186,33 @@ export function resolveFirebaseBackendConfig(): FirebaseBackendConfig | null {
 	return null;
 }
 
+export function resolveFirebaseProjectId(config?: FirebaseBackendConfig | null): string | null {
+	const cfg = config ?? resolveFirebaseBackendConfig();
+	const serviceAccount = cfg?.serviceAccount ?? resolveFirebaseServiceAccount();
+	const explicit = (
+		process.env.FIREBASE_PROJECT_ID ||
+		process.env.FLUXER_FIREBASE_PROJECT_ID ||
+		process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+		process.env.GOOGLE_CLOUD_PROJECT ||
+		serviceAccount?.projectId ||
+		(cfg?.mode === 'firestore' ? cfg.projectId : '') ||
+		''
+	).trim();
+	if (explicit) return explicit;
+	if (cfg?.mode === 'rtdb') {
+		try {
+			const hostname = new URL(cfg.databaseUrl).hostname;
+			const rtdbDefaultMatch = hostname.match(/^([a-z0-9-]+)-default-rtdb\.(?:firebaseio\.com|firebasedatabase\.app)$/i);
+			if (rtdbDefaultMatch?.[1]) return rtdbDefaultMatch[1];
+			const legacyMatch = hostname.match(/^([a-z0-9-]+)\.firebaseio\.com$/i);
+			if (legacyMatch?.[1]) return legacyMatch[1];
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
 export function isFirebaseConfigured(): boolean {
 	return resolveFirebaseBackendConfig() !== null;
 }
@@ -199,8 +226,15 @@ interface TokenCacheEntry {
 let cachedToken: TokenCacheEntry | null = null;
 let inFlightToken: Promise<string> | null = null;
 
+const FIREBASE_OAUTH_SCOPES = [
+	'https://www.googleapis.com/auth/userinfo.email',
+	'https://www.googleapis.com/auth/firebase.database',
+	'https://www.googleapis.com/auth/datastore',
+	'https://www.googleapis.com/auth/identitytoolkit',
+];
+
 async function getOAuthAccessToken(sa: FirebaseServiceAccount): Promise<string> {
-	const cacheKey = `${sa.clientEmail}@${sa.tokenUri}`;
+	const cacheKey = `${sa.clientEmail}@${sa.tokenUri}|${FIREBASE_OAUTH_SCOPES.join(',')}`;
 	if (cachedToken && cachedToken.cacheKey === cacheKey && Date.now() < cachedToken.expiresAtMs - 60_000) {
 		return cachedToken.accessToken;
 	}
@@ -218,11 +252,7 @@ async function getOAuthAccessToken(sa: FirebaseServiceAccount): Promise<string> 
 				aud: sa.tokenUri,
 				iat: nowSec,
 				exp: nowSec + 3600,
-				scope: [
-					'https://www.googleapis.com/auth/userinfo.email',
-					'https://www.googleapis.com/auth/firebase.database',
-					'https://www.googleapis.com/auth/datastore',
-				].join(' '),
+				scope: FIREBASE_OAUTH_SCOPES.join(' '),
 			}),
 			'utf8',
 		).toString('base64url');
@@ -263,6 +293,12 @@ async function getOAuthAccessToken(sa: FirebaseServiceAccount): Promise<string> 
 	});
 
 	return inFlightToken;
+}
+
+export async function getFirebaseOAuthAccessToken(): Promise<string | null> {
+	const sa = resolveFirebaseServiceAccount();
+	if (!sa) return null;
+	return getOAuthAccessToken(sa);
 }
 
 async function buildRtdbUrl(

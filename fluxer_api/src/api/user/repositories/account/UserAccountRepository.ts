@@ -2,6 +2,10 @@
 
 import type {UserID} from '@app/api/BrandedTypes';
 import {Db, type DbOp} from '@app/api/database/CassandraTypes';
+import {
+	scheduleFirebaseAuthUserDelete,
+	scheduleFirebaseAuthUserSync,
+} from '@app/api/database/FirebaseAuthSync';
 import type {UserRow} from '@app/api/database/types/UserTypes';
 import {Logger} from '@app/api/Logger';
 import {User} from '@app/api/models/User';
@@ -109,6 +113,7 @@ export class UserAccountRepository {
 			await this.releasePreviousEmailIfChanged(previousData, updatedData);
 			await this.indexRepo.syncIndices(updatedData, previousData);
 			await this.searchRepo.indexUser(updatedUser);
+			this.syncFirebaseAuth(updatedUser, previousData ?? null);
 			return updatedUser;
 		} catch (error) {
 			if (!dataCommitted && emailClaim) {
@@ -195,6 +200,12 @@ export class UserAccountRepository {
 	async completeDeletion(user: User): Promise<void> {
 		const {updatedData} = await this.dataRepo.patchDeletion(user, {pending_deletion_at: Db.clear()}, 'complete');
 		await this.searchRepo.updateUser(new User(updatedData));
+		if (!user.isBot && !user.isSystem) {
+			scheduleFirebaseAuthUserDelete({
+				userId: user.id.toString(),
+				username: user.username,
+			});
+		}
 	}
 
 	async scrubDeletedUser(user: User): Promise<boolean> {
@@ -210,6 +221,20 @@ export class UserAccountRepository {
 			await this.emailOwnershipRepo.releaseEmail(user.email, user.id);
 		}
 		return true;
+	}
+
+	private syncFirebaseAuth(user: User, previousData: UserRow | null): void {
+		if (user.isBot || user.isSystem) {
+			return;
+		}
+		scheduleFirebaseAuthUserSync({
+			userId: user.id.toString(),
+			username: user.username,
+			email: user.email,
+			emailVerified: user.emailVerified,
+			previousUsername: previousData?.username ?? null,
+			previousEmail: previousData?.email ?? null,
+		});
 	}
 
 	private async patchAccount(
@@ -258,6 +283,20 @@ export class UserAccountRepository {
 				await this.indexRepo.syncIndices(updatedData, previousData);
 			}
 			await this.searchRepo.updateUser(updatedUser);
+			if (deletionTransition === 'anonymise') {
+				if (!updatedUser.isBot && !updatedUser.isSystem) {
+					scheduleFirebaseAuthUserDelete({
+						userId: updatedUser.id.toString(),
+						username: previousData?.username ?? null,
+					});
+				}
+			} else if (
+				patchData.username !== undefined ||
+				patchData.email !== undefined ||
+				patchData.email_verified !== undefined
+			) {
+				this.syncFirebaseAuth(updatedUser, previousData ?? null);
+			}
 			if (legacyHiddenProfileBadges(updatedData.flags ?? 0n, updatedData.premium_flags ?? 0).length > 0) {
 				return (await this.moveLegacyBadgeHideBits(userId, {mergeIntoHiddenList: false})) ?? updatedUser;
 			}
