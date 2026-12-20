@@ -170,7 +170,6 @@ const DEFAULT_STUN_URLS = [
 	'stun:stun1.l.google.com:19302',
 	'stun:stun2.l.google.com:19302',
 	'stun:stun.cloudflare.com:3478',
-	'stun:stun.cloudflare.com:3478?transport=tcp',
 ];
 
 function sleep(ms: number): Promise<void> {
@@ -213,13 +212,26 @@ export function resetSyncIceServerCachesForTest(): void {
 	meteredTurnCache = null;
 }
 
+function sanitizeStunUrl(url: string): string {
+	const trimmed = url.trim();
+	// W3C WebRTC rejects query params (like ?transport=tcp) on stun: URLs.
+	if (trimmed.toLowerCase().startsWith('stun:')) {
+		return trimmed.split('?')[0] ?? trimmed;
+	}
+	return trimmed;
+}
+
 function resolveStunUrls(): Array<string> {
 	const rawStun = process.env.FLUXER_VOICE_P2P_STUN_URLS?.trim();
 	const stunUrls = rawStun
-		? rawStun
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean)
+		? [
+				...new Set(
+					rawStun
+						.split(',')
+						.map(sanitizeStunUrl)
+						.filter(Boolean),
+				),
+			]
 		: DEFAULT_STUN_URLS;
 	return stunUrls.length > 0 ? stunUrls : [...DEFAULT_STUN_URLS];
 }

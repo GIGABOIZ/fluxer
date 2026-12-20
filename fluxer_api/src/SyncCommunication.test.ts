@@ -111,6 +111,9 @@ describe('SYNC real-time communication backend helpers', () => {
 		const stunOnly = resolveSyncIceServers('12345');
 		expect(stunOnly.length).toBeGreaterThanOrEqual(1);
 		expect(Array.isArray(stunOnly[0]?.urls)).toBe(true);
+		for (const u of stunOnly[0]!.urls as Array<string>) {
+			if (u.startsWith('stun:')) expect(u.includes('?')).toBe(false);
+		}
 
 		process.env.SYNC_TURN_URL = 'turn:turn.example.com:3478?transport=udp';
 		process.env.SYNC_TURN_SECRET = 'super-secret-turn';
