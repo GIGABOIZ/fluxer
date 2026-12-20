@@ -10,6 +10,7 @@ import {createAPIApp} from '@app/api/App';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
 import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
 import {isFirebaseConfigured} from '@app/api/database/FirebaseClient';
+import {scheduleLegacySyntheticCleanupOnce} from '@app/api/database/FirebaseAuthSync';
 import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
 import {PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
 import {VercelBlobQueryExecutor} from '@app/api/database/VercelBlobQueryExecutor';
@@ -476,6 +477,8 @@ export class SyncRuntime {
 					await repo.updateCaptchaConfig({provider: configuredCaptcha});
 				}
 			}
+
+			await scheduleLegacySyntheticCleanupOnce();
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Runtime] Default instance bootstrap completed with warnings');
 		}

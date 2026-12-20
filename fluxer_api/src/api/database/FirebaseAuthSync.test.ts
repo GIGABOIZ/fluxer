@@ -3,9 +3,10 @@
 import crypto from 'node:crypto';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-	buildFirebaseAuthEmail,
 	buildFirebaseUsernameUid,
+	cleanupLegacySyntheticFirebaseAuthUsersNow,
 	deleteUserFromFirebaseAuthNow,
+	normalizeRealFirebaseEmail,
 	syncUserToFirebaseAuthNow,
 } from '@app/api/database/FirebaseAuthSync';
 import {resolveFirebaseProjectId} from '@app/api/database/FirebaseClient';
@@ -66,6 +67,13 @@ function setupMockedIdentityToolkit(
 				? (JSON.parse(init.body) as Record<string, unknown>)
 				: {};
 		calls.push({url, body});
+
+		if (url.includes('/accounts:batchGet')) {
+			return new Response(JSON.stringify({users: [...accounts]}), {
+				status: 200,
+				headers: {'content-type': 'application/json'},
+			});
+		}
 
 		if (url.endsWith('/accounts:lookup')) {
 			const localIds = Array.isArray(body.localId) ? (body.localId as Array<string>) : [];
@@ -156,24 +164,17 @@ describe('FirebaseAuthSync', () => {
 		}
 	});
 
-	it('builds username-based Firebase UIDs and emails consistently', () => {
+	it('builds username-based Firebase UIDs and rejects fake @users.sync.app emails', () => {
 		expect(buildFirebaseUsernameUid('veronika007', '1581631043262959616')).toBe('veronika007');
 		expect(buildFirebaseUsernameUid('cool user!', '99')).toBe('cool_user_');
 		expect(buildFirebaseUsernameUid('   ', '99')).toBe('user_99');
 		expect(buildFirebaseUsernameUid('x'.repeat(129), '99')).toBe('user_99');
 
-		expect(buildFirebaseAuthEmail('GIGABOIZ', '123')).toEqual({
-			email: 'gigaboiz@users.sync.app',
-			isSynthetic: true,
-		});
-		expect(buildFirebaseAuthEmail('GIGABOIZ', '123', null, true)).toEqual({
-			email: 'gigaboiz+123@users.sync.app',
-			isSynthetic: true,
-		});
-		expect(buildFirebaseAuthEmail('GIGABOIZ', '123', '  real@gmail.com  ')).toEqual({
-			email: 'real@gmail.com',
-			isSynthetic: false,
-		});
+		expect(normalizeRealFirebaseEmail('  real@gmail.com  ')).toBe('real@gmail.com');
+		expect(normalizeRealFirebaseEmail('alice@outlook.com')).toBe('alice@outlook.com');
+		expect(normalizeRealFirebaseEmail('veronika007@users.sync.app')).toBeNull();
+		expect(normalizeRealFirebaseEmail('')).toBeNull();
+		expect(normalizeRealFirebaseEmail(null)).toBeNull();
 	});
 
 	it('resolves projectId from RTDB hostname when FIREBASE_PROJECT_ID is absent', () => {
@@ -183,7 +184,7 @@ describe('FirebaseAuthSync', () => {
 		expect(resolveFirebaseProjectId()).toBe('sync-84a53');
 	});
 
-	it('creates a Firebase Auth user keyed by username and mints identitytoolkit OAuth scope', async () => {
+	it('creates a username-only Firebase Auth user without fabricating an email', async () => {
 		const {accounts, calls, oauthScopes} = setupMockedIdentityToolkit();
 
 		const ok = await syncUserToFirebaseAuthNow({
@@ -198,28 +199,87 @@ describe('FirebaseAuthSync', () => {
 		expect(accounts[0]).toMatchObject({
 			localId: 'veronika007',
 			displayName: 'veronika007',
-			email: 'veronika007@users.sync.app',
 		});
+		expect(accounts[0]?.email).toBeUndefined();
 		expect(JSON.parse(accounts[0]!.customAttributes!)).toEqual({
 			sync_user_id: '1581631043262959616',
 			sync_username: 'veronika007',
-			synthetic_email: true,
 		});
 		const createCall = calls.find((c) => c.url.endsWith('/accounts'));
-		expect(createCall?.body.password).toBe('Password123!');
+		expect(createCall?.body.email).toBeUndefined();
+		expect(createCall?.body.password).toBeUndefined();
 	});
 
-	it('omits passwords shorter than 6 characters when syncing to Firebase Auth', async () => {
+	it('replaces legacy @users.sync.app records with a clean email-free record', async () => {
+		const {accounts} = setupMockedIdentityToolkit([
+			{
+				localId: 'GIGABOIZ',
+				email: 'gigaboiz@users.sync.app',
+				displayName: 'GIGABOIZ',
+				customAttributes: JSON.stringify({
+					sync_user_id: '1579520252892934144',
+					sync_username: 'GIGABOIZ',
+					synthetic_email: true,
+				}),
+			},
+		]);
+
+		const ok = await syncUserToFirebaseAuthNow({
+			userId: '1579520252892934144',
+			username: 'GIGABOIZ',
+		});
+
+		expect(ok).toBe(true);
+		expect(accounts).toHaveLength(1);
+		expect(accounts[0]?.localId).toBe('GIGABOIZ');
+		expect(accounts[0]?.email).toBeUndefined();
+		expect(JSON.parse(accounts[0]!.customAttributes!)).toEqual({
+			sync_user_id: '1579520252892934144',
+			sync_username: 'GIGABOIZ',
+		});
+	});
+
+	it('stores real email and password when provided and preserves pre-existing Gmail UIDs', async () => {
+		const {accounts, calls} = setupMockedIdentityToolkit([
+			{
+				localId: '2S7TKI8UoOT7m4QwzhdJA5izyjI2',
+				email: 'rastogiisharth7@gmail.com',
+				emailVerified: true,
+			},
+		]);
+
+		const ok = await syncUserToFirebaseAuthNow({
+			userId: '999',
+			username: 'isharth',
+			email: 'rastogiisharth7@gmail.com',
+			emailVerified: true,
+			password: 'StrongPassword123!',
+		});
+
+		expect(ok).toBe(true);
+		expect(accounts).toHaveLength(1);
+		expect(accounts[0]).toMatchObject({
+			localId: '2S7TKI8UoOT7m4QwzhdJA5izyjI2',
+			email: 'rastogiisharth7@gmail.com',
+			displayName: 'isharth',
+		});
+		const updCall = calls.find((c) => c.url.endsWith('/accounts:update'));
+		expect(updCall?.body.password).toBe('StrongPassword123!');
+	});
+
+	it('omits passwords shorter than 6 characters even for real-email accounts', async () => {
 		const {calls} = setupMockedIdentityToolkit();
 
 		const ok = await syncUserToFirebaseAuthNow({
 			userId: '10',
 			username: 'shortpw',
+			email: 'shortpw@outlook.com',
 			password: '123',
 		});
 
 		expect(ok).toBe(true);
 		const createCall = calls.find((c) => c.url.endsWith('/accounts'));
+		expect(createCall?.body.email).toBe('shortpw@outlook.com');
 		expect(createCall?.body.password).toBeUndefined();
 	});
 
@@ -227,12 +287,10 @@ describe('FirebaseAuthSync', () => {
 		const {accounts} = setupMockedIdentityToolkit([
 			{
 				localId: 'oldname',
-				email: 'oldname@users.sync.app',
 				displayName: 'oldname',
 				customAttributes: JSON.stringify({
 					sync_user_id: '42',
 					sync_username: 'oldname',
-					synthetic_email: true,
 				}),
 			},
 		]);
@@ -248,45 +306,18 @@ describe('FirebaseAuthSync', () => {
 		expect(accounts.find((a) => a.localId === 'newname')).toMatchObject({
 			localId: 'newname',
 			displayName: 'newname',
-			email: 'newname@users.sync.app',
 		});
+		expect(accounts.find((a) => a.localId === 'newname')?.email).toBeUndefined();
 	});
 
-	it('links pre-existing real-email accounts without overwriting their Firebase UID', async () => {
-		const {accounts} = setupMockedIdentityToolkit([
-			{
-				localId: '2S7TKI8UoOT7m4QwzhdJA5izyjI2',
-				email: 'rastogiisharth7@gmail.com',
-				emailVerified: true,
-			},
-		]);
-
-		const ok = await syncUserToFirebaseAuthNow({
-			userId: '999',
-			username: 'isharth',
-			email: 'rastogiisharth7@gmail.com',
-			emailVerified: true,
-		});
-
-		expect(ok).toBe(true);
-		expect(accounts).toHaveLength(1);
-		expect(accounts[0]).toMatchObject({
-			localId: '2S7TKI8UoOT7m4QwzhdJA5izyjI2',
-			email: 'rastogiisharth7@gmail.com',
-			displayName: 'isharth',
-		});
-	});
-
-	it('disambiguates synthetic email collisions and avoids deleting another user UID', async () => {
+	it('uses fallback UID when another user already owns the username UID', async () => {
 		const {accounts} = setupMockedIdentityToolkit([
 			{
 				localId: 'Alice',
-				email: 'alice@users.sync.app',
 				displayName: 'Alice',
 				customAttributes: JSON.stringify({
 					sync_user_id: '100',
 					sync_username: 'Alice',
-					synthetic_email: true,
 				}),
 			},
 		]);
@@ -301,20 +332,18 @@ describe('FirebaseAuthSync', () => {
 		expect(accounts[1]).toMatchObject({
 			localId: 'Alice_200',
 			displayName: 'Alice',
-			email: 'alice+200@users.sync.app',
 		});
+		expect(accounts[1]?.email).toBeUndefined();
 	});
 
 	it('deletes only owned accounts in deleteUserFromFirebaseAuthNow', async () => {
 		const {accounts} = setupMockedIdentityToolkit([
 			{
 				localId: 'GIGABOIZ',
-				email: 'gigaboiz@users.sync.app',
 				customAttributes: JSON.stringify({sync_user_id: '500'}),
 			},
 			{
 				localId: 'GIGABOIZ_999',
-				email: 'gigaboiz+999@users.sync.app',
 				customAttributes: JSON.stringify({sync_user_id: '999'}),
 			},
 		]);
@@ -322,5 +351,42 @@ describe('FirebaseAuthSync', () => {
 		const ok = await deleteUserFromFirebaseAuthNow({userId: '500', username: 'GIGABOIZ'});
 		expect(ok).toBe(true);
 		expect(accounts.map((a) => a.localId)).toEqual(['GIGABOIZ_999']);
+	});
+
+	it('cleans legacy @users.sync.app test and real accounts without touching Gmail accounts', async () => {
+		const {accounts} = setupMockedIdentityToolkit([
+			{
+				localId: '2S7TKI8UoOT7m4QwzhdJA5izyjI2',
+				email: 'rastogiisharth7@gmail.com',
+				emailVerified: true,
+			},
+			{
+				localId: 'fbverify2_mxvkj2in_rn',
+				email: 'fbverify2_mxvkj2in_rn@users.sync.app',
+				displayName: 'fbverify2_mxvkj2in_rn',
+			},
+			{
+				localId: 'GIGABOIZ',
+				email: 'gigaboiz@users.sync.app',
+				displayName: 'GIGABOIZ',
+				customAttributes: JSON.stringify({
+					sync_user_id: '1579520252892934144',
+					sync_username: 'GIGABOIZ',
+					synthetic_email: true,
+				}),
+			},
+		]);
+
+		const result = await cleanupLegacySyntheticFirebaseAuthUsersNow();
+		expect(result).toEqual({deletedTestAccounts: 1, strippedSyntheticEmails: 1});
+		expect(accounts.find((a) => a.localId === 'fbverify2_mxvkj2in_rn')).toBeUndefined();
+		expect(accounts.find((a) => a.localId === '2S7TKI8UoOT7m4QwzhdJA5izyjI2')).toMatchObject({
+			email: 'rastogiisharth7@gmail.com',
+		});
+		expect(accounts.find((a) => a.localId === 'GIGABOIZ')).toMatchObject({
+			localId: 'GIGABOIZ',
+			displayName: 'GIGABOIZ',
+		});
+		expect(accounts.find((a) => a.localId === 'GIGABOIZ')?.email).toBeUndefined();
 	});
 });

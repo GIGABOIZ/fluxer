@@ -8,7 +8,7 @@ import {waitUntilVercel} from '@app/api/infrastructure/VercelBlobClient';
 import {Logger} from '@app/api/Logger';
 
 const IDENTITY_TOOLKIT_BASE = 'https://identitytoolkit.googleapis.com/v1';
-const SYNTHETIC_EMAIL_DOMAIN = 'users.sync.app';
+const LEGACY_SYNTHETIC_EMAIL_DOMAIN = '@users.sync.app';
 const LOGIN_SYNC_TTL_MS = 15 * 60_000;
 const REQUEST_TIMEOUT_MS = 6_000;
 
@@ -36,7 +36,6 @@ interface IdentityToolkitUser {
 interface CustomClaimsPayload {
 	sync_user_id?: string;
 	sync_username?: string;
-	synthetic_email?: boolean;
 }
 
 const userSyncQueues = new Map<string, Promise<void>>();
@@ -50,27 +49,19 @@ export function buildFirebaseUsernameUid(username: string, fallbackUserId: strin
 	return `user_${fallbackUserId}`.slice(0, 128);
 }
 
-export function buildFirebaseAuthEmail(
-	username: string,
-	userId: string,
-	realEmail?: string | null,
-	includeUserIdSuffix = false,
-): {email: string; isSynthetic: boolean} {
+export function normalizeRealFirebaseEmail(realEmail?: string | null): string | null {
 	const trimmed = typeof realEmail === 'string' ? realEmail.trim() : '';
-	if (trimmed) {
-		return {email: trimmed, isSynthetic: false};
+	if (!trimmed || !trimmed.includes('@')) {
+		return null;
 	}
-	const slug = username
-		.trim()
-		.toLowerCase()
-		.replace(/[^a-z0-9._+-]/g, '_')
-		.replace(/^[._+-]+|[._+-]+$/g, '');
-	const localPart = slug || `user_${userId}`;
-	const qualifiedLocal = includeUserIdSuffix ? `${localPart}+${userId}` : localPart;
-	return {
-		email: `${qualifiedLocal}@${SYNTHETIC_EMAIL_DOMAIN}`,
-		isSynthetic: true,
-	};
+	if (trimmed.toLowerCase().endsWith(LEGACY_SYNTHETIC_EMAIL_DOMAIN)) {
+		return null;
+	}
+	return trimmed;
+}
+
+function isLegacySyntheticEmail(email?: string | null): boolean {
+	return typeof email === 'string' && email.trim().toLowerCase().endsWith(LEGACY_SYNTHETIC_EMAIL_DOMAIN);
 }
 
 function parseCustomClaims(raw: string | undefined): CustomClaimsPayload {
@@ -83,11 +74,10 @@ function parseCustomClaims(raw: string | undefined): CustomClaimsPayload {
 	}
 }
 
-function buildCustomClaimsJson(userId: string, username: string, isSyntheticEmail: boolean): string {
+function buildCustomClaimsJson(userId: string, username: string): string {
 	return JSON.stringify({
 		sync_user_id: userId,
 		sync_username: username,
-		synthetic_email: isSyntheticEmail,
 	});
 }
 
@@ -178,11 +168,13 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 		? buildFirebaseUsernameUid(params.previousUsername.trim(), userId)
 		: null;
 
-	const {email: primaryEmail, isSynthetic} = buildFirebaseAuthEmail(username, userId, params.email, false);
+	const realEmail = normalizeRealFirebaseEmail(params.email);
 	const validPassword =
-		typeof params.password === 'string' && params.password.length >= 6 ? params.password : undefined;
-	const customAttributes = buildCustomClaimsJson(userId, username, isSynthetic);
-	const emailVerified = Boolean(params.email?.trim() && params.emailVerified);
+		realEmail && typeof params.password === 'string' && params.password.length >= 6
+			? params.password
+			: undefined;
+	const customAttributes = buildCustomClaimsJson(userId, username);
+	const emailVerified = Boolean(realEmail && params.emailVerified);
 
 	const uidCandidates = [...new Set([preferredUid, fallbackUid, ...(previousUid ? [previousUid] : [])])];
 	const existingByUid = await lookupAccounts(projectId, accessToken, {localId: uidCandidates});
@@ -203,21 +195,21 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 		targetUid = fallbackUid;
 	}
 
-	// Check if an account already exists by target email (e.g., pre-existing Gmail account in Firebase Auth).
+	// Check if an account already exists by real email (e.g., pre-existing Gmail/Outlook account in Firebase Auth).
 	let matchedExisting = uidMap.get(targetUid) ?? null;
-	if (!matchedExisting || matchedExisting.email?.toLowerCase() !== primaryEmail.toLowerCase()) {
-		const byEmail = await lookupAccounts(projectId, accessToken, {email: [primaryEmail]});
+	if (realEmail && (!matchedExisting || matchedExisting.email?.toLowerCase() !== realEmail.toLowerCase())) {
+		const byEmail = await lookupAccounts(projectId, accessToken, {email: [realEmail]});
 		const emailRecord = byEmail[0] ?? null;
-		if (emailRecord) {
-			if (!isSynthetic && isOwnedBySyncUser(emailRecord, userId)) {
-				// Preserve pre-existing Firebase Auth record for a real email (e.g. legacy Gmail user) and attach username displayName.
-				matchedExisting = emailRecord;
-				targetUid = emailRecord.localId;
-			} else if (isSynthetic && isOwnedBySyncUser(emailRecord, userId) && emailRecord.localId !== targetUid) {
-				matchedExisting = emailRecord;
-				targetUid = emailRecord.localId;
-			}
+		if (emailRecord && isOwnedBySyncUser(emailRecord, userId)) {
+			matchedExisting = emailRecord;
+			targetUid = emailRecord.localId;
 		}
+	}
+
+	// Replace legacy synthetic @users.sync.app records with a clean record that has no fake email.
+	if (matchedExisting && !realEmail && isLegacySyntheticEmail(matchedExisting.email) && isOwnedBySyncUser(matchedExisting, userId)) {
+		await deleteAccountByUid(projectId, accessToken, matchedExisting.localId);
+		matchedExisting = null;
 	}
 
 	if (matchedExisting) {
@@ -228,10 +220,10 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 			...(typeof params.disabled === 'boolean' ? {disableUser: params.disabled} : {}),
 			...(validPassword ? {password: validPassword} : {}),
 		};
-		if (matchedExisting.email?.toLowerCase() !== primaryEmail.toLowerCase()) {
-			updatePayload.email = primaryEmail;
+		if (realEmail && matchedExisting.email?.toLowerCase() !== realEmail.toLowerCase()) {
+			updatePayload.email = realEmail;
 			updatePayload.emailVerified = emailVerified;
-		} else if (emailVerified && !matchedExisting.emailVerified) {
+		} else if (realEmail && emailVerified && !matchedExisting.emailVerified) {
 			updatePayload.emailVerified = true;
 		}
 		const upd = await callIdentityToolkit(projectId, accessToken, 'accounts:update', updatePayload);
@@ -245,30 +237,13 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 		return true;
 	}
 
-	const createAccountWithEmail = async (email: string, verified: boolean, claimsJson: string) =>
-		await callIdentityToolkit(projectId, accessToken, 'accounts', {
-			localId: targetUid,
-			email,
-			emailVerified: verified,
-			displayName: username,
-			...(typeof params.disabled === 'boolean' ? {disabled: params.disabled} : {}),
-			...(validPassword ? {password: validPassword} : {}),
-		}).then(async (res) => ({res, claimsJson}));
-
-	let {res: createRes, claimsJson: createdClaimsJson} = await createAccountWithEmail(
-		primaryEmail,
-		emailVerified,
-		customAttributes,
-	);
-	if (!createRes.ok && createRes.errorMessage?.includes('EMAIL_EXISTS') && isSynthetic) {
-		const disambiguated = buildFirebaseAuthEmail(username, userId, null, true);
-		const disambiguatedClaims = buildCustomClaimsJson(userId, username, true);
-		({res: createRes, claimsJson: createdClaimsJson} = await createAccountWithEmail(
-			disambiguated.email,
-			false,
-			disambiguatedClaims,
-		));
-	}
+	const createRes = await callIdentityToolkit(projectId, accessToken, 'accounts', {
+		localId: targetUid,
+		displayName: username,
+		...(realEmail ? {email: realEmail, emailVerified} : {}),
+		...(typeof params.disabled === 'boolean' ? {disabled: params.disabled} : {}),
+		...(validPassword ? {password: validPassword} : {}),
+	});
 	if (!createRes.ok) {
 		Logger.warn(
 			{userId, targetUid, status: createRes.status, errorMessage: createRes.errorMessage},
@@ -279,7 +254,7 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 	// Identity Toolkit /accounts ignores customAttributes on create; persist claims via accounts:update.
 	const claimsRes = await callIdentityToolkit(projectId, accessToken, 'accounts:update', {
 		localId: targetUid,
-		customAttributes: createdClaimsJson,
+		customAttributes,
 	});
 	if (!claimsRes.ok) {
 		Logger.warn(
@@ -329,6 +304,116 @@ function enqueueForUser(userId: string, work: () => Promise<void>): Promise<void
 		});
 	userSyncQueues.set(userId, next);
 	return next;
+}
+
+const TEMP_TEST_USERNAME_PATTERN =
+	/^(?:fbverify2?_|giftest_|webrtctest_|webrtcv_|rtca_|rtcb_|e2e[a-z0-9]*_|syncv2_|diag_|uibase)/i;
+
+let syntheticCleanupCompleted = false;
+let syntheticCleanupPromise: Promise<void> | null = null;
+
+async function listAllFirebaseAuthUsers(
+	projectId: string,
+	accessToken: string,
+): Promise<Array<IdentityToolkitUser>> {
+	const users: Array<IdentityToolkitUser> = [];
+	let nextPageToken: string | undefined;
+	for (let page = 0; page < 10; page++) {
+		const params = new URLSearchParams({maxResults: '500'});
+		if (nextPageToken) params.set('nextPageToken', nextPageToken);
+		const res = await fetch(
+			`${IDENTITY_TOOLKIT_BASE}/projects/${encodeURIComponent(projectId)}/accounts:batchGet?${params.toString()}`,
+			{
+				method: 'GET',
+				headers: {authorization: `Bearer ${accessToken}`},
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			},
+		);
+		if (!res.ok) {
+			Logger.warn({status: res.status}, '[SYNC Firebase Auth] Failed to list accounts for cleanup');
+			break;
+		}
+		const payload = (await res.json()) as {
+			users?: Array<IdentityToolkitUser>;
+			nextPageToken?: string;
+		};
+		if (Array.isArray(payload.users)) {
+			users.push(...payload.users);
+		}
+		if (!payload.nextPageToken) break;
+		nextPageToken = payload.nextPageToken;
+	}
+	return users;
+}
+
+export async function cleanupLegacySyntheticFirebaseAuthUsersNow(): Promise<{
+	deletedTestAccounts: number;
+	strippedSyntheticEmails: number;
+}> {
+	const projectId = resolveFirebaseProjectId();
+	const accessToken = await getFirebaseOAuthAccessToken();
+	if (!projectId || !accessToken) {
+		return {deletedTestAccounts: 0, strippedSyntheticEmails: 0};
+	}
+
+	let deletedTestAccounts = 0;
+	let strippedSyntheticEmails = 0;
+	const users = await listAllFirebaseAuthUsers(projectId, accessToken);
+	for (const rec of users) {
+		if (!isLegacySyntheticEmail(rec.email)) {
+			continue;
+		}
+		const username = (rec.displayName || rec.localId || '').trim();
+		if (TEMP_TEST_USERNAME_PATTERN.test(rec.localId) || TEMP_TEST_USERNAME_PATTERN.test(username)) {
+			await deleteAccountByUid(projectId, accessToken, rec.localId);
+			deletedTestAccounts += 1;
+			continue;
+		}
+		const claims = parseCustomClaims(rec.customAttributes);
+		await deleteAccountByUid(projectId, accessToken, rec.localId);
+		const recreate = await callIdentityToolkit(projectId, accessToken, 'accounts', {
+			localId: rec.localId,
+			displayName: username,
+			...(rec.disabled ? {disabled: true} : {}),
+		});
+		if (!recreate.ok) {
+			Logger.warn(
+				{localId: rec.localId, status: recreate.status, errorMessage: recreate.errorMessage},
+				'[SYNC Firebase Auth] Failed to recreate account without fake email',
+			);
+			continue;
+		}
+		await callIdentityToolkit(projectId, accessToken, 'accounts:update', {
+			localId: rec.localId,
+			customAttributes: buildCustomClaimsJson(
+				claims.sync_user_id ?? rec.localId,
+				claims.sync_username ?? username,
+			),
+		});
+		strippedSyntheticEmails += 1;
+	}
+	Logger.info(
+		{deletedTestAccounts, strippedSyntheticEmails},
+		'[SYNC Firebase Auth] Cleaned legacy @users.sync.app accounts',
+	);
+	return {deletedTestAccounts, strippedSyntheticEmails};
+}
+
+export function scheduleLegacySyntheticCleanupOnce(): Promise<void> {
+	if (!shouldRunFirebaseAuthSync() || syntheticCleanupCompleted) {
+		return Promise.resolve();
+	}
+	syntheticCleanupPromise ??= cleanupLegacySyntheticFirebaseAuthUsersNow()
+		.then(() => {
+			syntheticCleanupCompleted = true;
+		})
+		.catch((err) => {
+			Logger.warn({err}, '[SYNC Firebase Auth] Legacy synthetic cleanup failed');
+		})
+		.finally(() => {
+			syntheticCleanupPromise = null;
+		});
+	return syntheticCleanupPromise;
 }
 
 export function scheduleFirebaseAuthUserSync(params: FirebaseAuthUserSyncParams): void {
