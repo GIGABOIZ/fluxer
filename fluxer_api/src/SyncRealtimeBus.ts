@@ -177,7 +177,42 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
+export interface SyncVoiceCapabilities {
+	p2p: boolean;
+	turn_configured: boolean;
+	turn_provider: 'cloudflare' | 'metered' | 'static' | 'none';
+	sfu_configured: boolean;
+	max_p2p_participants: number;
+	stun_urls: Array<string>;
+}
+
+export interface SyncLiveKitConfig {
+	url: string;
+	apiKey: string;
+	apiSecret: string;
+}
+
+interface CachedIceServers {
+	cacheKey: string;
+	servers: Array<SyncIceServer>;
+	expiresAtMs: number;
+}
+
+const DYNAMIC_TURN_FETCH_TIMEOUT_MS = 4_000;
+const CLOUDFLARE_TURN_TTL_SECONDS = 24 * 60 * 60;
+const CLOUDFLARE_TURN_REFRESH_MARGIN_MS = 15 * 60 * 1000;
+const METERED_TURN_CACHE_TTL_MS = 60 * 60 * 1000;
+const DEFAULT_MAX_P2P_PARTICIPANTS = 4;
+
+let cloudflareTurnCache: CachedIceServers | null = null;
+let meteredTurnCache: CachedIceServers | null = null;
+
+export function resetSyncIceServerCachesForTest(): void {
+	cloudflareTurnCache = null;
+	meteredTurnCache = null;
+}
+
+function resolveStunUrls(): Array<string> {
 	const rawStun = process.env.FLUXER_VOICE_P2P_STUN_URLS?.trim();
 	const stunUrls = rawStun
 		? rawStun
@@ -185,8 +220,179 @@ export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
 				.map((s) => s.trim())
 				.filter(Boolean)
 		: DEFAULT_STUN_URLS;
+	return stunUrls.length > 0 ? stunUrls : [...DEFAULT_STUN_URLS];
+}
 
-	const servers: Array<SyncIceServer> = [{urls: stunUrls.length > 0 ? stunUrls : DEFAULT_STUN_URLS}];
+export function resolveSyncMaxP2pParticipants(): number {
+	const raw = Number(process.env.SYNC_VOICE_P2P_MAX_PARTICIPANTS?.trim());
+	if (Number.isFinite(raw) && raw >= 2) {
+		return Math.min(8, Math.floor(raw));
+	}
+	return DEFAULT_MAX_P2P_PARTICIPANTS;
+}
+
+export function resolveSyncLiveKitConfig(): SyncLiveKitConfig | null {
+	const url = (process.env.FLUXER_LIVEKIT_URL || process.env.LIVEKIT_URL || '').trim();
+	const apiKey = (process.env.FLUXER_LIVEKIT_API_KEY || process.env.LIVEKIT_API_KEY || '').trim();
+	const apiSecret = (process.env.FLUXER_LIVEKIT_API_SECRET || process.env.LIVEKIT_API_SECRET || '').trim();
+	if (!url || !apiKey || !apiSecret) {
+		return null;
+	}
+	return {url, apiKey, apiSecret};
+}
+
+function hasStaticTurnConfig(): boolean {
+	if (process.env.SYNC_TURN_URL?.trim()) {
+		if (process.env.SYNC_TURN_SECRET?.trim()) return true;
+		if (process.env.SYNC_TURN_USERNAME?.trim() && process.env.SYNC_TURN_CREDENTIAL?.trim()) return true;
+	}
+	const rawJson = process.env.FLUXER_LIVEKIT_TURN_SERVERS?.trim();
+	if (!rawJson) return false;
+	try {
+		const parsed = JSON.parse(rawJson) as unknown;
+		return Array.isArray(parsed) && parsed.some((entry) => Boolean(entry && typeof entry === 'object' && 'urls' in entry));
+	} catch {
+		return false;
+	}
+}
+
+export function getSyncVoiceCapabilities(): SyncVoiceCapabilities {
+	const hasCloudflare = Boolean(
+		process.env.CLOUDFLARE_TURN_KEY_ID?.trim() && process.env.CLOUDFLARE_TURN_API_TOKEN?.trim(),
+	);
+	const hasMetered = Boolean(
+		process.env.METERED_TURN_DOMAIN?.trim() && process.env.METERED_TURN_API_KEY?.trim(),
+	);
+	const hasStatic = hasStaticTurnConfig();
+	let turnProvider: SyncVoiceCapabilities['turn_provider'] = 'none';
+	if (hasCloudflare) turnProvider = 'cloudflare';
+	else if (hasMetered) turnProvider = 'metered';
+	else if (hasStatic) turnProvider = 'static';
+	return {
+		p2p: true,
+		turn_configured: hasCloudflare || hasMetered || hasStatic,
+		turn_provider: turnProvider,
+		sfu_configured: resolveSyncLiveKitConfig() !== null,
+		max_p2p_participants: resolveSyncMaxP2pParticipants(),
+		stun_urls: resolveStunUrls(),
+	};
+}
+
+function normalizeIceServerList(raw: unknown): Array<SyncIceServer> {
+	const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+	const normalized: Array<SyncIceServer> = [];
+	for (const entry of list) {
+		if (!entry || typeof entry !== 'object') continue;
+		const record = entry as {urls?: unknown; username?: unknown; credential?: unknown};
+		const urls = Array.isArray(record.urls)
+			? record.urls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+			: typeof record.urls === 'string' && record.urls.trim().length > 0
+				? record.urls.trim()
+				: null;
+		if (!urls || (Array.isArray(urls) && urls.length === 0)) continue;
+		normalized.push({
+			urls,
+			...(typeof record.username === 'string' && record.username ? {username: record.username} : {}),
+			...(typeof record.credential === 'string' && record.credential ? {credential: record.credential} : {}),
+		});
+	}
+	return normalized;
+}
+
+function dedupeIceServers(servers: ReadonlyArray<SyncIceServer>): Array<SyncIceServer> {
+	const seen = new Set<string>();
+	const result: Array<SyncIceServer> = [];
+	for (const entry of servers) {
+		const urlKey = Array.isArray(entry.urls) ? [...entry.urls].sort().join(',') : entry.urls;
+		const key = `${urlKey}|${entry.username ?? ''}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		result.push(entry);
+	}
+	return result;
+}
+
+async function fetchCloudflareTurnServers(): Promise<Array<SyncIceServer>> {
+	const keyId = process.env.CLOUDFLARE_TURN_KEY_ID?.trim();
+	const apiToken = process.env.CLOUDFLARE_TURN_API_TOKEN?.trim();
+	if (!keyId || !apiToken) return [];
+	const now = Date.now();
+	if (cloudflareTurnCache && cloudflareTurnCache.cacheKey === keyId && now < cloudflareTurnCache.expiresAtMs) {
+		return cloudflareTurnCache.servers;
+	}
+	try {
+		const res = await fetch(
+			`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
+			{
+				method: 'POST',
+				headers: {
+					authorization: `Bearer ${apiToken}`,
+					'content-type': 'application/json',
+				},
+				body: JSON.stringify({ttl: CLOUDFLARE_TURN_TTL_SECONDS}),
+				signal: AbortSignal.timeout(DYNAMIC_TURN_FETCH_TIMEOUT_MS),
+			},
+		);
+		if (!res.ok) {
+			Logger.warn({status: res.status}, '[SYNC Voice] Cloudflare TURN credential fetch failed');
+			return [];
+		}
+		const json = (await res.json()) as {iceServers?: unknown};
+		const parsed = normalizeIceServerList(json.iceServers);
+		if (parsed.length > 0) {
+			cloudflareTurnCache = {
+				cacheKey: keyId,
+				servers: parsed,
+				expiresAtMs: now + CLOUDFLARE_TURN_TTL_SECONDS * 1000 - CLOUDFLARE_TURN_REFRESH_MARGIN_MS,
+			};
+		}
+		return parsed;
+	} catch (error) {
+		Logger.warn({error}, '[SYNC Voice] Cloudflare TURN credential fetch errored');
+		return [];
+	}
+}
+
+async function fetchMeteredTurnServers(): Promise<Array<SyncIceServer>> {
+	const rawDomain = process.env.METERED_TURN_DOMAIN?.trim();
+	const apiKey = process.env.METERED_TURN_API_KEY?.trim();
+	if (!rawDomain || !apiKey) return [];
+	const cleanDomain = rawDomain.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+	const cacheKey = `${cleanDomain}:${crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12)}`;
+	const now = Date.now();
+	if (meteredTurnCache && meteredTurnCache.cacheKey === cacheKey && now < meteredTurnCache.expiresAtMs) {
+		return meteredTurnCache.servers;
+	}
+	try {
+		const res = await fetch(
+			`https://${cleanDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`,
+			{
+				method: 'GET',
+				signal: AbortSignal.timeout(DYNAMIC_TURN_FETCH_TIMEOUT_MS),
+			},
+		);
+		if (!res.ok) {
+			Logger.warn({status: res.status}, '[SYNC Voice] Metered TURN credential fetch failed');
+			return [];
+		}
+		const json = (await res.json()) as unknown;
+		const parsed = normalizeIceServerList(json);
+		if (parsed.length > 0) {
+			meteredTurnCache = {
+				cacheKey,
+				servers: parsed,
+				expiresAtMs: now + METERED_TURN_CACHE_TTL_MS,
+			};
+		}
+		return parsed;
+	} catch (error) {
+		Logger.warn({error}, '[SYNC Voice] Metered TURN credential fetch errored');
+		return [];
+	}
+}
+
+export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
+	const servers: Array<SyncIceServer> = [{urls: resolveStunUrls()}];
 
 	const rawTurnUrls = process.env.SYNC_TURN_URL?.trim();
 	if (rawTurnUrls) {
@@ -212,27 +418,25 @@ export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
 	const rawTurnServersJson = process.env.FLUXER_LIVEKIT_TURN_SERVERS?.trim();
 	if (rawTurnServersJson) {
 		try {
-			const parsed = JSON.parse(rawTurnServersJson) as Array<{
-				urls?: string | Array<string>;
-				username?: string;
-				credential?: string;
-			}>;
-			if (Array.isArray(parsed)) {
-				for (const entry of parsed) {
-					if (!entry?.urls) continue;
-					servers.push({
-						urls: entry.urls,
-						...(entry.username ? {username: entry.username} : {}),
-						...(entry.credential ? {credential: entry.credential} : {}),
-					});
-				}
-			}
+			servers.push(...normalizeIceServerList(JSON.parse(rawTurnServersJson)));
 		} catch {
 			// Ignore malformed FLUXER_LIVEKIT_TURN_SERVERS JSON
 		}
 	}
 
-	return servers;
+	return dedupeIceServers(servers);
+}
+
+export async function resolveSyncIceServersAsync(userId?: string): Promise<Array<SyncIceServer>> {
+	const baseServers = resolveSyncIceServers(userId);
+	const [cloudflareServers, meteredServers] = await Promise.all([
+		fetchCloudflareTurnServers(),
+		fetchMeteredTurnServers(),
+	]);
+	if (cloudflareServers.length === 0 && meteredServers.length === 0) {
+		return baseServers;
+	}
+	return dedupeIceServers([...baseServers, ...cloudflareServers, ...meteredServers]);
 }
 
 export function serializeVoiceStateWire(record: SyncVoiceStateRecord): Record<string, unknown> {

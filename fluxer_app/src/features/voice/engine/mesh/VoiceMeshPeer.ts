@@ -400,6 +400,14 @@ export class VoiceMeshPeer {
 			this.restarting = false;
 		}, RESTART_DEADLINE_MS);
 		if (this.isOfferer) {
+			if (pc.signalingState === 'have-local-offer' && pc.localDescription?.sdp) {
+				this.engine.handlePeerResync(this);
+				this.send({t: 'offer', g: this.generation, sdp: pc.localDescription.sdp});
+				for (const candidate of this.localIceCandidates) {
+					this.send({t: 'ice', g: this.generation, c: candidate});
+				}
+				return;
+			}
 			if (typeof pc.restartIce === 'function') {
 				try {
 					pc.restartIce();

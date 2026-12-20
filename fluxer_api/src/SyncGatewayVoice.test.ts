@@ -652,4 +652,64 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 			),
 		).toBe(true);
 	});
+
+	it('falls back to LiveKit SFU with signed JWT when configured and requested or cap exceeded', async () => {
+		const savedUrl = process.env.FLUXER_LIVEKIT_URL;
+		const savedKey = process.env.FLUXER_LIVEKIT_API_KEY;
+		const savedSecret = process.env.FLUXER_LIVEKIT_API_SECRET;
+		process.env.FLUXER_LIVEKIT_URL = 'wss://sync.livekit.cloud';
+		process.env.FLUXER_LIVEKIT_API_KEY = 'devkey123456';
+		process.env.FLUXER_LIVEKIT_API_SECRET = 'devsecret12345678901234567890123456';
+		try {
+			remoteState.snapshot = null;
+			remoteState.etag = 'etag-sfu-1';
+			const bus = new SyncRealtimeBus();
+			const runtime: SyncGatewayRuntimeHandle = {
+				bus,
+				gatewayService: new SyncGatewayService(bus),
+				ensureReady: async () => {},
+				flushPersistence: async () => {
+					await bus.flushPendingWrites();
+				},
+			};
+			const postJson = async (path: string, body: Record<string, unknown>) => {
+				const req = new Request(`https://fluxer-tau.vercel.app${path}`, {
+					method: 'POST',
+					headers: {'content-type': 'application/json'},
+					body: JSON.stringify(body),
+				});
+				const res = await handleSyncGatewayHttpRequest(req, runtime);
+				return (await res!.json()) as Record<string, unknown>;
+			};
+
+			const idA = await postJson('/gateway/http/send', {
+				payload: {op: 2, d: {token: 'valid-user-a'}},
+			});
+			const joinSfu = await postJson('/gateway/http/send', {
+				httpToken: idA.httpToken,
+				seq: idA.seq,
+				payload: {
+					op: 4,
+					d: {channel_id: '9001', guild_id: null, self_mute: false, self_deaf: false, p2p: false},
+				},
+			});
+			const vsu = (
+				joinSfu.frames as Array<{
+					t?: string;
+					d?: {p2p?: boolean; endpoint?: string; token?: string; connection_id?: string};
+				}>
+			).find((f) => f.t === 'VOICE_SERVER_UPDATE');
+			expect(vsu?.d?.p2p).toBe(false);
+			expect(vsu?.d?.endpoint).toBe('wss://sync.livekit.cloud');
+			expect(typeof vsu?.d?.token).toBe('string');
+			expect(vsu!.d!.token!.split('.').length).toBe(3);
+		} finally {
+			if (savedUrl === undefined) delete process.env.FLUXER_LIVEKIT_URL;
+			else process.env.FLUXER_LIVEKIT_URL = savedUrl;
+			if (savedKey === undefined) delete process.env.FLUXER_LIVEKIT_API_KEY;
+			else process.env.FLUXER_LIVEKIT_API_KEY = savedKey;
+			if (savedSecret === undefined) delete process.env.FLUXER_LIVEKIT_API_SECRET;
+			else process.env.FLUXER_LIVEKIT_API_SECRET = savedSecret;
+		}
+	});
 });

@@ -303,6 +303,7 @@ export class VoiceMeshEngine extends RTCEngine {
 		if (status === 'connecting') return;
 		this.reportPeer(peer, status);
 		if (status !== 'connected') return;
+		this.handlePeerResync(peer);
 		for (const src of VOICE_MESH_SOURCES) void peer.requestSenderSync(src);
 	}
 

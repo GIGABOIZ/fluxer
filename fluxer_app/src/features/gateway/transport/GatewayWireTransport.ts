@@ -243,7 +243,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 	private deliveredIdSet = new Set<string>();
 	private queuedPayloads: Array<unknown> = [];
 	private flushScheduled = false;
-	private flushChain: Promise<void> = Promise.resolve();
+	private sendInFlight = false;
 	private polling = false;
 	private abortController = new AbortController();
 	private utf8Decoder = new TextDecoder();
@@ -296,17 +296,26 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 			return;
 		}
 		this.queuedPayloads.push(parsed);
-		if (!this.flushScheduled) {
+		if (!this.flushScheduled && !this.sendInFlight) {
 			this.flushScheduled = true;
 			queueMicrotask(() => {
 				this.flushScheduled = false;
-				if (this.disposed || this.state !== GatewayWireReadyState.OPEN || this.queuedPayloads.length === 0) {
-					return;
-				}
+				void this.pumpSendQueue();
+			});
+		}
+	}
+
+	private async pumpSendQueue(): Promise<void> {
+		if (this.sendInFlight) return;
+		this.sendInFlight = true;
+		try {
+			while (!this.disposed && this.state === GatewayWireReadyState.OPEN && this.queuedPayloads.length > 0) {
 				const batch = this.queuedPayloads;
 				this.queuedPayloads = [];
-				this.flushChain = this.flushChain.then(() => this.sendBatch(batch, false));
-			});
+				await this.sendBatch(batch, false);
+			}
+		} finally {
+			this.sendInFlight = false;
 		}
 	}
 

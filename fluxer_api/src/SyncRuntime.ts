@@ -53,7 +53,7 @@ import {SyncUsersServiceClient} from '@app/SyncInProcessServices';
 import {handleSyncGatewayHttpRequest} from '@app/SyncGatewayServer';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
-import {SyncRealtimeBus} from '@app/SyncRealtimeBus';
+import {getSyncVoiceCapabilities, SyncRealtimeBus} from '@app/SyncRealtimeBus';
 import {VOICE_P2P_MAX_PARTICIPANTS} from '@fluxer/constants/src/LimitConstants';
 import {DEFAULT_VOICE_P2P_CONFIG} from '@fluxer/schema/src/domains/admin/VoiceP2pSchemas';
 
@@ -565,6 +565,22 @@ export class SyncRuntime {
 				},
 			});
 			return res;
+		}
+
+		if (
+			request.method === 'GET' &&
+			(reqUrl.pathname === '/api/v1/sync/voice/status' || reqUrl.pathname === '/sync/voice/status')
+		) {
+			return withCorsHeaders(
+				new Response(JSON.stringify(getSyncVoiceCapabilities()), {
+					status: 200,
+					headers: {
+						'Content-Type': 'application/json',
+						'Cache-Control': 'no-store',
+					},
+				}),
+				reqOrigin,
+			);
 		}
 
 		const gatewayHttpResponse = await handleSyncGatewayHttpRequest(request, this);

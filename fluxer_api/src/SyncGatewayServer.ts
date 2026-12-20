@@ -13,7 +13,9 @@ import {getUserRepository} from '@app/api/middleware/ServiceSingletons';
 import {buildGuildReadyPayload} from '@app/SyncGuildPayload';
 import type {SyncGatewayService} from '@app/SyncGatewayService';
 import {
-	resolveSyncIceServers,
+	resolveSyncIceServersAsync,
+	resolveSyncLiveKitConfig,
+	resolveSyncMaxP2pParticipants,
 	serializeVoiceStateWire,
 	type SyncGatewaySubscriber,
 	type SyncRealtimeBus,
@@ -22,6 +24,7 @@ import {
 } from '@app/SyncRealtimeBus';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {GatewayCloseCodes, GatewayErrorCodes, GatewayOpcodes} from '@fluxer/constants/src/GatewayConstants';
+import {AccessToken} from 'livekit-server-sdk';
 import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
 interface SocketState {
@@ -576,6 +579,14 @@ async function handleVoiceStateUpdate(
 	state.activeVoiceGuildId = resolvedGuildId;
 	state.activeVoiceConnectionId = connectionId;
 
+	const liveKitConfig = resolveSyncLiveKitConfig();
+	const currentChannelParticipants = runtime.bus.getChannelVoiceStates(rawChannelId);
+	const uniqueUsers = new Set(currentChannelParticipants.map((p) => p.userId));
+	uniqueUsers.add(state.userId);
+	const maxP2pParticipants = resolveSyncMaxP2pParticipants();
+	const useSfu =
+		liveKitConfig !== null && (d.p2p === false || uniqueUsers.size > maxP2pParticipants);
+
 	const record: SyncVoiceStateRecord = {
 		guildId: resolvedGuildId,
 		channelId: rawChannelId,
@@ -590,7 +601,7 @@ async function handleVoiceStateUpdate(
 		selfVideo: Boolean(d.self_video),
 		selfStream: Boolean(d.self_stream),
 		suppress: false,
-		p2p: true,
+		p2p: !useSfu,
 		viewerStreamKeys: Array.isArray(d.viewer_stream_keys)
 			? (d.viewer_stream_keys as Array<string>)
 			: undefined,
@@ -651,9 +662,32 @@ async function handleVoiceStateUpdate(
 				sendDispatch(state, 'VOICE_STATE_UPDATE', serializeVoiceStateWire(peer));
 			}
 		}
+		if (useSfu && liveKitConfig) {
+			const accessToken = new AccessToken(liveKitConfig.apiKey, liveKitConfig.apiSecret, {
+				identity: `user_${state.userId}_${connectionId}`,
+				ttl: '2h',
+			});
+			accessToken.addGrant({
+				roomJoin: true,
+				room: rawChannelId,
+				canPublish: true,
+				canSubscribe: true,
+				canPublishData: true,
+			});
+			const sfuToken = await accessToken.toJwt();
+			sendDispatch(state, 'VOICE_SERVER_UPDATE', {
+				p2p: false,
+				endpoint: liveKitConfig.url,
+				token: sfuToken,
+				connection_id: connectionId,
+				...(resolvedGuildId ? {guild_id: resolvedGuildId} : {}),
+				channel_id: rawChannelId,
+			});
+			return;
+		}
 		sendDispatch(state, 'VOICE_SERVER_UPDATE', {
 			p2p: true,
-			ice_servers: resolveSyncIceServers(state.userId),
+			ice_servers: await resolveSyncIceServersAsync(state.userId),
 			connection_id: connectionId,
 			...(resolvedGuildId ? {guild_id: resolvedGuildId} : {}),
 			channel_id: rawChannelId,
@@ -687,6 +721,9 @@ async function handleVoiceSignal(
 			runtime.bus.getVoiceStateByChannelUser(channelId, to);
 	}
 	if (!senderState || !targetState) {
+		return;
+	}
+	if (targetState.connectionId === senderState.connectionId) {
 		return;
 	}
 
