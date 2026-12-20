@@ -245,34 +245,29 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 		return true;
 	}
 
-	const createRes = await callIdentityToolkit(projectId, accessToken, 'accounts', {
-		localId: targetUid,
-		email: primaryEmail,
-		emailVerified,
-		displayName: username,
-		customAttributes,
-		...(typeof params.disabled === 'boolean' ? {disabled: params.disabled} : {}),
-		...(validPassword ? {password: validPassword} : {}),
-	});
-	if (!createRes.ok && createRes.errorMessage?.includes('EMAIL_EXISTS') && isSynthetic) {
-		const disambiguated = buildFirebaseAuthEmail(username, userId, null, true);
-		const retryRes = await callIdentityToolkit(projectId, accessToken, 'accounts', {
+	const createAccountWithEmail = async (email: string, verified: boolean, claimsJson: string) =>
+		await callIdentityToolkit(projectId, accessToken, 'accounts', {
 			localId: targetUid,
-			email: disambiguated.email,
-			emailVerified: false,
+			email,
+			emailVerified: verified,
 			displayName: username,
-			customAttributes: buildCustomClaimsJson(userId, username, true),
 			...(typeof params.disabled === 'boolean' ? {disabled: params.disabled} : {}),
 			...(validPassword ? {password: validPassword} : {}),
-		});
-		if (!retryRes.ok) {
-			Logger.warn(
-				{userId, targetUid, status: retryRes.status, errorMessage: retryRes.errorMessage},
-				'[SYNC Firebase Auth] Failed to create disambiguated user',
-			);
-			return false;
-		}
-		return true;
+		}).then(async (res) => ({res, claimsJson}));
+
+	let {res: createRes, claimsJson: createdClaimsJson} = await createAccountWithEmail(
+		primaryEmail,
+		emailVerified,
+		customAttributes,
+	);
+	if (!createRes.ok && createRes.errorMessage?.includes('EMAIL_EXISTS') && isSynthetic) {
+		const disambiguated = buildFirebaseAuthEmail(username, userId, null, true);
+		const disambiguatedClaims = buildCustomClaimsJson(userId, username, true);
+		({res: createRes, claimsJson: createdClaimsJson} = await createAccountWithEmail(
+			disambiguated.email,
+			false,
+			disambiguatedClaims,
+		));
 	}
 	if (!createRes.ok) {
 		Logger.warn(
@@ -280,6 +275,17 @@ export async function syncUserToFirebaseAuthNow(params: FirebaseAuthUserSyncPara
 			'[SYNC Firebase Auth] Failed to create user',
 		);
 		return false;
+	}
+	// Identity Toolkit /accounts ignores customAttributes on create; persist claims via accounts:update.
+	const claimsRes = await callIdentityToolkit(projectId, accessToken, 'accounts:update', {
+		localId: targetUid,
+		customAttributes: createdClaimsJson,
+	});
+	if (!claimsRes.ok) {
+		Logger.warn(
+			{userId, targetUid, status: claimsRes.status, errorMessage: claimsRes.errorMessage},
+			'[SYNC Firebase Auth] Failed to set customAttributes after create',
+		);
 	}
 	return true;
 }

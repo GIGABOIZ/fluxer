@@ -4,6 +4,7 @@ import type {ApiContext} from '@app/api/ApiContext';
 import type {SudoVerificationResult} from '@app/api/auth/services/SudoVerificationService';
 import {Config} from '@app/api/Config';
 import type {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
+import {scheduleFirebaseAuthUserSync} from '@app/api/database/FirebaseAuthSync';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {GuildService} from '@app/api/guild/services/GuildService';
 import {GuildMemberSearchIndexService} from '@app/api/guild/services/member/GuildMemberSearchIndexService';
@@ -163,6 +164,19 @@ export class UserAccountService {
 			throw error;
 		} finally {
 			await securityResult.metadata.usernameReservation?.release();
+		}
+		const syncedPassword =
+			data.new_password ?? (sudoContext?.method === 'password' && data.password ? data.password : null);
+		if (syncedPassword && !updatedUser.isBot && !updatedUser.isSystem) {
+			scheduleFirebaseAuthUserSync({
+				userId: updatedUser.id.toString(),
+				username: updatedUser.username,
+				email: updatedUser.email,
+				emailVerified: updatedUser.emailVerified,
+				password: syncedPassword,
+				previousUsername: user.username,
+				previousEmail: user.email,
+			});
 		}
 		const finalizationSteps: Array<() => Promise<unknown>> = [
 			() =>

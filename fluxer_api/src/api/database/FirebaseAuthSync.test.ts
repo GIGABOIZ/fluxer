@@ -124,7 +124,6 @@ function setupMockedIdentityToolkit(
 				email,
 				emailVerified: Boolean(body.emailVerified),
 				displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
-				customAttributes: typeof body.customAttributes === 'string' ? body.customAttributes : undefined,
 				disabled: Boolean(body.disabled),
 			});
 			return new Response(JSON.stringify({localId}), {
