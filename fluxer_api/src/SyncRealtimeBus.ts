@@ -178,6 +178,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export interface SyncVoiceCapabilities {
+	mode: 'livekit' | 'p2p';
 	p2p: boolean;
 	turn_configured: boolean;
 	turn_provider: 'cloudflare' | 'metered' | 'static' | 'none';
@@ -268,11 +269,14 @@ export function getSyncVoiceCapabilities(): SyncVoiceCapabilities {
 	if (hasCloudflare) turnProvider = 'cloudflare';
 	else if (hasMetered) turnProvider = 'metered';
 	else if (hasStatic) turnProvider = 'static';
+	const sfuConfigured = resolveSyncLiveKitConfig() !== null;
+	const preferSfu = process.env.SYNC_VOICE_PREFER_P2P !== '1';
 	return {
+		mode: sfuConfigured && preferSfu ? 'livekit' : 'p2p',
 		p2p: true,
 		turn_configured: hasCloudflare || hasMetered || hasStatic,
 		turn_provider: turnProvider,
-		sfu_configured: resolveSyncLiveKitConfig() !== null,
+		sfu_configured: sfuConfigured,
 		max_p2p_participants: resolveSyncMaxP2pParticipants(),
 		stun_urls: resolveStunUrls(),
 	};

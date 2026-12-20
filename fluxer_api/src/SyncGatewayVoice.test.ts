@@ -653,14 +653,18 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 		).toBe(true);
 	});
 
-	it('falls back to LiveKit SFU with signed JWT when configured and requested or cap exceeded', async () => {
+	it('routes calls through LiveKit SFU by default when configured even if client sends p2p: true', async () => {
+		const {getSyncVoiceCapabilities} = await import('@app/SyncRealtimeBus');
 		const savedUrl = process.env.FLUXER_LIVEKIT_URL;
 		const savedKey = process.env.FLUXER_LIVEKIT_API_KEY;
 		const savedSecret = process.env.FLUXER_LIVEKIT_API_SECRET;
+		const savedPreferP2p = process.env.SYNC_VOICE_PREFER_P2P;
 		process.env.FLUXER_LIVEKIT_URL = 'wss://sync.livekit.cloud';
 		process.env.FLUXER_LIVEKIT_API_KEY = 'devkey123456';
 		process.env.FLUXER_LIVEKIT_API_SECRET = 'devsecret12345678901234567890123456';
+		delete process.env.SYNC_VOICE_PREFER_P2P;
 		try {
+			expect(getSyncVoiceCapabilities()).toMatchObject({mode: 'livekit', sfu_configured: true});
 			remoteState.snapshot = null;
 			remoteState.etag = 'etag-sfu-1';
 			const bus = new SyncRealtimeBus();
@@ -690,7 +694,7 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 				seq: idA.seq,
 				payload: {
 					op: 4,
-					d: {channel_id: '9001', guild_id: null, self_mute: false, self_deaf: false, p2p: false},
+					d: {channel_id: '9001', guild_id: null, self_mute: false, self_deaf: false, p2p: true},
 				},
 			});
 			const vsu = (
@@ -710,6 +714,8 @@ describe('SYNC multi-instance realtime & gateway voice recovery', () => {
 			else process.env.FLUXER_LIVEKIT_API_KEY = savedKey;
 			if (savedSecret === undefined) delete process.env.FLUXER_LIVEKIT_API_SECRET;
 			else process.env.FLUXER_LIVEKIT_API_SECRET = savedSecret;
+			if (savedPreferP2p === undefined) delete process.env.SYNC_VOICE_PREFER_P2P;
+			else process.env.SYNC_VOICE_PREFER_P2P = savedPreferP2p;
 		}
 	});
 });

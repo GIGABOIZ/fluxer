@@ -584,8 +584,10 @@ async function handleVoiceStateUpdate(
 	const uniqueUsers = new Set(currentChannelParticipants.map((p) => p.userId));
 	uniqueUsers.add(state.userId);
 	const maxP2pParticipants = resolveSyncMaxP2pParticipants();
+	const preferSfu = process.env.SYNC_VOICE_PREFER_P2P !== '1';
 	const useSfu =
-		liveKitConfig !== null && (d.p2p === false || uniqueUsers.size > maxP2pParticipants);
+		liveKitConfig !== null &&
+		(preferSfu || d.p2p === false || uniqueUsers.size > maxP2pParticipants);
 
 	const record: SyncVoiceStateRecord = {
 		guildId: resolvedGuildId,

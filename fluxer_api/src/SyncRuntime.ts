@@ -54,7 +54,7 @@ import {SyncUsersServiceClient} from '@app/SyncInProcessServices';
 import {handleSyncGatewayHttpRequest} from '@app/SyncGatewayServer';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
-import {getSyncVoiceCapabilities, SyncRealtimeBus} from '@app/SyncRealtimeBus';
+import {getSyncVoiceCapabilities, resolveSyncLiveKitConfig, SyncRealtimeBus} from '@app/SyncRealtimeBus';
 import {VOICE_P2P_MAX_PARTICIPANTS} from '@fluxer/constants/src/LimitConstants';
 import {DEFAULT_VOICE_P2P_CONFIG} from '@fluxer/schema/src/domains/admin/VoiceP2pSchemas';
 
@@ -459,8 +459,19 @@ export class SyncRuntime {
 				});
 			}
 
+			const useLiveKitByDefault =
+				resolveSyncLiveKitConfig() !== null && process.env.SYNC_VOICE_PREFER_P2P !== '1';
 			const voiceP2p = await repo.getVoiceP2pConfig();
-			if (!voiceP2p.enabled || voiceP2p.rollout_basis_points < 10000) {
+			if (useLiveKitByDefault && voiceP2p.enabled) {
+				await repo.setVoiceP2pConfig({
+					...DEFAULT_VOICE_P2P_CONFIG,
+					...voiceP2p,
+					enabled: false,
+				});
+			} else if (
+				!useLiveKitByDefault &&
+				(!voiceP2p.enabled || voiceP2p.rollout_basis_points < 10000)
+			) {
 				await repo.setVoiceP2pConfig({
 					...DEFAULT_VOICE_P2P_CONFIG,
 					...voiceP2p,
