@@ -8,10 +8,14 @@ import type {Context} from 'hono';
 import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Config';
 import {createAPIApp} from '@app/api/App';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
-import {fetchMany, setDatabaseQueryExecutor, upsertOne} from '@app/api/database/CassandraQueryExecution';
-import {CustomBadges, CustomBadgesByPosition, UserByUsername, Users} from '@app/api/Tables';
+import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {getFirebaseTable, isFirebaseConfigured} from '@app/api/database/FirebaseClient';
+import {
+	findCustomBadge,
+	insertCustomBadgeIfMissing,
+	writeCustomBadgePositionRow,
+} from '@app/api/instance/custom_badges/CustomBadgeRepository';
 import {UserFlags} from '@fluxer/constants/src/UserConstants';
-import {isFirebaseConfigured} from '@app/api/database/FirebaseClient';
 import {scheduleLegacySyntheticCleanupOnce} from '@app/api/database/FirebaseAuthSync';
 import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
 import {PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
@@ -40,6 +44,7 @@ import {
 } from '@app/api/middleware/ServiceRegistry';
 import {
 	getInstanceConfigRepository,
+	getUserRepository,
 	setInjectedGifService,
 	setInjectedStorageService,
 	setInjectedUnfurlerService,
@@ -688,58 +693,60 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 	if (grantedBadgesPromise) return grantedBadgesPromise;
 	grantedBadgesPromise = (async () => {
 		try {
-			const existingBadge = await fetchMany(
-				CustomBadges.select({where: CustomBadges.where.eq('badge_id'), limit: 1}).bind({
-					badge_id: VERIFIED_BADGE_ID,
-				}),
-			);
-			if (existingBadge.length === 0) {
-				const row = {
-					badge_id: VERIFIED_BADGE_ID,
-					type: 'user',
+			const existingBadge = await findCustomBadge(VERIFIED_BADGE_ID);
+			if (!existingBadge) {
+				const badge = {
+					id: VERIFIED_BADGE_ID.toString(),
+					type: 'user' as const,
 					position: 0n,
 					name: 'Verified',
 					description: 'Verified SYNC account',
 					asset: 'badges/verified.webp',
 					href: null,
-					updated_at: new Date(),
+					updatedAt: new Date(),
 				};
-				await Promise.all([
-					upsertOne(CustomBadges, row),
-					upsertOne(CustomBadgesByPosition, row),
-				]);
+				await insertCustomBadgeIfMissing(badge);
+				await writeCustomBadgePositionRow(badge);
 			}
 
-			const allUsers = await fetchMany(Users.select({}));
+			const userRepo = getUserRepository();
+			const rawUsers = (await getFirebaseTable<Record<string, unknown>>('users')) ?? {};
+			const entries = Object.entries(rawUsers);
 			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
-			for (const userRow of allUsers) {
-				const uname = typeof userRow.username === 'string' ? userRow.username.trim().toLowerCase() : '';
-				const gname = typeof userRow.global_name === 'string' ? userRow.global_name.trim().toLowerCase() : '';
+			for (const [key, entry] of entries) {
+				if (!entry || typeof entry !== 'object') continue;
+				const uname = typeof entry.username === 'string' ? entry.username.trim().toLowerCase() : '';
+				const gname = typeof entry.global_name === 'string' ? entry.global_name.trim().toLowerCase() : '';
 				if (!GRANTED_BADGE_USERNAMES.has(uname) && !GRANTED_BADGE_USERNAMES.has(gname)) continue;
-				const currentFlags = typeof userRow.flags === 'bigint' ? userRow.flags : BigInt(userRow.flags ?? 0);
-				const nextFlags = currentFlags | UserFlags.STAFF;
-				const nextBadges = new Set<bigint>(userRow.badge_ids ?? []);
+				const uid = String(entry.user_id ?? key);
+				const user = await userRepo.findUnique(uid as never);
+				if (!user) continue;
+				const nextFlags = user.flags | UserFlags.STAFF;
+				const nextBadges = new Set<bigint>(user.badgeIds);
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
 				nextBadges.add(VERIFIED_BADGE_ID);
-				if (currentFlags !== nextFlags || !hadBadge || !userRow.email_verified) {
-					await upsertOne(Users, {
-						...userRow,
-						flags: nextFlags,
-						badge_ids: nextBadges,
-						email_verified: true,
-					});
-					Logger.info({userId: userRow.user_id?.toString(), username: userRow.username}, '[SYNC Badges] Granted Verified + Staff badges');
+				if (user.flags !== nextFlags || !hadBadge || !user.emailVerified) {
+					await userRepo.upsertPartial(
+						user.id,
+						{
+							flags: nextFlags,
+							badge_ids: nextBadges,
+							email_verified: true,
+						},
+						user.toRow(),
+					);
+					Logger.info({userId: user.id.toString(), username: user.username}, '[SYNC Badges] Granted Verified + Staff badges');
 				}
 				matched.push({
-					username: String(userRow.username ?? ''),
-					globalName: typeof userRow.global_name === 'string' ? userRow.global_name : null,
+					username: user.username,
+					globalName: user.globalName ?? null,
 					hasStaff: (nextFlags & UserFlags.STAFF) !== 0n,
 					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
 				});
 			}
 			lastGrantedBadgesSummary = {
 				badgeExists: true,
-				totalUsersScanned: allUsers.length,
+				totalUsersScanned: entries.length,
 				matched,
 			};
 		} catch (error) {
