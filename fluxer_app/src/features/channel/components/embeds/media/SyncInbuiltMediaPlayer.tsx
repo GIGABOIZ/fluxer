@@ -16,9 +16,12 @@ const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2] as const;
 export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): boolean {
 	const info = typeof urlOrInfo === 'string' ? extractYouTubeVideoInfo(urlOrInfo) : urlOrInfo;
 	if (!info) return false;
+	const handleClose = () => {
+		ModalCommands.pop();
+	};
 	ModalCommands.push(
-		modal((props) => (
-			<Modal.Root {...props} size="lg" className="syncMediaModalRoot">
+		modal(() => (
+			<Modal.Root size="large" centered className="syncMediaModalRoot">
 				<div className="syncMediaModalCard">
 					<div className="syncMediaModalHeader">
 						<div className="syncMediaModalTitle">
@@ -36,7 +39,7 @@ export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): bool
 								<ArrowSquareOutIcon size={16} />
 								<span>Open</span>
 							</a>
-							<button type="button" className="syncMediaBtn" onClick={props.onClose} aria-label="Close player">
+							<button type="button" className="syncMediaBtn" onClick={handleClose} aria-label="Close player">
 								<XIcon size={16} />
 							</button>
 						</div>
@@ -103,10 +106,13 @@ const SyncVideoModalContent: React.FC<{src: string; title?: string; onClose: () 
 };
 
 export function openSyncVideoModal(src: string, title?: string): void {
+	const handleClose = () => {
+		ModalCommands.pop();
+	};
 	ModalCommands.push(
-		modal((props) => (
-			<Modal.Root {...props} size="lg" className="syncMediaModalRoot">
-				<SyncVideoModalContent src={src} title={title} onClose={props.onClose} />
+		modal(() => (
+			<Modal.Root size="large" centered className="syncMediaModalRoot">
+				<SyncVideoModalContent src={src} title={title} onClose={handleClose} />
 			</Modal.Root>
 		)),
 	);
