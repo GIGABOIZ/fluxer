@@ -747,7 +747,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
 			for (const entry of userEntries) {
 				if (!matchesGrantedBadgeUser(entry.username, entry.globalName)) continue;
-				const user = await userRepo.findUnique(entry.uid as never);
+				const user = await userRepo.findUnique(BigInt(entry.uid) as never);
 				if (!user) continue;
 				const nextFlags = user.flags | UserFlags.STAFF;
 				const nextBadges = new Set<bigint>(user.badgeIds);
