@@ -714,7 +714,11 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			}
 
 			const userRepo = getUserRepository();
-			const rawRes = await getFirebaseTable<Record<string, unknown>>('users');
+			const rawRes = await getFirebaseTable('users');
+			const parsedTable =
+				typeof rawRes?.rawJson === 'string' && rawRes.rawJson.trim().length > 0
+					? (JSON.parse(rawRes.rawJson) as unknown)
+					: rawRes;
 			const userEntries: Array<{uid: string; username: string; globalName: string}> = [];
 			const seenUids = new Set<string>();
 			const collectUsers = (node: unknown): void => {
@@ -738,7 +742,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				}
 				for (const val of Object.values(rec)) collectUsers(val);
 			};
-			collectUsers(rawRes?.data ?? rawRes);
+			collectUsers(parsedTable);
 
 			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
 			for (const entry of userEntries) {
