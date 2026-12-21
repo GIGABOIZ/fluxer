@@ -506,6 +506,7 @@ export class SyncRuntime {
 
 			await scheduleLegacySyntheticCleanupOnce();
 			await ensureSyncGrantedBadgesOnce();
+			await this.flushPersistence();
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Runtime] Default instance bootstrap completed with warnings');
 		}
@@ -613,6 +614,22 @@ export class SyncRuntime {
 			);
 		}
 
+		if (
+			request.method.toUpperCase() === 'GET' &&
+			(reqUrl.pathname === '/api/v1/sync/badges/status' || reqUrl.pathname === '/sync/badges/status')
+		) {
+			return withCorsHeaders(
+				new Response(JSON.stringify(lastGrantedBadgesSummary ?? {badgeExists: false, matched: []}), {
+					status: 200,
+					headers: {
+						'Content-Type': 'application/json',
+						'Cache-Control': 'no-store',
+					},
+				}),
+				reqOrigin,
+			);
+		}
+
 		const gatewayHttpResponse = await handleSyncGatewayHttpRequest(request, this);
 		if (gatewayHttpResponse) {
 			return withCorsHeaders(gatewayHttpResponse, reqOrigin);
@@ -659,8 +676,13 @@ export class SyncRuntime {
 let sharedRuntime: SyncRuntime | null = null;
 
 let grantedBadgesPromise: Promise<void> | null = null;
+let lastGrantedBadgesSummary: {
+	badgeExists: boolean;
+	totalUsersScanned: number;
+	matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}>;
+} | null = null;
 const VERIFIED_BADGE_ID = 900000000000000001n;
-const GRANTED_BADGE_USERNAMES = new Set(['veronika007', 'mentalist', 'gigaboiz']);
+const GRANTED_BADGE_USERNAMES = new Set(['veronika007', 'mentalist', 'gigaboiz', 'gigaboizog']);
 
 async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 	if (grantedBadgesPromise) return grantedBadgesPromise;
@@ -689,9 +711,11 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			}
 
 			const allUsers = await fetchMany(Users.select({}));
+			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
 			for (const userRow of allUsers) {
 				const uname = typeof userRow.username === 'string' ? userRow.username.trim().toLowerCase() : '';
-				if (!GRANTED_BADGE_USERNAMES.has(uname)) continue;
+				const gname = typeof userRow.global_name === 'string' ? userRow.global_name.trim().toLowerCase() : '';
+				if (!GRANTED_BADGE_USERNAMES.has(uname) && !GRANTED_BADGE_USERNAMES.has(gname)) continue;
 				const currentFlags = typeof userRow.flags === 'bigint' ? userRow.flags : BigInt(userRow.flags ?? 0);
 				const nextFlags = currentFlags | UserFlags.STAFF;
 				const nextBadges = new Set<bigint>(userRow.badge_ids ?? []);
@@ -706,7 +730,18 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					});
 					Logger.info({userId: userRow.user_id?.toString(), username: userRow.username}, '[SYNC Badges] Granted Verified + Staff badges');
 				}
+				matched.push({
+					username: String(userRow.username ?? ''),
+					globalName: typeof userRow.global_name === 'string' ? userRow.global_name : null,
+					hasStaff: (nextFlags & UserFlags.STAFF) !== 0n,
+					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
+				});
 			}
+			lastGrantedBadgesSummary = {
+				badgeExists: true,
+				totalUsersScanned: allUsers.length,
+				matched,
+			};
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Badges] Failed to grant badges');
 		}
