@@ -784,6 +784,10 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					globalName: user.globalName ?? null,
 					hasStaff: (nextFlags & UserFlags.STAFF) !== 0n,
 					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
+					avatarHash: user.avatarHash ?? null,
+					bannerHash: user.bannerHash ?? null,
+					avatarMediaPath: user.avatarHash ? `/api/media/avatars/${user.id}/${user.avatarHash}.webp` : null,
+					bannerMediaPath: user.bannerHash ? `/api/media/banners/${user.id}/${user.bannerHash}.webp` : null,
 				});
 			}
 			lastGrantedBadgesSummary = {

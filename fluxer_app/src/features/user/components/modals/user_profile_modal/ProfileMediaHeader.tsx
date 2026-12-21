@@ -73,7 +73,7 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 		} = useAnimatedImageUrl({
 			staticUrl: bannerUrl,
 			animatedUrl: hoverBannerUrl,
-			kind: 'gif',
+			kind: 'banner',
 		});
 		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
 		const [bannerWidth, setBannerWidth] = useState<number | null>(null);

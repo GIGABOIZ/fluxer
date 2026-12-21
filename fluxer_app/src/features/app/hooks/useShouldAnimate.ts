@@ -23,6 +23,9 @@ export interface UseShouldAnimateOptions {
 }
 
 function isKeptUnderReducedMotion(kind: ShouldAnimateKind): boolean {
+	if (kind === 'avatar' || kind === 'banner') {
+		return true;
+	}
 	if (kind === 'emoji' || kind === 'gif' || kind === 'sticker') {
 		return Accessibility.isAnimationKeptUnderReducedMotion(kind);
 	}
