@@ -180,7 +180,7 @@ export interface SyncVoiceCapabilities {
 	mode: 'livekit' | 'p2p';
 	p2p: boolean;
 	turn_configured: boolean;
-	turn_provider: 'cloudflare' | 'metered' | 'static' | 'none';
+	turn_provider: 'cloudflare' | 'metered' | 'turnix' | 'static' | 'none';
 	sfu_configured: boolean;
 	max_p2p_participants: number;
 	stun_urls: Array<string>;
@@ -202,14 +202,18 @@ const DYNAMIC_TURN_FETCH_TIMEOUT_MS = 4_000;
 const CLOUDFLARE_TURN_TTL_SECONDS = 24 * 60 * 60;
 const CLOUDFLARE_TURN_REFRESH_MARGIN_MS = 15 * 60 * 1000;
 const METERED_TURN_CACHE_TTL_MS = 60 * 60 * 1000;
+const TURNIX_TURN_TTL_SECONDS = 3600;
+const TURNIX_TURN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_P2P_PARTICIPANTS = 4;
 
 let cloudflareTurnCache: CachedIceServers | null = null;
 let meteredTurnCache: CachedIceServers | null = null;
+let turnixTurnCache: CachedIceServers | null = null;
 
 export function resetSyncIceServerCachesForTest(): void {
 	cloudflareTurnCache = null;
 	meteredTurnCache = null;
+	turnixTurnCache = null;
 }
 
 function sanitizeStunUrl(url: string): string {
@@ -276,17 +280,19 @@ export function getSyncVoiceCapabilities(): SyncVoiceCapabilities {
 	const hasMetered = Boolean(
 		process.env.METERED_TURN_DOMAIN?.trim() && process.env.METERED_TURN_API_KEY?.trim(),
 	);
+	const hasTurnix = Boolean(process.env.TURNIX_API_KEY?.trim());
 	const hasStatic = hasStaticTurnConfig();
 	let turnProvider: SyncVoiceCapabilities['turn_provider'] = 'none';
 	if (hasCloudflare) turnProvider = 'cloudflare';
 	else if (hasMetered) turnProvider = 'metered';
+	else if (hasTurnix) turnProvider = 'turnix';
 	else if (hasStatic) turnProvider = 'static';
 	const sfuConfigured = resolveSyncLiveKitConfig() !== null;
 	const preferSfu = process.env.SYNC_VOICE_PREFER_P2P !== '1';
 	return {
 		mode: sfuConfigured && preferSfu ? 'livekit' : 'p2p',
 		p2p: true,
-		turn_configured: hasCloudflare || hasMetered || hasStatic,
+		turn_configured: hasCloudflare || hasMetered || hasTurnix || hasStatic,
 		turn_provider: turnProvider,
 		sfu_configured: sfuConfigured,
 		max_p2p_participants: resolveSyncMaxP2pParticipants(),
@@ -407,6 +413,44 @@ async function fetchMeteredTurnServers(): Promise<Array<SyncIceServer>> {
 	}
 }
 
+async function fetchTurnixTurnServers(): Promise<Array<SyncIceServer>> {
+	const apiKey = process.env.TURNIX_API_KEY?.trim();
+	if (!apiKey) return [];
+	const cacheKey = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+	const now = Date.now();
+	if (turnixTurnCache && turnixTurnCache.cacheKey === cacheKey && now < turnixTurnCache.expiresAtMs) {
+		return turnixTurnCache.servers;
+	}
+	try {
+		const res = await fetch('https://turnix.io/api/v1/credentials/ice', {
+			method: 'POST',
+			headers: {
+				authorization: `Bearer ${apiKey}`,
+				'content-type': 'application/json',
+			},
+			body: JSON.stringify({ttl: TURNIX_TURN_TTL_SECONDS}),
+			signal: AbortSignal.timeout(DYNAMIC_TURN_FETCH_TIMEOUT_MS),
+		});
+		if (!res.ok) {
+			Logger.warn({status: res.status}, '[SYNC Voice] Turnix TURN credential fetch failed');
+			return [];
+		}
+		const json = (await res.json()) as {iceServers?: unknown};
+		const parsed = normalizeIceServerList(json.iceServers);
+		if (parsed.length > 0) {
+			turnixTurnCache = {
+				cacheKey,
+				servers: parsed,
+				expiresAtMs: now + TURNIX_TURN_TTL_SECONDS * 1000 - TURNIX_TURN_REFRESH_MARGIN_MS,
+			};
+		}
+		return parsed;
+	} catch (error) {
+		Logger.warn({error}, '[SYNC Voice] Turnix TURN credential fetch errored');
+		return [];
+	}
+}
+
 export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
 	const servers: Array<SyncIceServer> = [{urls: resolveStunUrls()}];
 
@@ -445,14 +489,15 @@ export function resolveSyncIceServers(userId?: string): Array<SyncIceServer> {
 
 export async function resolveSyncIceServersAsync(userId?: string): Promise<Array<SyncIceServer>> {
 	const baseServers = resolveSyncIceServers(userId);
-	const [cloudflareServers, meteredServers] = await Promise.all([
+	const [cloudflareServers, meteredServers, turnixServers] = await Promise.all([
 		fetchCloudflareTurnServers(),
 		fetchMeteredTurnServers(),
+		fetchTurnixTurnServers(),
 	]);
-	if (cloudflareServers.length === 0 && meteredServers.length === 0) {
+	if (cloudflareServers.length === 0 && meteredServers.length === 0 && turnixServers.length === 0) {
 		return baseServers;
 	}
-	return dedupeIceServers([...baseServers, ...cloudflareServers, ...meteredServers]);
+	return dedupeIceServers([...baseServers, ...cloudflareServers, ...meteredServers, ...turnixServers]);
 }
 
 export function serializeVoiceStateWire(record: SyncVoiceStateRecord): Record<string, unknown> {
