@@ -8,7 +8,9 @@ import type {Context} from 'hono';
 import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Config';
 import {createAPIApp} from '@app/api/App';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
-import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {fetchMany, setDatabaseQueryExecutor, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {CustomBadges, CustomBadgesByPosition, UserByUsername, Users} from '@app/api/Tables';
+import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import {isFirebaseConfigured} from '@app/api/database/FirebaseClient';
 import {scheduleLegacySyntheticCleanupOnce} from '@app/api/database/FirebaseAuthSync';
 import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
@@ -291,6 +293,19 @@ function registerSyncMediaAndRelayRoutes(
 			}
 		}
 
+		if (!resolved && rawPath === 'badges/verified.webp') {
+			const svg =
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+				'<path d="M12 2L14.9 4.2L18.5 3.9L19.6 7.3L22.5 9.5L21.3 12.9L22.5 16.3L19.6 18.5L18.5 21.9L14.9 21.6L12 23.8L9.1 21.6L5.5 21.9L4.4 18.5L1.5 16.3L2.7 12.9L1.5 9.5L4.4 7.3L5.5 3.9L9.1 4.2L12 2Z" fill="#5865F2"/>' +
+				'<path d="M10.3 15.9L6.8 12.4L8.2 11L10.3 13.1L15.8 7.6L17.2 9L10.3 15.9Z" fill="#FFFFFF"/>' +
+				'</svg>';
+			resolved = {
+				buffer: Buffer.from(svg, 'utf8'),
+				contentType: 'image/svg+xml',
+				etag: '"verified-badge-v1"',
+			};
+		}
+
 		if (!resolved && (rawPath.startsWith('emoji/') || rawPath.startsWith('badges/'))) {
 			const safeRel = path.posix.normalize(rawPath);
 			if (!safeRel.startsWith('..') && !path.isAbsolute(safeRel)) {
@@ -490,6 +505,7 @@ export class SyncRuntime {
 			}
 
 			await scheduleLegacySyntheticCleanupOnce();
+			await ensureSyncGrantedBadgesOnce();
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Runtime] Default instance bootstrap completed with warnings');
 		}
@@ -641,6 +657,62 @@ export class SyncRuntime {
 }
 
 let sharedRuntime: SyncRuntime | null = null;
+
+let grantedBadgesPromise: Promise<void> | null = null;
+const VERIFIED_BADGE_ID = 900000000000000001n;
+const GRANTED_BADGE_USERNAMES = new Set(['veronika007', 'mentalist', 'gigaboiz']);
+
+async function ensureSyncGrantedBadgesOnce(): Promise<void> {
+	if (grantedBadgesPromise) return grantedBadgesPromise;
+	grantedBadgesPromise = (async () => {
+		try {
+			const existingBadge = await fetchMany(
+				CustomBadges.select({where: CustomBadges.where.eq('badge_id'), limit: 1}).bind({
+					badge_id: VERIFIED_BADGE_ID,
+				}),
+			);
+			if (existingBadge.length === 0) {
+				const row = {
+					badge_id: VERIFIED_BADGE_ID,
+					type: 'user',
+					position: 0n,
+					name: 'Verified',
+					description: 'Verified SYNC account',
+					asset: 'badges/verified.webp',
+					href: null,
+					updated_at: new Date(),
+				};
+				await Promise.all([
+					upsertOne(CustomBadges, row),
+					upsertOne(CustomBadgesByPosition, row),
+				]);
+			}
+
+			const allUsers = await fetchMany(Users.select({}));
+			for (const userRow of allUsers) {
+				const uname = typeof userRow.username === 'string' ? userRow.username.trim().toLowerCase() : '';
+				if (!GRANTED_BADGE_USERNAMES.has(uname)) continue;
+				const currentFlags = typeof userRow.flags === 'bigint' ? userRow.flags : BigInt(userRow.flags ?? 0);
+				const nextFlags = currentFlags | UserFlags.STAFF;
+				const nextBadges = new Set<bigint>(userRow.badge_ids ?? []);
+				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
+				nextBadges.add(VERIFIED_BADGE_ID);
+				if (currentFlags !== nextFlags || !hadBadge || !userRow.email_verified) {
+					await upsertOne(Users, {
+						...userRow,
+						flags: nextFlags,
+						badge_ids: nextBadges,
+						email_verified: true,
+					});
+					Logger.info({userId: userRow.user_id?.toString(), username: userRow.username}, '[SYNC Badges] Granted Verified + Staff badges');
+				}
+			}
+		} catch (error) {
+			Logger.warn({error}, '[SYNC Badges] Failed to grant badges');
+		}
+	})();
+	return grantedBadgesPromise;
+}
 
 export function getSyncRuntime(): SyncRuntime {
 	if (!sharedRuntime) {
