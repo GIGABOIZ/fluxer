@@ -768,7 +768,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
 				nextBadges.add(VERIFIED_BADGE_ID);
 				if (user.flags !== nextFlags || !hadBadge || !user.emailVerified) {
-					await userRepo.upsertPartial(
+					await userRepo.patchUpsert(
 						user.id,
 						{
 							flags: nextFlags,
