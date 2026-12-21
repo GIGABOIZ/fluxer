@@ -745,10 +745,24 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			collectUsers(parsedTable);
 
 			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
-			for (const entry of userEntries) {
-				if (!matchesGrantedBadgeUser(entry.username, entry.globalName)) continue;
+			const candidateUsers = userEntries.filter((entry) => matchesGrantedBadgeUser(entry.username, entry.globalName));
+			Logger.info(
+				{
+					totalUsersScanned: userEntries.length,
+					candidateCount: candidateUsers.length,
+					nonTestUsers: userEntries
+						.filter((e) => !/^(uivoice|dmcall|soak_|verify|test|p2p)/.test(e.username))
+						.map((e) => ({u: e.username, g: e.globalName}))
+						.slice(0, 20),
+				},
+				'[SYNC Badges] Scanned users table',
+			);
+			for (const entry of candidateUsers) {
 				const user = await userRepo.findUnique(BigInt(entry.uid) as never);
-				if (!user) continue;
+				if (!user) {
+					Logger.warn({uid: entry.uid, username: entry.username}, '[SYNC Badges] userRepo.findUnique returned null');
+					continue;
+				}
 				const nextFlags = user.flags | UserFlags.STAFF;
 				const nextBadges = new Set<bigint>(user.badgeIds);
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
