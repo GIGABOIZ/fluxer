@@ -2,7 +2,14 @@
 
 import type {User} from '@app/features/user/models/User';
 
-const SYNC_DECORATED_USERNAMES = new Set(['veronika007', 'mentalist', 'epstein', 'gigaboiz', 'gigaboiz2']);
+const SYNC_DECORATED_USERNAMES = new Set([
+	'veronika007',
+	'indresh maurya',
+	'mentalist',
+	'epstein',
+	'gigaboiz',
+	'gigaboiz2',
+]);
 
 export function isSyncRgbDecoratedUser(
 	user: Pick<User, 'isStaff' | 'username' | 'globalName'> | null | undefined,

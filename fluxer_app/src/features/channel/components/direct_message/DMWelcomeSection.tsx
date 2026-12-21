@@ -25,6 +25,8 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import type {Profile} from '@app/features/user/models/Profile';
 import Users from '@app/features/user/state/Users';
 import {accountGateReason} from '@app/features/user/utils/AccountGatePresentation';
@@ -35,6 +37,7 @@ import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {ph, plural} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
+import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -276,8 +279,14 @@ export const DMWelcomeSection: React.FC<DMWelcomeSectionProps> = observer(functi
 						className={styles.usernameButton}
 						data-flx="channel.direct-message.dm-welcome-section.username-button.open-full-profile"
 					>
-						<span className={styles.username} data-flx="channel.direct-message.dm-welcome-section.username">
-							{fluxerTag}
+						<span className="syncNameWithBadge">
+							<span
+								className={clsx(styles.username, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+								data-flx="channel.direct-message.dm-welcome-section.username"
+							>
+								{fluxerTag}
+							</span>
+							{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
 						</span>
 					</button>
 				</FocusRing>
