@@ -42,8 +42,8 @@ import {isRecord} from '@fluxer/record_utils/src/RecordGuards';
 import EventEmitter from 'eventemitter3';
 
 const GATEWAY_TIMEOUTS = {
-	HeartbeatAck: 12000,
-	ResumeResponse: 15000,
+	HeartbeatAck: 25000,
+	ResumeResponse: 25000,
 	ResumeWindow: 180000,
 	MinReconnect: 1000,
 	MaxReconnect: 10000,
@@ -51,7 +51,7 @@ const GATEWAY_TIMEOUTS = {
 	ReconnectFloor: 500,
 	ReconnectSpread: 2000,
 	InvalidSessionIdentifySpread: 1000,
-	Hello: 20000,
+	Hello: 25000,
 } as const;
 
 export const MAX_DEFERRED_GATEWAY_EMITS = 1024;

@@ -966,7 +966,7 @@ interface HttpGatewayTokenClaims {
 }
 
 const HTTP_GATEWAY_TOKEN_TTL_MS = 12 * 60 * 60_000;
-const HTTP_GATEWAY_MAX_POLL_WAIT_MS = 8000;
+const HTTP_GATEWAY_MAX_POLL_WAIT_MS = 5000;
 
 function getHttpGatewaySigningKey(): Buffer {
 	const seed =
@@ -1229,7 +1229,7 @@ export async function handleSyncGatewayHttpRequest(
 			}
 		};
 
-		await runtime.bus.syncFromRemote(false, true);
+		await runtime.bus.syncFromRemote(false, true).catch(() => {});
 		drainPending();
 
 		if (frames.length === 0 && waitMs > 0 && !request.signal.aborted) {

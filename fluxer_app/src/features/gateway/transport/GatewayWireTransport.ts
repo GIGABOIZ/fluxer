@@ -20,9 +20,9 @@ const log = new Logger('GatewayWireTransport');
 
 const WEBSOCKET_NORMAL_CLOSURE = 1000;
 const WEBSOCKET_ABNORMAL_CLOSURE = 1006;
-const HTTP_GATEWAY_HEARTBEAT_INTERVAL_MS = 15_000;
-const HTTP_GATEWAY_POLL_WAIT_MS = 8_000;
-const HTTP_GATEWAY_POLL_TIMEOUT_MS = 18_000;
+const HTTP_GATEWAY_HEARTBEAT_INTERVAL_MS = 20_000;
+const HTTP_GATEWAY_POLL_WAIT_MS = 5_000;
+const HTTP_GATEWAY_POLL_TIMEOUT_MS = 15_000;
 const HTTP_GATEWAY_SEND_TIMEOUT_MS = 20_000;
 const HTTP_GATEWAY_DELIVERED_ID_LIMIT = 300;
 const HTTP_GATEWAY_FALLBACK_STORAGE_KEY = 'sync:gateway:http-fallback-hosts';
@@ -245,6 +245,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 	private flushScheduled = false;
 	private sendInFlight = false;
 	private polling = false;
+	private pollFailures = 0;
 	private abortController = new AbortController();
 	private utf8Decoder = new TextDecoder();
 	private pageHideHandler: (() => void) | null = null;
@@ -333,7 +334,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 
 	private async sendBatch(payloads: Array<unknown>, priorityHeartbeat = false): Promise<void> {
 		if (this.disposed || this.state !== GatewayWireReadyState.OPEN || payloads.length === 0) return;
-		const maxAttempts = 2;
+		const maxAttempts = 3;
 		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 			try {
 				const timeoutSignal =
@@ -407,9 +408,12 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 					await new Promise((r) => setTimeout(r, 250 * attempt));
 					continue;
 				}
-				if (priorityHeartbeat) {
-					// Let GatewaySocket's HeartbeatAck timeout handle clean resumable reconnect if heartbeat ACKs stay stalled.
-					log.warn('HTTP gateway priority heartbeat failed', {error: describeError(error)});
+				if (priorityHeartbeat || this.httpToken) {
+					// Keep the Gateway session alive across transient send hiccups; HeartbeatAck/poll handles real drops.
+					log.warn('HTTP gateway send failed after retries; keeping session alive', {
+						priorityHeartbeat,
+						error: describeError(error),
+					});
 					return;
 				}
 				log.error('HTTP gateway send failed', error);
@@ -420,7 +424,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 	}
 
 	private async runPollLoop(): Promise<void> {
-		let failures = 0;
+		this.pollFailures = 0;
 		while (!this.disposed && this.state === GatewayWireReadyState.OPEN && this.httpToken) {
 			try {
 				const timeoutSignal =
@@ -452,7 +456,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 					frames?: Array<Record<string, unknown>>;
 					closed?: {code: number; reason: string} | null;
 				};
-				failures = 0;
+				this.pollFailures = 0;
 				if (typeof data.httpToken === 'string') {
 					this.httpToken = data.httpToken;
 				}
@@ -476,13 +480,13 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 				if (this.disposed || this.state !== GatewayWireReadyState.OPEN || this.abortController.signal.aborted) {
 					break;
 				}
-				failures += 1;
-				log.warn('HTTP gateway poll transient failure', {attempt: failures, error: describeError(error)});
-				if (failures >= 4) {
+				this.pollFailures += 1;
+				log.warn('HTTP gateway poll transient failure', {attempt: this.pollFailures, error: describeError(error)});
+				if (this.pollFailures >= 8) {
 					this.finishClose(WEBSOCKET_ABNORMAL_CLOSURE, 'HTTP gateway poll failed', false);
 					break;
 				}
-				await new Promise((r) => setTimeout(r, Math.min(1500, 250 * failures)));
+				await new Promise((r) => setTimeout(r, Math.min(2000, 250 * this.pollFailures)));
 			}
 		}
 		this.polling = false;
