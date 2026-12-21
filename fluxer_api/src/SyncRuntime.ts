@@ -18,7 +18,7 @@ import {
 import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import {scheduleLegacySyntheticCleanupOnce} from '@app/api/database/FirebaseAuthSync';
 import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
-import {PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
+import {deserializeReviver, PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
 import {VercelBlobQueryExecutor} from '@app/api/database/VercelBlobQueryExecutor';
 import {CatboxStorageService} from '@app/api/infrastructure/CatboxStorageService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
@@ -687,7 +687,7 @@ let lastGrantedBadgesSummary: {
 	matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}>;
 } | null = null;
 const VERIFIED_BADGE_ID = 900000000000000001n;
-const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz'] as const;
+const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz'] as const;
 
 function matchesGrantedBadgeUser(username: string, globalName: string): boolean {
 	return GRANTED_BADGE_NEEDLES.some((needle) => username.includes(needle) || globalName.includes(needle));
@@ -717,7 +717,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			const rawRes = await getFirebaseTable('users');
 			const parsedTable =
 				typeof rawRes?.rawJson === 'string' && rawRes.rawJson.trim().length > 0
-					? (JSON.parse(rawRes.rawJson) as unknown)
+					? (JSON.parse(rawRes.rawJson, deserializeReviver) as unknown)
 					: rawRes;
 			const userEntries: Array<{uid: string; username: string; globalName: string}> = [];
 			const seenUids = new Set<string>();
