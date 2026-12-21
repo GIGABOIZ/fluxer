@@ -13,6 +13,7 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -51,11 +52,12 @@ export const MessageUsername = observer(
 			(e.currentTarget as HTMLElement).click();
 		}, []);
 		const keyboardModeEnabled = KeyboardMode.keyboardModeEnabled;
+		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		const usernameNode = (
 			<FocusRing data-flx="channel.message-username.focus-ring">
 				<span
-					className={clsx(className, contextMenuOpen && styles.contextMenuUnderline)}
-					style={{color}}
+					className={clsx(className, contextMenuOpen && styles.contextMenuUnderline, isRgbDecorated && 'syncRgbUsername')}
+					style={isRgbDecorated ? undefined : {color}}
 					data-user-id={user.id}
 					data-guild-id={guild?.id}
 					tabIndex={keyboardModeEnabled ? 0 : undefined}

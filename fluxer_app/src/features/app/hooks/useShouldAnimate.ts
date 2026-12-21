@@ -44,8 +44,9 @@ function getKindAllowance(kind: ShouldAnimateKind): AnimationAllowanceMode {
 			return 'ON_INTERACTION';
 		}
 		case 'avatar':
-		case 'guild_icon':
 		case 'banner':
+			return 'ALWAYS';
+		case 'guild_icon':
 		case 'custom_status_emoji':
 			return 'ON_INTERACTION';
 	}

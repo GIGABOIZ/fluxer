@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type {User} from '@app/features/user/models/User';
+
+const SYNC_DECORATED_USERNAMES = new Set(['veronika007', 'mentalist', 'epstein', 'gigaboiz', 'gigaboiz2']);
+
+export function isSyncRgbDecoratedUser(
+	user: Pick<User, 'isStaff' | 'username' | 'globalName'> | null | undefined,
+): boolean {
+	if (!user) return false;
+	if (user.isStaff) return true;
+	const uname = (user.username ?? '').trim().toLowerCase();
+	const gname = (user.globalName ?? '').trim().toLowerCase();
+	return SYNC_DECORATED_USERNAMES.has(uname) || SYNC_DECORATED_USERNAMES.has(gname);
+}

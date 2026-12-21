@@ -75,9 +75,9 @@ export const AvatarWithPresence: React.FC<Props> = observer(function AvatarWithP
 	const settingsAllowAnimation = useShouldAnimate({
 		kind: 'avatar',
 		isAnimated: isAnimatableAvatar,
-		isHovering: speakingNow && !Accessibility.useReducedMotion,
+		isHovering: !Accessibility.useReducedMotion,
 	});
-	const wantsAnimatedAvatar = hoverSrc != null && speakingNow && settingsAllowAnimation;
+	const wantsAnimatedAvatar = hoverSrc != null && settingsAllowAnimation;
 	const [loadedAnimatedSrc, setLoadedAnimatedSrc] = useState<string | null>(null);
 	useEffect(() => {
 		if (!hoverSrc || !wantsAnimatedAvatar) return;

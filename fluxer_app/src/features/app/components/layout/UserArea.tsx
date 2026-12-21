@@ -47,6 +47,7 @@ import {
 	VOICE_UNDEAFEN_SELF_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {GearIcon, MicrophoneIcon, MicrophoneSlashIcon, SpeakerHighIcon, SpeakerSlashIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -281,7 +282,10 @@ const UserAreaInner = observer(
 							>
 								<StatusAwareAvatar user={user} size={32} data-flx="app.user-area.user-area-inner.status-aware-avatar" />
 								<div className={styles.userInfoText} data-flx="app.user-area.user-area-inner.user-info-text">
-									<div className={styles.userName} data-flx="app.user-area.user-area-inner.user-name">
+									<div
+										className={clsx(styles.userName, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+										data-flx="app.user-area.user-area-inner.user-name"
+									>
 										{displayName}
 									</div>
 									<div className={styles.userStatus} data-flx="app.user-area.user-area-inner.user-status">

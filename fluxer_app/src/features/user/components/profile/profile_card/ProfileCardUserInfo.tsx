@@ -7,6 +7,7 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import styles from '@app/features/user/components/profile/profile_card/ProfileCardUserInfo.module.css';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {Trans} from '@lingui/react/macro';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
@@ -51,12 +52,18 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 		const displayNameStyle: DisplayNameStyle = {
 			'--profile-display-name-length': Math.max(Array.from(displayName).length, 1),
 		};
+		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		const displayNameButton = (
 			<button
 				ref={displayNameRef}
 				type="button"
 				onClick={onDisplayNameClick}
-				className={clsx(styles.nameButton, displayNameClassName, isClickable && styles.nameButtonClickable)}
+				className={clsx(
+					styles.nameButton,
+					displayNameClassName,
+					isClickable && styles.nameButtonClickable,
+					isRgbDecorated && 'syncRgbUsername',
+				)}
 				style={displayNameStyle}
 				data-flx="user.profile.profile-card.profile-card-user-info.name-button.display-name-click"
 			>

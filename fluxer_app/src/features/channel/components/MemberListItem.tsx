@@ -27,6 +27,7 @@ import type {MediaProxyImageSize} from '@fluxer/constants/src/MediaProxyImageSiz
 import type {StatusType} from '@fluxer/constants/src/StatusConstants';
 import {isOfflineStatus} from '@fluxer/constants/src/StatusConstants';
 import {msg} from '@lingui/core/macro';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {CrownIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -179,11 +180,12 @@ export const MemberListItem: React.FC<MemberListItemProps> = observer((props) =>
 			size: avatarMediaSize,
 		});
 	}, [avatarMediaSize, guildId, guildMember, user]);
+	const isRgbDecorated = isSyncRgbDecoratedUser(user);
 	const nameContent = (
 		<span
 			ref={nameRef}
-			className={clsx(styles.name, roleColor && styles.nameRoleColored)}
-			style={nameStyle}
+			className={clsx(styles.name, roleColor && styles.nameRoleColored, isRgbDecorated && 'syncRgbUsername')}
+			style={isRgbDecorated ? undefined : nameStyle}
 			data-flx="channel.member-list-item.name"
 		>
 			{nickname}

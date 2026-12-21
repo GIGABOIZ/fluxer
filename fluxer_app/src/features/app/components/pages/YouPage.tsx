@@ -24,6 +24,7 @@ import Users from '@app/features/user/state/Users';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
@@ -134,7 +135,10 @@ export const YouPage = observer(({onAvatarClick}: YouPageProps) => {
 								</div>
 								<div className={styles.userInfo} data-flx="app.you-page.user-info">
 									<div className={styles.usernameRow} data-flx="app.you-page.username-row">
-										<span className={styles.username} data-flx="app.you-page.username">
+										<span
+											className={clsx(styles.username, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+											data-flx="app.you-page.username"
+										>
 											{NicknameUtils.getDisplayName(user)}
 										</span>
 									</div>

@@ -779,3 +779,55 @@ html.reduced-motion *::after {
 	transition-duration: 0.01ms !important;
 	scroll-behavior: auto !important;
 }
+
+@keyframes syncRgbFlow {
+	0% {
+		background-position: 0% 50%;
+	}
+	50% {
+		background-position: 100% 50%;
+	}
+	100% {
+		background-position: 0% 50%;
+	}
+}
+
+.syncRgbUsername {
+	background-image: linear-gradient(
+		90deg,
+		#ff3b8d 0%,
+		#ff9d3b 18%,
+		#ffe94d 34%,
+		#3bff9c 52%,
+		#3bd1ff 70%,
+		#9b5cff 86%,
+		#ff3b8d 100%
+	);
+	background-size: 300% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent !important;
+	-webkit-text-fill-color: transparent;
+	animation: syncRgbFlow 4.5s linear infinite;
+	filter: drop-shadow(0 0 8px rgba(155, 92, 255, 0.38));
+	font-weight: 700;
+}
+
+@keyframes syncRgbAvatarPulse {
+	0% {
+		filter: drop-shadow(0 0 6px rgba(255, 59, 141, 0.55));
+	}
+	33% {
+		filter: drop-shadow(0 0 8px rgba(59, 255, 156, 0.55));
+	}
+	66% {
+		filter: drop-shadow(0 0 8px rgba(59, 209, 255, 0.6));
+	}
+	100% {
+		filter: drop-shadow(0 0 6px rgba(255, 59, 141, 0.55));
+	}
+}
+
+.syncRgbAvatarGlow {
+	animation: syncRgbAvatarPulse 5s ease-in-out infinite;
+}
