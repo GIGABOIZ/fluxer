@@ -687,7 +687,11 @@ let lastGrantedBadgesSummary: {
 	matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}>;
 } | null = null;
 const VERIFIED_BADGE_ID = 900000000000000001n;
-const GRANTED_BADGE_USERNAMES = new Set(['veronika007', 'mentalist', 'gigaboiz', 'gigaboizog']);
+const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz'] as const;
+
+function matchesGrantedBadgeUser(username: string, globalName: string): boolean {
+	return GRANTED_BADGE_NEEDLES.some((needle) => username.includes(needle) || globalName.includes(needle));
+}
 
 async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 	if (grantedBadgesPromise) return grantedBadgesPromise;
@@ -717,7 +721,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				if (!entry || typeof entry !== 'object') continue;
 				const uname = typeof entry.username === 'string' ? entry.username.trim().toLowerCase() : '';
 				const gname = typeof entry.global_name === 'string' ? entry.global_name.trim().toLowerCase() : '';
-				if (!GRANTED_BADGE_USERNAMES.has(uname) && !GRANTED_BADGE_USERNAMES.has(gname)) continue;
+				if (!matchesGrantedBadgeUser(uname, gname)) continue;
 				const uid = String(entry.user_id ?? key);
 				const user = await userRepo.findUnique(uid as never);
 				if (!user) continue;
