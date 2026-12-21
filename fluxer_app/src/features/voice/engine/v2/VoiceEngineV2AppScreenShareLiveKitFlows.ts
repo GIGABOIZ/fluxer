@@ -429,6 +429,11 @@ export class VoiceEngineV2AppScreenShareLiveKitFlows {
 			const track = (publication?.videoTrack ?? publication?.track) as LocalVideoTrack | undefined;
 			const requested = effectivePublishOptions?.videoCodec;
 			if (!publication || !track || !requested) return {effectivePublishOptions, track};
+			// P2P mesh calls use VoiceMeshSender (multi-peer RTCPeerConnection) rather than an SFU RTCRtpSender;
+			// skip SFU codec unpublish/republish enforcement so screen sharing isn't aborted in P2P mode.
+			if (track.sender && !('dtlsTransport' in track.sender) && 'src' in track.sender) {
+				return {effectivePublishOptions, track};
+			}
 			const violation = findVideoPublishCodecPolicyViolation(
 				requested,
 				publication.options?.videoCodec ?? track.codec,

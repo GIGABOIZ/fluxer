@@ -62,7 +62,7 @@ const INBOX_LIMIT = 64;
 const CONVERSION_GRACE_MS = 10_000;
 const SCREEN_SHARE_BUDGET_BPS = 12_000_000;
 const CAMERA_BUDGET_BPS = 4_000_000;
-const MESH_VIDEO_CODEC_MIME_TYPES = ['video/H264', 'video/VP8'];
+const MESH_VIDEO_CODEC_MIME_TYPES = ['video/VP8', 'video/H264'];
 
 export interface VoiceMeshTarget {
 	iceServers: Array<RTCIceServer>;
@@ -369,9 +369,13 @@ export class VoiceMeshEngine extends RTCEngine {
 		try {
 			if (rtpSender.track !== track) await rtpSender.replaceTrack(track);
 			if (peer.rtpSender(src) !== rtpSender) return;
-			const parameters = rtpSender.getParameters();
-			if (applySendParameters(parameters, sender.getParameters(), this.bitrateCap(src))) {
-				await rtpSender.setParameters(parameters);
+			try {
+				const parameters = rtpSender.getParameters();
+				if (applySendParameters(parameters, sender.getParameters(), this.bitrateCap(src))) {
+					await rtpSender.setParameters(parameters);
+				}
+			} catch (paramError) {
+				logger.debug('Skipping unsupported mesh sender parameters', {connectionId: peer.connectionId, src, error: paramError});
 			}
 		} catch (error) {
 			logger.warn('Failed to sync mesh sender', {connectionId: peer.connectionId, src, error});

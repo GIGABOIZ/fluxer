@@ -118,7 +118,7 @@ export interface GatewayVoiceSignalParams {
 	data: object;
 }
 
-const VOICE_SIGNAL_MAX_JSON_BYTES = 16000;
+const VOICE_SIGNAL_MAX_JSON_BYTES = 48000;
 
 export const VoiceSignalSendResult = {
 	Sent: 'sent',
@@ -253,6 +253,7 @@ export class GatewaySocket extends EventEmitter<GatewaySocketEvents> {
 	private readonly completedDispatchReceipts = new WeakSet<GatewayDispatchReceipt>();
 	private payloadDecompressor: GatewayCompression | null = null;
 	private compressionFallbackInProgress = false;
+	private openAttemptId = 0;
 
 	constructor(
 		private readonly gatewayUrlBase: string,
@@ -786,9 +787,14 @@ export class GatewaySocket extends EventEmitter<GatewaySocketEvents> {
 	}
 
 	private openSocket(): void {
+		const attemptId = ++this.openAttemptId;
 		this.teardownSocket();
 		this.buildGatewayUrl()
 			.then((url) => {
+				if (attemptId !== this.openAttemptId || this.isUserInitiatedDisconnect) {
+					this.log.debug('Discarding stale gateway open attempt');
+					return;
+				}
 				this.log.debug(`Opening gateway connection to ${url}`);
 				try {
 					const compression: CompressionType = this.options.compression ?? 'zstd-stream';
@@ -817,6 +823,7 @@ export class GatewaySocket extends EventEmitter<GatewaySocketEvents> {
 				}
 			})
 			.catch((error) => {
+				if (attemptId !== this.openAttemptId || this.isUserInitiatedDisconnect) return;
 				this.log.error('Failed to build gateway URL', error);
 				this.handleConnectionFailure();
 			});

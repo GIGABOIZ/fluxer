@@ -771,6 +771,12 @@ img::before {
 	}
 }
 
+html,
+body {
+	color: var(--text-chat, #f2f3f5);
+	background-color: var(--background-primary, #0b0b10);
+}
+
 html.reduced-motion *,
 html.reduced-motion *::before,
 html.reduced-motion *::after {

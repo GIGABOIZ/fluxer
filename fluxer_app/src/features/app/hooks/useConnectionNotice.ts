@@ -11,6 +11,7 @@ import {useLingui} from '@lingui/react/macro';
 import {useEffect, useState} from 'react';
 
 const BOOT_NOTICE_DELAY_MS = 3_000;
+const RECONNECT_NOTICE_DELAY_MS = 2_500;
 
 export const ConnectionNoticeTone = Object.freeze({
 	NEUTRAL: 'neutral',
@@ -77,6 +78,7 @@ export function useConnectionNotice(): ConnectionNotice | null {
 	const forced = Nagbar.forceConnectionNotice;
 	const showSwitchAccount = canSwitchAccountFromStalledConnection();
 	const [bootStalled, setBootStalled] = useState(false);
+	const [reconnectStalled, setReconnectStalled] = useState(false);
 	useEffect(() => {
 		if (!booting) {
 			setBootStalled(false);
@@ -90,14 +92,19 @@ export function useConnectionNotice(): ConnectionNotice | null {
 	}, [booting]);
 	useEffect(() => {
 		if (!reconnecting) {
+			setReconnectStalled(false);
 			return;
 		}
-		StatusPage.refreshForConnectionIssue();
+		const timer = window.setTimeout(() => {
+			setReconnectStalled(true);
+			StatusPage.refreshForConnectionIssue();
+		}, RECONNECT_NOTICE_DELAY_MS);
+		return () => window.clearTimeout(timer);
 	}, [reconnecting]);
 	if (Nagbar.forceHideConnectionNotice) {
 		return null;
 	}
-	let connectionUnavailable = reconnecting;
+	let connectionUnavailable = reconnecting && reconnectStalled;
 	if (booting) {
 		connectionUnavailable = bootStalled;
 	}

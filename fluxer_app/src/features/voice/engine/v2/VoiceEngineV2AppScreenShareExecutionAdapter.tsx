@@ -485,6 +485,7 @@ class VoiceEngineV2AppScreenShareExecutionAdapter extends Store {
 		const publication = participant.getTrackPublication(Track.Source.ScreenShare);
 		const track = publication?.videoTrack as LocalVideoTrack | undefined;
 		if (!track || !this.isScreenShareTrackPublishedInternal(participant, track)) return;
+		if (track.sender && !('dtlsTransport' in track.sender) && 'src' in track.sender) return;
 		const published = (publication as {options?: TrackPublishOptions} | undefined)?.options?.videoCodec;
 		const selected = ScreenShareCodecNegotiation.getSelectedCodec();
 		if (!published || !selected || published === selected) return;
@@ -506,6 +507,7 @@ class VoiceEngineV2AppScreenShareExecutionAdapter extends Store {
 		const publication = participant.getTrackPublication(Track.Source.ScreenShare);
 		const track = publication?.videoTrack as LocalVideoTrack | undefined;
 		if (!track || !this.isScreenShareTrackPublishedInternal(participant, track)) return;
+		if (track.sender && !('dtlsTransport' in track.sender) && 'src' in track.sender) return;
 		const publishedOptions = ((publication as {options?: TrackPublishOptions}).options ?? {}) as TrackPublishOptions;
 		if (publishedOptions.videoCodec === codec) return;
 		const republished = await this.liveKitFlows.republishActiveShareWithCodec(room, track, codec);

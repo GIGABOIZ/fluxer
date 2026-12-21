@@ -127,11 +127,7 @@ export function useThemeCssVariables({
 	useLayoutEffect(() => {
 		const htmlNode = document.documentElement;
 		return () => {
-			for (const existingClass of Array.from(htmlNode.classList)) {
-				if (existingClass.startsWith('theme-')) {
-					htmlNode.classList.remove(existingClass);
-				}
-			}
+			// Keep the active theme-* class on unmount so remounts/error-boundaries never flash unstyled black text.
 			htmlNode.style.removeProperty('--saturation-factor');
 			htmlNode.style.removeProperty('--link-decoration');
 			htmlNode.style.removeProperty('--markup-strikethrough-color');

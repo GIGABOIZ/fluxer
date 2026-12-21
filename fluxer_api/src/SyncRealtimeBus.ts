@@ -149,9 +149,9 @@ type PendingPresenceOp =
 	| {kind: 'delete'; userId: string};
 
 const RT_BLOB_PATH = '_sync_rt/v1/state.json';
-const MAX_EVENT_TAIL = 160;
-const EVENT_TTL_MS = 90_000;
-const VOICE_SIGNAL_TTL_MS = 25_000;
+const MAX_EVENT_TAIL = 400;
+const EVENT_TTL_MS = 120_000;
+const VOICE_SIGNAL_TTL_MS = 30_000;
 const VOICE_STALE_MS = 12 * 60 * 60_000;
 
 function isEventExpired(event: SyncRealtimeEvent, now: number): boolean {

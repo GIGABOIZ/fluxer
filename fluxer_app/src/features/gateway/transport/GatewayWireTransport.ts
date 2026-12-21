@@ -22,9 +22,10 @@ const WEBSOCKET_NORMAL_CLOSURE = 1000;
 const WEBSOCKET_ABNORMAL_CLOSURE = 1006;
 const HTTP_GATEWAY_HEARTBEAT_INTERVAL_MS = 20_000;
 const HTTP_GATEWAY_POLL_WAIT_MS = 5_000;
-const HTTP_GATEWAY_POLL_TIMEOUT_MS = 15_000;
+const HTTP_GATEWAY_POLL_TIMEOUT_MS = 18_000;
 const HTTP_GATEWAY_SEND_TIMEOUT_MS = 20_000;
-const HTTP_GATEWAY_DELIVERED_ID_LIMIT = 300;
+const HTTP_GATEWAY_DELIVERED_ID_LIMIT = 1_000;
+const HTTP_GATEWAY_MAX_POLL_FAILURES = 12;
 const HTTP_GATEWAY_FALLBACK_STORAGE_KEY = 'sync:gateway:http-fallback-hosts';
 const DESKTOP_CONNECTION_ID_PREFIX = 'gateway-renderer-';
 const DESKTOP_RETIRED_CONNECTION_ID_LIMIT = 256;
@@ -248,7 +249,8 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 	private pollFailures = 0;
 	private abortController = new AbortController();
 	private utf8Decoder = new TextDecoder();
-	private pageHideHandler: (() => void) | null = null;
+	private pageHideHandler: ((event: PageTransitionEvent) => void) | null = null;
+	private onlineHandler: (() => void) | null = null;
 
 	constructor(url: string) {
 		super();
@@ -263,10 +265,19 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		if (this.disposed || this.started) return;
 		this.started = true;
 		if (typeof window !== 'undefined') {
-			this.pageHideHandler = () => {
+			this.pageHideHandler = (event: PageTransitionEvent) => {
+				if (event.persisted) return;
 				this.sendDisconnectBeacon(WEBSOCKET_NORMAL_CLOSURE);
 			};
+			this.onlineHandler = () => {
+				this.pollFailures = 0;
+				if (!this.disposed && this.state === GatewayWireReadyState.OPEN && this.httpToken && !this.polling) {
+					this.polling = true;
+					void this.runPollLoop();
+				}
+			};
 			window.addEventListener('pagehide', this.pageHideHandler);
+			window.addEventListener('online', this.onlineHandler);
 		}
 		queueMicrotask(() => {
 			if (this.disposed || this.state !== GatewayWireReadyState.CONNECTING) return;
@@ -445,6 +456,10 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 					signal,
 				});
 				if (this.disposed || this.state !== GatewayWireReadyState.OPEN) break;
+				if (res.status === 401 || res.status === 403) {
+					this.finishClose(4004, `HTTP gateway auth failed with status ${res.status}`, false);
+					break;
+				}
 				if (!res.ok) {
 					throw new Error(`HTTP gateway poll failed with status ${res.status}`);
 				}
@@ -480,13 +495,21 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 				if (this.disposed || this.state !== GatewayWireReadyState.OPEN || this.abortController.signal.aborted) {
 					break;
 				}
+				const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+				if (isOffline) {
+					log.debug('HTTP gateway poll paused while browser is offline');
+					await new Promise((r) => setTimeout(r, 2000));
+					continue;
+				}
 				this.pollFailures += 1;
 				log.warn('HTTP gateway poll transient failure', {attempt: this.pollFailures, error: describeError(error)});
-				if (this.pollFailures >= 8) {
+				if (this.pollFailures >= HTTP_GATEWAY_MAX_POLL_FAILURES) {
 					this.finishClose(WEBSOCKET_ABNORMAL_CLOSURE, 'HTTP gateway poll failed', false);
 					break;
 				}
-				await new Promise((r) => setTimeout(r, Math.min(2000, 250 * this.pollFailures)));
+				const baseDelay = Math.min(5000, 300 * 2 ** Math.min(this.pollFailures - 1, 4));
+				const jitter = Math.floor(Math.random() * 250);
+				await new Promise((r) => setTimeout(r, baseDelay + jitter));
 			}
 		}
 		this.polling = false;
@@ -509,14 +532,23 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		}
 	}
 
+	private cleanupWindowListeners(): void {
+		if (typeof window === 'undefined') return;
+		if (this.pageHideHandler) {
+			window.removeEventListener('pagehide', this.pageHideHandler);
+			this.pageHideHandler = null;
+		}
+		if (this.onlineHandler) {
+			window.removeEventListener('online', this.onlineHandler);
+			this.onlineHandler = null;
+		}
+	}
+
 	private finishClose(code: number, reason: string, wasClean: boolean): void {
 		if (this.state === GatewayWireReadyState.CLOSED) return;
 		this.state = GatewayWireReadyState.CLOSED;
 		this.abortController.abort();
-		if (this.pageHideHandler && typeof window !== 'undefined') {
-			window.removeEventListener('pagehide', this.pageHideHandler);
-			this.pageHideHandler = null;
-		}
+		this.cleanupWindowListeners();
 		this.emit('close', {target: this, code, reason, wasClean});
 	}
 
@@ -527,10 +559,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		}
 		this.state = GatewayWireReadyState.CLOSED;
 		this.abortController.abort();
-		if (this.pageHideHandler && typeof window !== 'undefined') {
-			window.removeEventListener('pagehide', this.pageHideHandler);
-			this.pageHideHandler = null;
-		}
+		this.cleanupWindowListeners();
 		queueMicrotask(() => {
 			if (this.disposed) return;
 			this.emit('close', {target: this, code, reason, wasClean: code === WEBSOCKET_NORMAL_CLOSURE});
@@ -542,10 +571,7 @@ class HttpGatewayWireTransport extends BaseGatewayWireTransport {
 		this.disposed = true;
 		this.state = GatewayWireReadyState.CLOSED;
 		this.abortController.abort();
-		if (this.pageHideHandler && typeof window !== 'undefined') {
-			window.removeEventListener('pagehide', this.pageHideHandler);
-			this.pageHideHandler = null;
-		}
+		this.cleanupWindowListeners();
 		this.queuedPayloads = [];
 		this.clearListeners();
 	}

@@ -1188,7 +1188,7 @@ export async function handleSyncGatewayHttpRequest(
 
 		await runtime.ensureReady();
 		const deliveredSet = new Set(
-			Array.isArray(body.deliveredIds) ? (body.deliveredIds as Array<string>).slice(-400) : [],
+			Array.isArray(body.deliveredIds) ? (body.deliveredIds as Array<string>).slice(-1200) : [],
 		);
 		let nextSeq = typeof body.seq === 'number' && Number.isFinite(body.seq) ? body.seq : 0;
 		const waitMs =

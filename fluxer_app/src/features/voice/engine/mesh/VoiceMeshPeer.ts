@@ -35,8 +35,9 @@ function codecPreferences(src: VoiceMeshSource): Array<RTCRtpCodec> {
 		return [...codecs.filter(withMimeType('audio/red')), ...codecs.filter(withMimeType('audio/opus'))];
 	}
 	return [
-		...selectPublisherCodecPreferences('h264', codecs).filter(withMimeType('video/h264')),
 		...codecs.filter(withMimeType('video/vp8')),
+		...selectPublisherCodecPreferences('h264', codecs).filter(withMimeType('video/h264')),
+		...codecs.filter(withMimeType('video/vp9')),
 		...codecs.filter(withMimeType('video/rtx')),
 	];
 }
@@ -172,6 +173,20 @@ export class VoiceMeshPeer {
 		if (this.closed || this.status === 'failed') return;
 		if (this.status === 'connected') {
 			if (this.restarting) void this.enqueue(() => this.recover());
+			return;
+		}
+		// Keep an in-flight PeerConnection intact across transient gateway reconnects instead of tearing down ICE gathering.
+		if (this.pc && this.pc.connectionState !== 'failed' && this.pc.connectionState !== 'closed') {
+			if (this.isOfferer && !this.answered && this.pc.signalingState === 'have-local-offer' && this.pc.localDescription?.sdp) {
+				this.send({t: 'offer', g: this.generation, sdp: this.pc.localDescription.sdp});
+				for (const candidate of this.localIceCandidates) {
+					this.send({t: 'ice', g: this.generation, c: candidate});
+				}
+				return;
+			}
+			if (!this.isOfferer && this.generation === 0) {
+				this.send({t: 'need-offer', g: 0});
+			}
 			return;
 		}
 		if (this.isOfferer) {
@@ -469,6 +484,8 @@ export class VoiceMeshPeer {
 		}
 	}
 
+	private pendingTrackUnmuteCleanups: Array<() => void> = [];
+
 	private createTransport(g: number): RTCPeerConnection {
 		const pc = new RTCPeerConnection({
 			iceServers: this.engine.iceServers,
@@ -488,11 +505,16 @@ export class VoiceMeshPeer {
 			if (this.pc !== pc) return;
 			this.engine.handlePeerTrackEvent(this);
 			const track = event.track;
-			const onTrackUnmuted = () => {
+			const onTrackStateChange = () => {
 				if (this.pc !== pc || this.closed) return;
 				this.engine.handlePeerTrackEvent(this);
 			};
-			track.addEventListener('unmute', onTrackUnmuted, {once: true});
+			track.addEventListener('unmute', onTrackStateChange);
+			track.addEventListener('mute', onTrackStateChange);
+			this.pendingTrackUnmuteCleanups.push(() => {
+				track.removeEventListener('unmute', onTrackStateChange);
+				track.removeEventListener('mute', onTrackStateChange);
+			});
 		};
 		const syncTransportState = () => {
 			if (this.pc !== pc) return;
@@ -578,6 +600,10 @@ export class VoiceMeshPeer {
 
 	private resetTransport(): void {
 		this.clearTimers();
+		for (const cleanup of this.pendingTrackUnmuteCleanups) {
+			cleanup();
+		}
+		this.pendingTrackUnmuteCleanups = [];
 		const pc = this.pc;
 		this.pc = null;
 		this.transceivers = [];

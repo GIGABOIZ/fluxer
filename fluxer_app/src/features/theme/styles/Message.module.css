@@ -24,6 +24,7 @@
 .message {
 	text-align: start;
 	position: relative;
+	color: var(--text-chat, #f2f3f5);
 	user-select: text;
 	-webkit-user-select: text;
 	touch-action: pan-y;
@@ -147,6 +148,7 @@
 }
 
 .messageCompact {
+	color: var(--text-chat, #f2f3f5);
 	--message-compact-timestamp-column-width: var(--message-compact-measured-timestamp-width, max-content);
 	--message-compact-timestamp-calc-width: var(
 		--message-compact-measured-timestamp-width,
@@ -190,11 +192,11 @@
 }
 
 .messageSent {
-	color: var(--text-chat);
+	color: var(--text-chat, #f2f3f5);
 }
 
 .messageSending {
-	color: var(--text-chat-muted);
+	color: var(--text-chat-muted, #c9cdd4);
 	opacity: var(--message-sending-opacity);
 }
 
