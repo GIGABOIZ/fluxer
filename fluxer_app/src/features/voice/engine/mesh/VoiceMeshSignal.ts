@@ -43,7 +43,20 @@ export interface VoiceMeshIncomingSignal {
 
 type VoiceMeshSignalListener = (signal: VoiceMeshIncomingSignal) => void;
 
+const VOICE_SIGNAL_BUFFER_TTL_MS = 25_000;
+const VOICE_SIGNAL_BUFFER_MAX = 120;
+
 const listeners = new Set<VoiceMeshSignalListener>();
+const pendingSignals: Array<{receivedAt: number; signal: VoiceMeshIncomingSignal}> = [];
+
+function prunePendingSignals(now: number): void {
+	while (pendingSignals.length > 0 && now - pendingSignals[0].receivedAt > VOICE_SIGNAL_BUFFER_TTL_MS) {
+		pendingSignals.shift();
+	}
+	if (pendingSignals.length > VOICE_SIGNAL_BUFFER_MAX) {
+		pendingSignals.splice(0, pendingSignals.length - VOICE_SIGNAL_BUFFER_MAX);
+	}
+}
 
 export function voiceMeshTrackSid(connectionId: string, src: VoiceMeshSource): string {
 	return `TR_${connectionId}_${src}`;
@@ -133,12 +146,28 @@ export function sendVoiceMeshSignal(target: VoiceMeshSignalTarget, data: VoiceMe
 
 export function subscribeVoiceMeshSignals(listener: VoiceMeshSignalListener): () => void {
 	listeners.add(listener);
+	const now = Date.now();
+	prunePendingSignals(now);
+	if (pendingSignals.length > 0) {
+		const queued = pendingSignals.splice(0, pendingSignals.length);
+		queueMicrotask(() => {
+			if (!listeners.has(listener)) return;
+			for (const entry of queued) {
+				listener(entry.signal);
+			}
+		});
+	}
 	return () => {
 		listeners.delete(listener);
 	};
 }
 
 export function dispatchVoiceMeshSignal(signal: VoiceMeshIncomingSignal): void {
+	if (listeners.size === 0) {
+		pendingSignals.push({receivedAt: Date.now(), signal});
+		prunePendingSignals(Date.now());
+		return;
+	}
 	for (const listener of listeners) {
 		listener(signal);
 	}
