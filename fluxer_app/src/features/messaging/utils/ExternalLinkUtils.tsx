@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {openOAuthAuthorizeModalFromUrl} from '@app/features/auth/commands/OAuthAuthorizeModalCommands';
+import {
+	openSyncVideoModal,
+	openSyncYouTubeModal,
+} from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer';
+import {isDirectVideoUrl} from '@app/features/channel/components/embeds/media/SyncMediaUrlUtils';
 import type {ExternalLinkWarningModal as ExternalLinkWarningModalComponent} from '@app/features/messaging/components/modals/ExternalLinkWarningModal';
 import {unwrapDesktopLocalResourceURL} from '@app/features/messaging/utils/DesktopLocalResourceTarget';
 import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
@@ -52,6 +57,13 @@ function openUrlInBrowserWithWarning(url: string): void {
 
 export function openExternalUrlWithWarning(url: string): void {
 	if (openOAuthAuthorizeModalFromUrl(url)) {
+		return;
+	}
+	if (openSyncYouTubeModal(url)) {
+		return;
+	}
+	if (isDirectVideoUrl(url)) {
+		openSyncVideoModal(url);
 		return;
 	}
 	openUrlInBrowserWithWarning(url);

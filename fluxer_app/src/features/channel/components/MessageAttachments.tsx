@@ -5,6 +5,14 @@ import {SpoilerOverlay} from '@app/features/app/components/shared/SpoilerOverlay
 import {Attachment} from '@app/features/channel/components/embeds/attachments/Attachment';
 import {AttachmentMosaic} from '@app/features/channel/components/embeds/attachments/AttachmentMosaic';
 import {Embed} from '@app/features/channel/components/embeds/ChannelEmbed';
+import {
+	SyncInbuiltVideoEmbed,
+	SyncInbuiltYouTubeEmbed,
+} from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer';
+import {
+	extractDirectVideoUrlsFromText,
+	extractYouTubeUrlsFromText,
+} from '@app/features/channel/components/embeds/media/SyncMediaUrlUtils';
 import {GiftEmbed} from '@app/features/channel/components/GiftEmbed';
 import {InviteEmbed} from '@app/features/channel/components/InviteEmbed';
 import {getAttachmentRenderingState} from '@app/features/channel/components/MessageAttachmentStateUtils';
@@ -715,6 +723,38 @@ export const MessageAttachments = observer(() => {
 						/>
 					);
 				})}
+			{UserSettings.renderEmbeds &&
+				!message.suppressEmbeds &&
+				(() => {
+					const hasYouTubeEmbed = message.embeds.some(
+						(embed) =>
+							embed.type === 'video' &&
+							embed.provider?.url &&
+							embed.provider.url.toLowerCase().includes('youtube.com'),
+					);
+					const ytItems = hasYouTubeEmbed ? [] : extractYouTubeUrlsFromText(message.content);
+					const embeddedVideoUrls = new Set(
+						message.embeds
+							.map((embed) => embed.video?.url ?? embed.url)
+							.filter((u): u is string => Boolean(u)),
+					);
+					const attachmentUrls = new Set(
+						message.attachments.map((att) => att.url).filter((u): u is string => Boolean(u)),
+					);
+					const directVideos = extractDirectVideoUrlsFromText(message.content).filter(
+						(url) => !embeddedVideoUrls.has(url) && !attachmentUrls.has(url),
+					);
+					return (
+						<>
+							{ytItems.map((yt) => (
+								<SyncInbuiltYouTubeEmbed key={`yt-${yt.videoId}`} info={yt} />
+							))}
+							{directVideos.map((videoUrl) => (
+								<SyncInbuiltVideoEmbed key={`vid-${videoUrl}`} src={videoUrl} />
+							))}
+						</>
+					);
+				})()}
 			{UserSettings.renderReactions && reactions.length > 0 && (
 				<MessageReactions
 					message={message}
