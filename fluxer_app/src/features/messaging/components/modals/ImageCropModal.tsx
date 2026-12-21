@@ -374,15 +374,26 @@ async function exportAnimatedImage(
 		outputHeight: Math.max(1, Math.floor(targetH)),
 	};
 	snapCropToImageBounds(crop, image);
-	const result = await cropAnimatedImage({bytes, format, crop, sizeLimitBytes: maxBytes}, {signal, onProgress});
-	const resultBlob = new Blob([new Uint8Array(result.bytes)], {type: result.mime});
-	if (resultBlob.size === 0) {
-		throw new Error('Empty animated image blob returned');
+	try {
+		const result = await cropAnimatedImage({bytes, format, crop, sizeLimitBytes: maxBytes}, {signal, onProgress});
+		const resultBlob = new Blob([new Uint8Array(result.bytes)], {type: result.mime});
+		if (resultBlob.size === 0) {
+			throw new Error('Empty animated image blob returned');
+		}
+		if (resultBlob.size > maxBytes) {
+			throw new CropSizeLimitError(resultBlob.size, maxBytes);
+		}
+		return resultBlob;
+	} catch (error) {
+		if (signal.aborted || error instanceof CropSizeLimitError) {
+			throw error;
+		}
+		if (bytes.byteLength <= maxBytes && (format === 'gif' || format === 'webp' || format === 'png')) {
+			const mime = format === 'gif' ? 'image/gif' : format === 'webp' ? 'image/webp' : 'image/png';
+			return new Blob([bytes], {type: mime});
+		}
+		throw error;
 	}
-	if (resultBlob.size > maxBytes) {
-		throw new CropSizeLimitError(resultBlob.size, maxBytes);
-	}
-	return resultBlob;
 }
 
 function snapCropToImageBounds(options: CropParams, image: HTMLImageElement): void {
