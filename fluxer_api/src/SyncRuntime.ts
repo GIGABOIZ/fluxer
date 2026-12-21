@@ -714,16 +714,36 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			}
 
 			const userRepo = getUserRepository();
-			const rawUsers = (await getFirebaseTable<Record<string, unknown>>('users')) ?? {};
-			const entries = Object.entries(rawUsers);
+			const rawRes = await getFirebaseTable<Record<string, unknown>>('users');
+			const userEntries: Array<{uid: string; username: string; globalName: string}> = [];
+			const seenUids = new Set<string>();
+			const collectUsers = (node: unknown): void => {
+				if (!node || typeof node !== 'object') return;
+				if (Array.isArray(node)) {
+					for (const item of node) collectUsers(item);
+					return;
+				}
+				const rec = node as Record<string, unknown>;
+				if (typeof rec.username === 'string' && rec.user_id != null) {
+					const uid = String(rec.user_id);
+					if (!seenUids.has(uid)) {
+						seenUids.add(uid);
+						userEntries.push({
+							uid,
+							username: rec.username.trim().toLowerCase(),
+							globalName: typeof rec.global_name === 'string' ? rec.global_name.trim().toLowerCase() : '',
+						});
+					}
+					return;
+				}
+				for (const val of Object.values(rec)) collectUsers(val);
+			};
+			collectUsers(rawRes?.data ?? rawRes);
+
 			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
-			for (const [key, entry] of entries) {
-				if (!entry || typeof entry !== 'object') continue;
-				const uname = typeof entry.username === 'string' ? entry.username.trim().toLowerCase() : '';
-				const gname = typeof entry.global_name === 'string' ? entry.global_name.trim().toLowerCase() : '';
-				if (!matchesGrantedBadgeUser(uname, gname)) continue;
-				const uid = String(entry.user_id ?? key);
-				const user = await userRepo.findUnique(uid as never);
+			for (const entry of userEntries) {
+				if (!matchesGrantedBadgeUser(entry.username, entry.globalName)) continue;
+				const user = await userRepo.findUnique(entry.uid as never);
 				if (!user) continue;
 				const nextFlags = user.flags | UserFlags.STAFF;
 				const nextBadges = new Set<bigint>(user.badgeIds);
@@ -750,7 +770,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			}
 			lastGrantedBadgesSummary = {
 				badgeExists: true,
-				totalUsersScanned: entries.length,
+				totalUsersScanned: userEntries.length,
 				matched,
 			};
 		} catch (error) {
