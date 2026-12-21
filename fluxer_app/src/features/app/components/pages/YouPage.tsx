@@ -24,6 +24,7 @@ import Users from '@app/features/user/state/Users';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
 import {msg} from '@lingui/core/macro';
@@ -141,6 +142,7 @@ export const YouPage = observer(({onAvatarClick}: YouPageProps) => {
 										>
 											{NicknameUtils.getDisplayName(user)}
 										</span>
+										{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
 									</div>
 									<div className={styles.tagBadgeRow} data-flx="app.you-page.tag-badge-row">
 										<span className={styles.fullTag} data-flx="app.you-page.full-tag">

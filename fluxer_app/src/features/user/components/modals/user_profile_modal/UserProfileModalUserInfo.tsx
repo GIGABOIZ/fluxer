@@ -11,6 +11,7 @@ import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfi
 import {UserProfileDataWarning} from '@app/features/user/components/popouts/UserProfileDataWarning';
 import {useAutoplayExpandedProfileAnimations} from '@app/features/user/hooks/useAutoplayExpandedProfileAnimations';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {canEditOwnProfileBadges} from '@app/features/user/utils/ProfileEditAccess';
 import {
@@ -61,6 +62,7 @@ export const UserInfo: React.FC<UserInfoProps> = observer(({user, profile, guild
 						>
 							{displayName}
 						</span>
+						{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={18} />}
 						{user.bot && (
 							<UserTag
 								className={userProfileModalStyles.userTag}

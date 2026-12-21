@@ -7,6 +7,7 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import styles from '@app/features/user/components/profile/profile_card/ProfileCardUserInfo.module.css';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {Trans} from '@lingui/react/macro';
 import {clsx} from 'clsx';
@@ -91,6 +92,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 					>
 						{displayNameContent}
 					</FocusRing>
+					{isRgbDecorated && <SyncVerifiedBadge size={16} />}
 					<div
 						className={styles.badgeContainer}
 						data-flx="user.profile.profile-card.profile-card-user-info.badge-container"

@@ -27,6 +27,7 @@ import type {MediaProxyImageSize} from '@fluxer/constants/src/MediaProxyImageSiz
 import type {StatusType} from '@fluxer/constants/src/StatusConstants';
 import {isOfflineStatus} from '@fluxer/constants/src/StatusConstants';
 import {msg} from '@lingui/core/macro';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {CrownIcon} from '@phosphor-icons/react';
@@ -233,6 +234,7 @@ export const MemberListItem: React.FC<MemberListItemProps> = observer((props) =>
 								) : (
 									nameContent
 								)}
+								{isRgbDecorated && <SyncVerifiedBadge size={14} />}
 								{showOwnerCrown && (
 									<div className={styles.ownerIcon} data-flx="channel.member-list-item.owner-icon">
 										<Tooltip

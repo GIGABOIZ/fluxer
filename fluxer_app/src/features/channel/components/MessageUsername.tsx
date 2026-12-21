@@ -13,6 +13,7 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
@@ -54,21 +55,24 @@ export const MessageUsername = observer(
 		const keyboardModeEnabled = KeyboardMode.keyboardModeEnabled;
 		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		const usernameNode = (
-			<FocusRing data-flx="channel.message-username.focus-ring">
-				<span
-					className={clsx(className, contextMenuOpen && styles.contextMenuUnderline, isRgbDecorated && 'syncRgbUsername')}
-					style={isRgbDecorated ? undefined : {color}}
-					data-user-id={user.id}
-					data-guild-id={guild?.id}
-					tabIndex={keyboardModeEnabled ? 0 : undefined}
-					role="button"
-					ref={usernameRef}
-					onKeyDown={handleKeyDown}
-					data-flx="channel.message-username.context-menu-underline.key-down"
-				>
-					{displayName}
-				</span>
-			</FocusRing>
+			<span className="syncNameWithBadge">
+				<FocusRing data-flx="channel.message-username.focus-ring">
+					<span
+						className={clsx(className, contextMenuOpen && styles.contextMenuUnderline, isRgbDecorated && 'syncRgbUsername')}
+						style={isRgbDecorated ? undefined : {color}}
+						data-user-id={user.id}
+						data-guild-id={guild?.id}
+						tabIndex={keyboardModeEnabled ? 0 : undefined}
+						role="button"
+						ref={usernameRef}
+						onKeyDown={handleKeyDown}
+						data-flx="channel.message-username.context-menu-underline.key-down"
+					>
+						{displayName}
+					</span>
+				</FocusRing>
+				{isRgbDecorated && <SyncVerifiedBadge size={14} />}
+			</span>
 		);
 		if (message.isCrosspostCopy) {
 			return (

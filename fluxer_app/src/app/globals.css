@@ -831,3 +831,21 @@ html.reduced-motion *::after {
 .syncRgbAvatarGlow {
 	animation: syncRgbAvatarPulse 5s ease-in-out infinite;
 }
+
+.syncNameWithBadge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.syncVerifiedBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	line-height: 0;
+	vertical-align: middle;
+	filter: drop-shadow(0 0 4px rgba(88, 101, 242, 0.45));
+}
