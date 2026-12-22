@@ -18,10 +18,10 @@ export const APP_STORE_NAME = 'App Store';
 export const GOOGLE_PLAY_NAME = 'Google Play';
 export const PIX_PAYMENT_METHOD = 'Pix';
 export const UPI_PAYMENT_METHOD = 'UPI';
-export const SUPPORT_EMAIL = 'support@sync.internal';
+export const SUPPORT_EMAIL = 'teamgigaboiz@gmail.com';
 export const SUPPORT_EMAIL_MAILTO = `mailto:${SUPPORT_EMAIL}`;
-export const I18N_WEBLATE_DOMAIN = 'weblate.fluxer.tools';
-export const I18N_WEBLATE_URL = `https://${I18N_WEBLATE_DOMAIN}`;
+export const I18N_WEBLATE_DOMAIN = '';
+export const I18N_WEBLATE_URL = '';
 export const EXAMPLE_DOMAIN = 'example.com';
 export const EXAMPLE_URL = `https://${EXAMPLE_DOMAIN}`;
 export const EXAMPLE_CALLBACK_URL = `${EXAMPLE_URL}/callback`;
@@ -47,8 +47,8 @@ const DESKTOP_DOWNLOAD_URLS: Record<string, string> = {
 };
 
 export const DESKTOP_DOWNLOAD_URL = DESKTOP_DOWNLOAD_URLS[Config.RELEASE_CHANNEL] ?? DESKTOP_DOWNLOAD_URLS.stable;
-export const FLUXER_DOCS_DOMAIN = 'fluxer.dev';
-export const FLUXER_DOCS_URL = `https://${FLUXER_DOCS_DOMAIN}`;
+export const FLUXER_DOCS_DOMAIN = '';
+export const FLUXER_DOCS_URL = '';
 export const FLUXER_BLUESKY_HANDLE = '@sync.internal';
 export const YOUTUBE_PROVIDER_NAME = 'YouTube';
 export const EVERYONE_MENTION = '@everyone';
