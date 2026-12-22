@@ -7,8 +7,8 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import styles from '@app/features/user/components/profile/profile_card/ProfileCardUserInfo.module.css';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {Trans} from '@lingui/react/macro';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
@@ -53,6 +53,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 		const displayNameStyle: DisplayNameStyle = {
 			'--profile-display-name-length': Math.max(Array.from(displayName).length, 1),
 		};
+		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		const displayNameButton = (
 			<button
@@ -63,7 +64,13 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 				style={displayNameStyle}
 				data-flx="user.profile.profile-card.profile-card-user-info.name-button.display-name-click"
 			>
-				{isRgbDecorated ? <span className="syncRgbUsername">{displayName}</span> : displayName}
+				{isFounder ? (
+					<span className="syncFounderUsername">{displayName}</span>
+				) : isRgbDecorated ? (
+					<span className="syncRgbUsername">{displayName}</span>
+				) : (
+					displayName
+				)}
 			</button>
 		);
 		const displayNameContent = isDisplayNameOverflowing ? (
@@ -87,6 +94,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 					>
 						{displayNameContent}
 					</FocusRing>
+					{isFounder && <SyncFounderBadge size={17} />}
 					{isRgbDecorated && <SyncVerifiedBadge size={16} />}
 					<div
 						className={styles.badgeContainer}

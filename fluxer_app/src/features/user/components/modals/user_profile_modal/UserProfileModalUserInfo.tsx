@@ -11,8 +11,8 @@ import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfi
 import {UserProfileDataWarning} from '@app/features/user/components/popouts/UserProfileDataWarning';
 import {useAutoplayExpandedProfileAnimations} from '@app/features/user/hooks/useAutoplayExpandedProfileAnimations';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {canEditOwnProfileBadges} from '@app/features/user/utils/ProfileEditAccess';
 import {
 	getProfileMembershipDisplayName,
@@ -57,11 +57,17 @@ export const UserInfo: React.FC<UserInfoProps> = observer(({user, profile, guild
 					)}
 					<div className={userProfileModalStyles.nameRow} data-flx="user.user-profile-modal.user-info.div--5">
 						<span
-							className={clsx(userProfileModalStyles.userName, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+							className={clsx(
+								userProfileModalStyles.userName,
+								isSyncFounderUser(user)
+									? 'syncFounderUsername'
+									: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+							)}
 							data-flx="user.user-profile-modal.user-info.span"
 						>
 							{displayName}
 						</span>
+						{isSyncFounderUser(user) && <SyncFounderBadge size={20} />}
 						{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={18} />}
 						{user.bot && (
 							<UserTag

@@ -11,7 +11,7 @@ import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import type {MediaProxyImageSize} from '@fluxer/constants/src/MediaProxyImageSizes';
 import {normalizeStatus} from '@fluxer/constants/src/StatusConstants';
 import {useLingui} from '@lingui/react/macro';
@@ -172,6 +172,7 @@ const AvatarComponent = React.forwardRef<HTMLDivElement, AvatarProps>(
 		const displayName = NicknameUtils.getNickname(user, guildId ?? null);
 		const avatarRefs = useMemo(() => [ref, hoverRef], [ref, hoverRef]);
 		const mergedRef = useMergeRefs(avatarRefs);
+		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		return (
 			<BaseAvatar
@@ -187,7 +188,10 @@ const AvatarComponent = React.forwardRef<HTMLDivElement, AvatarProps>(
 				forceAnimatedPlayback={inlineAutoplayAllowed}
 				isTyping={isTyping}
 				showOffline={showOffline}
-				className={clsx(className, isRgbDecorated && 'syncRgbAvatarGlow')}
+				className={clsx(
+					className,
+					isFounder ? 'syncFounderAvatarGlow' : isRgbDecorated && 'syncRgbAvatarGlow',
+				)}
 				isClickable={isClickable}
 				userTag={NicknameUtils.formatTagForStreamerMode(user.tag)}
 				statusLabel={statusLabel}

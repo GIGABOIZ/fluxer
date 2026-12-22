@@ -25,8 +25,8 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import type {Profile} from '@app/features/user/models/Profile';
 import Users from '@app/features/user/state/Users';
 import {accountGateReason} from '@app/features/user/utils/AccountGatePresentation';
@@ -281,11 +281,17 @@ export const DMWelcomeSection: React.FC<DMWelcomeSectionProps> = observer(functi
 					>
 						<span className="syncNameWithBadge">
 							<span
-								className={clsx(styles.username, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+								className={clsx(
+									styles.username,
+									isSyncFounderUser(user)
+										? 'syncFounderUsername'
+										: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+								)}
 								data-flx="channel.direct-message.dm-welcome-section.username"
 							>
 								{fluxerTag}
 							</span>
+							{isSyncFounderUser(user) && <SyncFounderBadge size={18} />}
 							{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
 						</span>
 					</button>

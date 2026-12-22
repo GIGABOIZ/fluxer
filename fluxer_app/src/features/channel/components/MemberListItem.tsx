@@ -27,8 +27,8 @@ import type {MediaProxyImageSize} from '@fluxer/constants/src/MediaProxyImageSiz
 import type {StatusType} from '@fluxer/constants/src/StatusConstants';
 import {isOfflineStatus} from '@fluxer/constants/src/StatusConstants';
 import {msg} from '@lingui/core/macro';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {CrownIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -181,12 +181,17 @@ export const MemberListItem: React.FC<MemberListItemProps> = observer((props) =>
 			size: avatarMediaSize,
 		});
 	}, [avatarMediaSize, guildId, guildMember, user]);
+	const isFounder = isSyncFounderUser(user);
 	const isRgbDecorated = isSyncRgbDecoratedUser(user);
 	const nameContent = (
 		<span
 			ref={nameRef}
-			className={clsx(styles.name, roleColor && styles.nameRoleColored, isRgbDecorated && 'syncRgbUsername')}
-			style={isRgbDecorated ? undefined : nameStyle}
+			className={clsx(
+				styles.name,
+				roleColor && styles.nameRoleColored,
+				isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername',
+			)}
+			style={isFounder || isRgbDecorated ? undefined : nameStyle}
 			data-flx="channel.member-list-item.name"
 		>
 			{nickname}
@@ -234,6 +239,7 @@ export const MemberListItem: React.FC<MemberListItemProps> = observer((props) =>
 								) : (
 									nameContent
 								)}
+								{isFounder && <SyncFounderBadge size={15} />}
 								{isRgbDecorated && <SyncVerifiedBadge size={14} />}
 								{showOwnerCrown && (
 									<div className={styles.ownerIcon} data-flx="channel.member-list-item.owner-icon">

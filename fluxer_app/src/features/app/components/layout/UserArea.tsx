@@ -47,8 +47,8 @@ import {
 	VOICE_UNDEAFEN_SELF_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {GearIcon, MicrophoneIcon, MicrophoneSlashIcon, SpeakerHighIcon, SpeakerSlashIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -285,11 +285,17 @@ const UserAreaInner = observer(
 								<div className={styles.userInfoText} data-flx="app.user-area.user-area-inner.user-info-text">
 									<div className="syncNameWithBadge">
 										<div
-											className={clsx(styles.userName, isSyncRgbDecoratedUser(user) && 'syncRgbUsername')}
+											className={clsx(
+												styles.userName,
+												isSyncFounderUser(user)
+													? 'syncFounderUsername'
+													: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+											)}
 											data-flx="app.user-area.user-area-inner.user-name"
 										>
 											{displayName}
 										</div>
+										{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
 										{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={14} />}
 									</div>
 									<div className={styles.userStatus} data-flx="app.user-area.user-area-inner.user-status">

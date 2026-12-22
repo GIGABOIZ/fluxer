@@ -298,6 +298,27 @@ function registerSyncMediaAndRelayRoutes(
 			}
 		}
 
+		if (!resolved && rawPath === 'badges/founder.webp') {
+			const svg =
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+				'<defs>' +
+				'<linearGradient id="fg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
+				'<stop offset="0%" stop-color="#FFF066"/>' +
+				'<stop offset="45%" stop-color="#FFB800"/>' +
+				'<stop offset="100%" stop-color="#FF5100"/>' +
+				'</linearGradient>' +
+				'</defs>' +
+				'<path d="M12 1.2L15.1 4.1L19.4 3.5L20.3 7.7L23.2 11L21.3 15L22.1 19.3L17.9 20.6L15 23.3L12 21.8L9 23.3L6.1 20.6L1.9 19.3L2.7 15L0.8 11L3.7 7.7L4.6 3.5L8.9 4.1L12 1.2Z" fill="url(#fg)" stroke="#000000" stroke-width="1"/>' +
+				'<path d="M6.2 16.5L5.2 9.4L9.2 12.2L12 6.8L14.8 12.2L18.8 9.4L17.8 16.5H6.2Z" fill="#FFFFFF" stroke="#000000" stroke-width="0.9" stroke-linejoin="round"/>' +
+				'<rect x="6.6" y="17.3" width="10.8" height="1.8" rx="0.9" fill="#FFF7A6" stroke="#000000" stroke-width="0.7"/>' +
+				'</svg>';
+			resolved = {
+				buffer: Buffer.from(svg, 'utf8'),
+				contentType: 'image/svg+xml',
+				etag: '"founder-badge-v1"',
+			};
+		}
+
 		if (!resolved && rawPath === 'badges/verified.webp') {
 			const svg =
 				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
@@ -358,7 +379,7 @@ function registerSyncMediaAndRelayRoutes(
 		const headers: Record<string, string> = {
 			'Content-Type': resolved.contentType,
 			'Cache-Control':
-				rawPath === 'badges/verified.webp'
+				rawPath === 'badges/verified.webp' || rawPath === 'badges/founder.webp'
 					? 'public, max-age=300, must-revalidate'
 					: 'public, max-age=31536000, immutable',
 			'Access-Control-Allow-Origin': '*',
@@ -688,10 +709,25 @@ let grantedBadgesPromise: Promise<void> | null = null;
 let lastGrantedBadgesSummary: {
 	badgeExists: boolean;
 	totalUsersScanned: number;
-	matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}>;
+	matched: Array<{
+		username: string;
+		globalName: string | null;
+		hasStaff: boolean;
+		hasVerified: boolean;
+		hasFounder?: boolean;
+		avatarHash?: string | null;
+		bannerHash?: string | null;
+		avatarMediaPath?: string | null;
+		bannerMediaPath?: string | null;
+	}>;
 } | null = null;
 const VERIFIED_BADGE_ID = 900000000000000001n;
+const FOUNDER_BADGE_ID = 900000000000000002n;
 const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz'] as const;
+
+function isFounderUsername(username: string): boolean {
+	return username.trim().toLowerCase() === 'gigaboiz';
+}
 
 function matchesGrantedBadgeUser(username: string, globalName: string): boolean {
 	return GRANTED_BADGE_NEEDLES.some((needle) => username.includes(needle) || globalName.includes(needle));
@@ -715,6 +751,22 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				};
 				await insertCustomBadgeIfMissing(badge);
 				await writeCustomBadgePositionRow(badge);
+			}
+
+			const existingFounderBadge = await findCustomBadge(FOUNDER_BADGE_ID);
+			if (!existingFounderBadge) {
+				const founderBadge = {
+					id: FOUNDER_BADGE_ID.toString(),
+					type: 'user' as const,
+					position: 1n,
+					name: 'Founder',
+					description: 'Founder of SYNC',
+					asset: 'badges/founder.webp',
+					href: null,
+					updatedAt: new Date(),
+				};
+				await insertCustomBadgeIfMissing(founderBadge);
+				await writeCustomBadgePositionRow(founderBadge);
 			}
 
 			const userRepo = getUserRepository();
@@ -748,7 +800,17 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			};
 			collectUsers(parsedTable);
 
-			const matched: Array<{username: string; globalName: string | null; hasStaff: boolean; hasVerified: boolean}> = [];
+			const matched: Array<{
+				username: string;
+				globalName: string | null;
+				hasStaff: boolean;
+				hasVerified: boolean;
+				hasFounder?: boolean;
+				avatarHash?: string | null;
+				bannerHash?: string | null;
+				avatarMediaPath?: string | null;
+				bannerMediaPath?: string | null;
+			}> = [];
 			const candidateUsers = userEntries.filter((entry) => matchesGrantedBadgeUser(entry.username, entry.globalName));
 			Logger.info(
 				{
@@ -771,7 +833,17 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				const nextBadges = new Set<bigint>(user.badgeIds);
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
 				nextBadges.add(VERIFIED_BADGE_ID);
-				if (user.flags !== nextFlags || !hadBadge || !user.emailVerified) {
+				const shouldHaveFounder = isFounderUsername(user.username);
+				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
+				if (shouldHaveFounder) {
+					nextBadges.add(FOUNDER_BADGE_ID);
+				}
+				if (
+					user.flags !== nextFlags ||
+					!hadBadge ||
+					(shouldHaveFounder && !hadFounder) ||
+					!user.emailVerified
+				) {
 					await userRepo.patchUpsert(
 						user.id,
 						{
@@ -781,13 +853,17 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 						},
 						user.toRow(),
 					);
-					Logger.info({userId: user.id.toString(), username: user.username}, '[SYNC Badges] Granted Verified + Staff badges');
+					Logger.info(
+						{userId: user.id.toString(), username: user.username, founder: shouldHaveFounder},
+						'[SYNC Badges] Granted Verified + Staff (+ Founder) badges',
+					);
 				}
 				matched.push({
 					username: user.username,
 					globalName: user.globalName ?? null,
 					hasStaff: (nextFlags & UserFlags.STAFF) !== 0n,
 					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
+					hasFounder: nextBadges.has(FOUNDER_BADGE_ID),
 					avatarHash: user.avatarHash ?? null,
 					bannerHash: user.bannerHash ?? null,
 					avatarMediaPath: user.avatarHash ? `/api/media/avatars/${user.id}/${user.avatarHash}.webp` : null,

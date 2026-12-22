@@ -35,7 +35,8 @@ export type ColorSystemTheme =
 	| typeof ThemeTypes.COAL
 	| typeof ThemeTypes.LIGHT
 	| typeof ThemeTypes.VISION_GLASS
-	| typeof ThemeTypes.MATCHA_CREAM;
+	| typeof ThemeTypes.MATCHA_CREAM
+	| typeof ThemeTypes.PUNK;
 
 interface BrandTint {
 	surface: string;
@@ -229,6 +230,12 @@ export const THEME_PALETTES: Record<ColorSystemTheme, ThemePalette> = {
 		surfaceAliases: {},
 		selectedOverlay: {family: 'neutralLight', saturation: 10, lightness: 10, alpha: 0.08},
 		brandTint: {surface: '--background-primary', rest: 14, hover: 20},
+	},
+	[ThemeTypes.PUNK]: {
+		surfaceScale: 'lightSurface',
+		surfaceAliases: {},
+		selectedOverlay: {family: 'neutralLight', saturation: 10, lightness: 10, alpha: 0.12},
+		brandTint: {surface: '--background-primary', rest: 18, hover: 28},
 	},
 };
 

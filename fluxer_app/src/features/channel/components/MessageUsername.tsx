@@ -13,8 +13,8 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -53,13 +53,18 @@ export const MessageUsername = observer(
 			(e.currentTarget as HTMLElement).click();
 		}, []);
 		const keyboardModeEnabled = KeyboardMode.keyboardModeEnabled;
+		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbDecoratedUser(user);
 		const usernameNode = (
 			<span className="syncNameWithBadge">
 				<FocusRing data-flx="channel.message-username.focus-ring">
 					<span
-						className={clsx(className, contextMenuOpen && styles.contextMenuUnderline, isRgbDecorated && 'syncRgbUsername')}
-						style={isRgbDecorated ? undefined : {color}}
+						className={clsx(
+							className,
+							contextMenuOpen && styles.contextMenuUnderline,
+							isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername',
+						)}
+						style={isFounder || isRgbDecorated ? undefined : {color}}
 						data-user-id={user.id}
 						data-guild-id={guild?.id}
 						tabIndex={keyboardModeEnabled ? 0 : undefined}
@@ -71,6 +76,7 @@ export const MessageUsername = observer(
 						{displayName}
 					</span>
 				</FocusRing>
+				{isFounder && <SyncFounderBadge size={15} />}
 				{isRgbDecorated && <SyncVerifiedBadge size={14} />}
 			</span>
 		);

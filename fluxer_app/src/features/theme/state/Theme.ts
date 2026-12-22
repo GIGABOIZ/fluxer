@@ -14,7 +14,8 @@ type ExplicitTheme =
 	| typeof ThemeTypes.LIGHT
 	| typeof ThemeTypes.COAL
 	| typeof ThemeTypes.VISION_GLASS
-	| typeof ThemeTypes.MATCHA_CREAM;
+	| typeof ThemeTypes.MATCHA_CREAM
+	| typeof ThemeTypes.PUNK;
 
 const EXPLICIT_THEMES = new Set<string>([
 	ThemeTypes.DARK,
@@ -23,6 +24,7 @@ const EXPLICIT_THEMES = new Set<string>([
 	ThemeTypes.COAL,
 	ThemeTypes.VISION_GLASS,
 	ThemeTypes.MATCHA_CREAM,
+	ThemeTypes.PUNK,
 ]);
 const STORAGE_KEY = 'theme';
 

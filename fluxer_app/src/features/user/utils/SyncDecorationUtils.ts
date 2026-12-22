@@ -11,6 +11,14 @@ const SYNC_DECORATED_USERNAMES = new Set([
 	'gigaboiz2',
 ]);
 
+export function isSyncFounderUser(
+	user: Pick<User, 'username' | 'globalName'> | null | undefined,
+): boolean {
+	if (!user) return false;
+	const uname = (user.username ?? '').trim().toLowerCase();
+	return uname === 'gigaboiz';
+}
+
 export function isSyncRgbDecoratedUser(
 	user: Pick<User, 'isStaff' | 'username' | 'globalName'> | null | undefined,
 ): boolean {

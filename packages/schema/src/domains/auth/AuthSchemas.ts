@@ -30,6 +30,7 @@ const RegisterThemeType = createNamedStringLiteralUnion(
 		[ThemeTypes.SYSTEM, 'SYSTEM', 'Follow system colour preference'],
 		[ThemeTypes.VISION_GLASS, 'VISION_GLASS', 'Spatial frosted dark glass theme'],
 		[ThemeTypes.MATCHA_CREAM, 'MATCHA_CREAM', 'Cute pastel matcha and marshmallow cream theme'],
+		[ThemeTypes.PUNK, 'PUNK', 'Neo-brutalist punk theme for verified users'],
 	] as const,
 	'UI theme preference',
 );

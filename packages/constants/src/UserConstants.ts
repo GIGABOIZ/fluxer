@@ -229,6 +229,7 @@ export const ThemeTypes = {
 	SYSTEM: 'system',
 	VISION_GLASS: 'vision_glass',
 	MATCHA_CREAM: 'matcha_cream',
+	PUNK: 'punk',
 } as const;
 
 export type ThemeType = ValueOf<typeof ThemeTypes>;

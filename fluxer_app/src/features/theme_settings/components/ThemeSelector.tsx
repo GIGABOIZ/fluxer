@@ -8,6 +8,8 @@ import {ThemeButton} from '@app/features/theme_settings/components/ThemeButton';
 import styles from '@app/features/theme_settings/components/ThemeSelector.module.css';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {SYSTEM_THEME_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
+import Users from '@app/features/user/state/Users';
+import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import type {ThemeType} from '@fluxer/constants/src/UserConstants';
 import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
@@ -85,6 +87,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 	const {i18n} = useLingui();
 	const currentSelectedTheme: ThemeType = value;
 	const systemPrefersDark = Theme.systemPrefersDark;
+	const canUsePunkTheme = isSyncRgbDecoratedUser(Users.getCurrentUser());
 	const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 	const themeToFocusRef = useRef<string | null>(null);
 	const handleThemeChange = useCallback(
@@ -146,6 +149,18 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 					icon: null,
 					tooltip: i18n._(USE_MATCHA_CREAM_THEME_DESCRIPTOR),
 				},
+				...(canUsePunkTheme
+					? [
+							{
+								type: ThemeTypes.PUNK,
+								label: 'SYNC Punk theme (Verified exclusive)',
+								backgroundColor: '#ffe600',
+								isLight: true,
+								icon: null,
+								tooltip: 'SYNC Punk — Verified exclusive Neo-Brutalist theme (white, yellow, lime, cyan & black)',
+							},
+						]
+					: []),
 				{
 					type: ThemeTypes.SYSTEM,
 					label: i18n._(SYSTEM_THEME_DESCRIPTOR),
@@ -171,7 +186,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 				icon: React.ReactNode | null;
 				tooltip: string;
 			}>,
-		[systemPrefersDark, i18n.locale],
+		[systemPrefersDark, i18n.locale, canUsePunkTheme],
 	);
 	const handleKeyDown = useCallback(
 		(event: React.KeyboardEvent, targetTheme: ThemeType) => {

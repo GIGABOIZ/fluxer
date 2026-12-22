@@ -39,12 +39,12 @@ import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {formatShortRelativeTime} from '@app/features/ui/utils/ShortRelativeTimeLabels';
-import {SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import type {User} from '@app/features/user/models/User';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {ChannelTypes, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {extractTimestamp} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {msg, plural} from '@lingui/core/macro';
@@ -99,13 +99,26 @@ interface DMListItemNameTextProps {
 	displayName: string;
 	dataFlx: string;
 	isDecorated?: boolean;
+	isFounder?: boolean;
 }
 
-function DMListItemNameText({displayName, dataFlx, isDecorated = false}: DMListItemNameTextProps) {
+function DMListItemNameText({
+	displayName,
+	dataFlx,
+	isDecorated = false,
+	isFounder = false,
+}: DMListItemNameTextProps) {
 	const nameRef = useRef<HTMLSpanElement>(null);
 	const isNameOverflowing = useTextOverflow(nameRef, {content: displayName, measureTextRange: true});
 	const content = (
-		<span ref={nameRef} className={clsx(styles.dmItemNameText, isDecorated && 'syncRgbUsername')} data-flx={dataFlx}>
+		<span
+			ref={nameRef}
+			className={clsx(
+				styles.dmItemNameText,
+				isFounder ? 'syncFounderUsername' : isDecorated && 'syncRgbUsername',
+			)}
+			data-flx={dataFlx}
+		>
 			{displayName}
 		</span>
 	);
@@ -407,9 +420,11 @@ const ResolvedDMListItem = observer(function ResolvedDMListItem({
 									<DMListItemNameText
 										displayName={displayName}
 										isDecorated={!isGroupDM && isSyncRgbDecoratedUser(recipient)}
+										isFounder={!isGroupDM && isSyncFounderUser(recipient)}
 										dataFlx="channel.direct-message.dm-list-item.dm-item-name-text"
 										data-flx="channel.direct-message.dm-list-item.resolved-dm-list-item.dm-list-item-name-text"
 									/>
+									{!isGroupDM && isSyncFounderUser(recipient) && <SyncFounderBadge size={15} />}
 									{!isGroupDM && isSyncRgbDecoratedUser(recipient) && <SyncVerifiedBadge size={14} />}
 									{!isGroupDM && isBotDM && (
 										<UserTag
@@ -557,9 +572,11 @@ const ResolvedDMListItem = observer(function ResolvedDMListItem({
 							<DMListItemNameText
 								displayName={displayName}
 								isDecorated={!isGroupDM && isSyncRgbDecoratedUser(recipient)}
+								isFounder={!isGroupDM && isSyncFounderUser(recipient)}
 								dataFlx="channel.direct-message.dm-list-item.dm-item-name-text--2"
 								data-flx="channel.direct-message.dm-list-item.resolved-dm-list-item.dm-list-item-name-text--2"
 							/>
+							{!isGroupDM && isSyncFounderUser(recipient) && <SyncFounderBadge size={15} />}
 							{!isGroupDM && isSyncRgbDecoratedUser(recipient) && <SyncVerifiedBadge size={14} />}
 							{!isGroupDM && isBotDM && (
 								<UserTag
