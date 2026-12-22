@@ -1,23 +1,11 @@
+# Allow crawling of HTML app routes so search engines can read their
+# `X-Robots-Tag: noindex, nofollow` HTTP header and `<meta name="robots">` tag.
+# Blocking them here would prevent crawlers from seeing the noindex directive.
 User-agent: *
-Disallow: /channels/
-Disallow: /admin/
+Allow: /
 Disallow: /api/
 Disallow: /v1/
 Disallow: /gateway/
-Disallow: /media/
 Disallow: /upload-relay/
-Disallow: /login
-Disallow: /register
-Disallow: /forgot
-Disallow: /reset
-Disallow: /verify
-Disallow: /authorize-ip
-Disallow: /wasntme
-Disallow: /oauth2/
-Disallow: /bookmarks
-Disallow: /mentions
-Disallow: /notifications
-Disallow: /you
-Disallow: /invite/
-Disallow: /gift/
-Disallow: /theme/
+Disallow: /_health
+Disallow: /_metrics

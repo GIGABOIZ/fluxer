@@ -166,6 +166,15 @@
       ]
     },
     {
+      "source": "/((?!assets/|static/|web/|robots\\.txt$|manifest\\.json$|sw\\.js$).*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
