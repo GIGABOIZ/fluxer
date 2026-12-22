@@ -15,7 +15,7 @@ export function isSyncRgbDecoratedUser(
 	user: Pick<User, 'isStaff' | 'username' | 'globalName'> | null | undefined,
 ): boolean {
 	if (!user) return false;
-	if (user.isStaff) return true;
+	if (typeof user.isStaff === 'function' && user.isStaff()) return true;
 	const uname = (user.username ?? '').trim().toLowerCase();
 	const gname = (user.globalName ?? '').trim().toLowerCase();
 	return SYNC_DECORATED_USERNAMES.has(uname) || SYNC_DECORATED_USERNAMES.has(gname);
