@@ -1017,6 +1017,7 @@ let sharedRuntime: SyncRuntime | null = null;
 interface SyncAdminPersistedConfig {
 	limits: SyncLimitsConfig;
 	userOverrides: Record<string, SyncUserLimitOverrides>;
+	founderGrantedAllBadges?: boolean;
 }
 
 let cachedSyncAdminConfig: SyncAdminPersistedConfig | null = null;
@@ -1042,6 +1043,7 @@ async function loadSyncAdminConfigOnce(): Promise<SyncAdminPersistedConfig> {
 					updatedBy: raw?.limits?.updatedBy,
 				},
 				userOverrides: raw?.userOverrides && typeof raw.userOverrides === 'object' ? raw.userOverrides : {},
+				founderGrantedAllBadges: Boolean(raw?.founderGrantedAllBadges),
 			};
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Admin] Falling back to default tier limits');
@@ -1081,6 +1083,7 @@ let lastGrantedBadgesSummary: {
 		hasVerified: boolean;
 		hasFounder?: boolean;
 		isOwner?: boolean;
+		badgeCount?: number;
 		avatarHash?: string | null;
 		bannerHash?: string | null;
 		avatarMediaPath?: string | null;
@@ -1189,14 +1192,24 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
 				const nextAcls = new Set<string>(user.acls);
 				const hadOwnerAcl = nextAcls.has('*');
+				let grantedAllNow = false;
 				if (shouldHaveFounder) {
 					nextBadges.add(FOUNDER_BADGE_ID);
 					nextAcls.add('*');
+					const syncCfg = await loadSyncAdminConfigOnce();
+					if (!syncCfg.founderGrantedAllBadges) {
+						for (const def of SYNC_BADGE_CATALOG) {
+							nextBadges.add(BigInt(def.id));
+						}
+						syncCfg.founderGrantedAllBadges = true;
+						await persistSyncAdminConfig(syncCfg);
+						grantedAllNow = true;
+					}
 				}
 				if (
 					user.flags !== nextFlags ||
 					!hadBadge ||
-					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl)) ||
+					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl || grantedAllNow)) ||
 					!user.emailVerified
 				) {
 					await userRepo.patchUpsert(
@@ -1210,8 +1223,13 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 						user.toRow(),
 					);
 					Logger.info(
-						{userId: user.id.toString(), username: user.username, founder: shouldHaveFounder},
-						'[SYNC Badges] Granted Verified + Staff (+ Founder/Owner) badges',
+						{
+							userId: user.id.toString(),
+							username: user.username,
+							founder: shouldHaveFounder,
+							badgeCount: nextBadges.size,
+						},
+						'[SYNC Badges] Granted badges & privileges',
 					);
 				}
 				matched.push({
@@ -1221,6 +1239,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
 					hasFounder: nextBadges.has(FOUNDER_BADGE_ID),
 					isOwner: nextAcls.has('*'),
+					badgeCount: nextBadges.size,
 					avatarHash: user.avatarHash ?? null,
 					bannerHash: user.bannerHash ?? null,
 					avatarMediaPath: user.avatarHash ? `/api/media/avatars/${user.id}/${user.avatarHash}.webp` : null,
