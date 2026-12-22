@@ -59,16 +59,11 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 				ref={displayNameRef}
 				type="button"
 				onClick={onDisplayNameClick}
-				className={clsx(
-					styles.nameButton,
-					displayNameClassName,
-					isClickable && styles.nameButtonClickable,
-					isRgbDecorated && 'syncRgbUsername',
-				)}
+				className={clsx(styles.nameButton, displayNameClassName, isClickable && styles.nameButtonClickable)}
 				style={displayNameStyle}
 				data-flx="user.profile.profile-card.profile-card-user-info.name-button.display-name-click"
 			>
-				{displayName}
+				{isRgbDecorated ? <span className="syncRgbUsername">{displayName}</span> : displayName}
 			</button>
 		);
 		const displayNameContent = isDisplayNameOverflowing ? (

@@ -808,12 +808,13 @@ html.reduced-motion *::after {
 		#3bd1ff 70%,
 		#9b5cff 86%,
 		#ff3b8d 100%
-	);
-	background-size: 300% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
+	) !important;
+	background-size: 300% 100% !important;
+	background-repeat: repeat !important;
+	-webkit-background-clip: text !important;
+	background-clip: text !important;
 	color: transparent !important;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: transparent !important;
 	animation: syncRgbFlow 4.5s linear infinite;
 	filter: drop-shadow(0 0 8px rgba(155, 92, 255, 0.38));
 	font-weight: 700;

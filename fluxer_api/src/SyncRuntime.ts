@@ -357,7 +357,10 @@ function registerSyncMediaAndRelayRoutes(
 
 		const headers: Record<string, string> = {
 			'Content-Type': resolved.contentType,
-			'Cache-Control': 'public, max-age=31536000, immutable',
+			'Cache-Control':
+				rawPath === 'badges/verified.webp'
+					? 'public, max-age=300, must-revalidate'
+					: 'public, max-age=31536000, immutable',
 			'Access-Control-Allow-Origin': '*',
 			...(resolved.etag ? {ETag: resolved.etag} : {}),
 		};
