@@ -8,6 +8,7 @@ import {OPEN_SETTINGS_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDe
 import Presence from '@app/features/presence/state/Presence';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
+import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
 import {NotificationDot} from '@app/features/ui/components/NotificationDot';
 import {Scroller} from '@app/features/ui/components/Scroller';
 import {StatusAwareAvatar} from '@app/features/ui/components/StatusAwareAvatar';
@@ -25,11 +26,11 @@ import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {getSyncProfileShareUrl, isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
-import {GearIcon, NotePencilIcon, PencilIcon} from '@phosphor-icons/react';
+import {GearIcon, LinkSimpleIcon, NotePencilIcon, PencilIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import {useMemo, useState} from 'react';
@@ -191,6 +192,17 @@ export const YouPage = observer(({onAvatarClick}: YouPageProps) => {
 										</span>
 									</button>
 								)}
+								<button
+									type="button"
+									onClick={() => TextCopyCommands.copy(i18n, getSyncProfileShareUrl(user.id))}
+									className={styles.editButton}
+									data-flx="app.you-page.share-link-button"
+								>
+									<LinkSimpleIcon className={styles.editIcon} data-flx="app.you-page.share-link-icon" />
+									<span className={styles.editLabel} data-flx="app.you-page.share-link-label">
+										Copy profile link
+									</span>
+								</button>
 								{(profile?.userProfile.bio || profile) && (
 									<div className={styles.section} data-flx="app.you-page.section">
 										{profile?.userProfile.bio && (

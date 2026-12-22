@@ -54,6 +54,7 @@ import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import * as ProfileDisplayUtils from '@app/features/user/utils/ProfileDisplayUtils';
 import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
+import {getSyncProfileShareUrl} from '@app/features/user/utils/SyncDecorationUtils';
 import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
 import {copyVoiceDiagnostics} from '@app/features/voice/commands/VoiceDiagnosticsCommands';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
@@ -66,6 +67,7 @@ import {
 	CopyIcon,
 	IdentificationBadgeIcon,
 	InfoIcon,
+	LinkSimpleIcon,
 	PencilIcon,
 	SmileyIcon,
 	UsersThreeIcon,
@@ -363,6 +365,12 @@ export const UserAreaPopout = observer(() => {
 		}
 		TextCopyCommands.copy(i18n, currentUserId);
 	}, [currentUserId, i18n]);
+	const handleCopyProfileLink = useCallback(() => {
+		if (!currentUserId) {
+			return;
+		}
+		TextCopyCommands.copy(i18n, getSyncProfileShareUrl(currentUserId));
+	}, [currentUserId, i18n]);
 	const handleCopyBuildInfo = useCallback(() => {
 		void getClientInfo()
 			.catch(() => getClientInfoSync())
@@ -599,6 +607,19 @@ export const UserAreaPopout = observer(() => {
 									label={<Trans>Copy user ID</Trans>}
 									onClick={handleCopyUserId}
 									data-flx="app.floating.user-area-popout.action-button.copy-user-id"
+								/>
+								<div className={styles.actionDivider} data-flx="app.floating.user-area-popout.action-divider--share" />
+								<ActionButton
+									icon={
+										<LinkSimpleIcon
+											size={remFromPx(16)}
+											weight="bold"
+											data-flx="app.floating.user-area-popout.link-simple-icon"
+										/>
+									}
+									label="Copy profile link"
+									onClick={handleCopyProfileLink}
+									data-flx="app.floating.user-area-popout.action-button.copy-profile-link"
 								/>
 								{UserSettings.developerMode && (
 									<>

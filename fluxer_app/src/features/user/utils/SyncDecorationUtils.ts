@@ -28,3 +28,8 @@ export function isSyncRgbDecoratedUser(
 	const gname = (user.globalName ?? '').trim().toLowerCase();
 	return SYNC_DECORATED_USERNAMES.has(uname) || SYNC_DECORATED_USERNAMES.has(gname);
 }
+
+export function getSyncProfileShareUrl(userId: string): string {
+	const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+	return `${origin}/users/${userId}`;
+}

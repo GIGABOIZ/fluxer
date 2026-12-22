@@ -59,6 +59,7 @@ import {blockedDmConfirmModal, openDMChannelOrShowError} from '@app/features/use
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import type * as ProfileDisplayUtils from '@app/features/user/utils/ProfileDisplayUtils';
 import {canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
+import {getSyncProfileShareUrl} from '@app/features/user/utils/SyncDecorationUtils';
 import {
 	getProfileMembershipDisplayName,
 	resolveProfileGuildMembership,
@@ -89,6 +90,7 @@ import {
 	FlagIcon,
 	GlobeIcon,
 	IdentificationCardIcon,
+	LinkSimpleIcon,
 	PencilIcon,
 	PhoneIcon,
 	ProhibitIcon,
@@ -422,6 +424,16 @@ export const UserProfileModal: UserProfileModalComponent = observer(
 							data-flx="user.user-profile-modal.open-more-options-menu.menu-item.copy-user-id"
 						>
 							{i18n._(COPY_USER_ID_DESCRIPTOR)}
+						</MenuItem>
+						<MenuItem
+							icon={<LinkSimpleIcon data-flx="user.user-profile-modal.open-more-options-menu.link-simple-icon" />}
+							onClick={() => {
+								TextCopyCommands.copy(i18n, getSyncProfileShareUrl(displayUser.id));
+								props.onClose();
+							}}
+							data-flx="user.user-profile-modal.open-more-options-menu.menu-item.copy-profile-link"
+						>
+							Copy profile link
 						</MenuItem>
 					</MenuGroup>
 					{!isCurrentUser && relationshipType === RelationshipTypes.FRIEND && !RuntimeConfig.friendsDisabled && (

@@ -7,9 +7,10 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import styles from '@app/features/user/components/profile/profile_card/ProfileCardActions.module.css';
 import UserNote from '@app/features/user/state/UserNote';
+import {getSyncProfileShareUrl} from '@app/features/user/utils/SyncDecorationUtils';
 import {EDIT_NOTE_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
 import {useLingui} from '@lingui/react/macro';
-import {ListPlusIcon, SnowflakeIcon} from '@phosphor-icons/react';
+import {LinkSimpleIcon, ListPlusIcon, SnowflakeIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -26,6 +27,7 @@ export const ProfileCardActions: React.FC<ProfileCardActionsProps> = observer(({
 	const userNote = UserNote.getUserNote(userId);
 	const noteButtonRef = useRef<HTMLButtonElement>(null);
 	const copyIdButtonRef = useRef<HTMLButtonElement>(null);
+	const copyLinkButtonRef = useRef<HTMLButtonElement>(null);
 	return (
 		<>
 			{!StreamerMode.shouldHidePersonalInformation && (
@@ -72,6 +74,38 @@ export const ProfileCardActions: React.FC<ProfileCardActionsProps> = observer(({
 					</FocusRing>
 				</div>
 			)}
+			<div
+				className={clsx(styles.copyIdButtonContainer, isHovering && styles.copyIdButtonContainerVisible)}
+				data-flx="user.profile.profile-card.profile-card-actions.copy-link-button-container"
+			>
+				<FocusRing
+					offset={-2}
+					focusTarget={copyLinkButtonRef}
+					ringTarget={copyLinkButtonRef}
+					data-flx="user.profile.profile-card.profile-card-actions.focus-ring--share"
+				>
+					<Tooltip
+						text="Copy profile link"
+						maxWidth="none"
+						data-flx="user.profile.profile-card.profile-card-actions.tooltip--share"
+					>
+						<button
+							ref={copyLinkButtonRef}
+							type="button"
+							onClick={() => TextCopyCommands.copy(i18n, getSyncProfileShareUrl(userId))}
+							className={styles.copyIdButton}
+							aria-label="Copy profile link"
+							data-flx="user.profile.profile-card.profile-card-actions.copy-link-button"
+						>
+							<LinkSimpleIcon
+								weight="bold"
+								className={clsx(styles.iconMedium, styles.copyIdIconWrapper)}
+								data-flx="user.profile.profile-card.profile-card-actions.icon-medium--share"
+							/>
+						</button>
+					</Tooltip>
+				</FocusRing>
+			</div>
 			<div
 				className={clsx(styles.copyIdButtonContainer, isHovering && styles.copyIdButtonContainerVisible)}
 				data-flx="user.profile.profile-card.profile-card-actions.copy-id-button-container"
