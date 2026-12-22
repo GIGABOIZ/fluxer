@@ -48,29 +48,29 @@ function generateManifest(staticCdnEndpoint) {
 		scope_extensions: [],
 		icons: [
 			{
-				src: `${cdn}/web/android-chrome-192x192.png`,
+				src: `${cdn}/web/android-chrome-192x192.png?v=2`,
 				sizes: '192x192',
 				type: 'image/png',
 				purpose: 'maskable any',
 			},
 			{
-				src: `${cdn}/web/android-chrome-512x512.png`,
+				src: `${cdn}/web/android-chrome-512x512.png?v=2`,
 				sizes: '512x512',
 				type: 'image/png',
 				purpose: 'maskable any',
 			},
 			{
-				src: `${cdn}/web/apple-touch-icon.png`,
+				src: `${cdn}/web/apple-touch-icon.png?v=2`,
 				sizes: '180x180',
 				type: 'image/png',
 			},
 			{
-				src: `${cdn}/web/favicon-32x32.png`,
+				src: `${cdn}/web/favicon-32x32.png?v=2`,
 				sizes: '32x32',
 				type: 'image/png',
 			},
 			{
-				src: `${cdn}/web/favicon-16x16.png`,
+				src: `${cdn}/web/favicon-16x16.png?v=2`,
 				sizes: '16x16',
 				type: 'image/png',
 			},
@@ -86,8 +86,8 @@ function generateBrowserConfig(staticCdnEndpoint) {
 <browserconfig>
   <msapplication>
     <tile>
-      <square150x150logo src="${cdn}/web/mstile-150x150.png"/>
-      <TileColor>#4641D9</TileColor>
+      <square150x150logo src="${cdn}/web/mstile-150x150.png?v=2"/>
+      <TileColor>#000000</TileColor>
     </tile>
   </msapplication>
 </browserconfig>`;
