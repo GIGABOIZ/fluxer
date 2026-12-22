@@ -187,7 +187,7 @@ const AuthLayoutContent = observer(function AuthLayoutContent({children}: {child
 								presentation={resolvedMode}
 								isInert={false}
 								className={clsx(!isFullscreen && styles.cardContainerInMotion)}
-								isSplit={brandLogo != null}
+								isSplit={brand != null}
 								brandPanel={
 									brand == null ? null : (
 										<AuthBrandPanel

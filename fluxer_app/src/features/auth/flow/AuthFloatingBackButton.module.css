@@ -11,26 +11,29 @@
 	align-items: center;
 	justify-content: center;
 	padding: 0;
-	border: 0.0625rem solid color-mix(in srgb, var(--background-modifier-accent) 72%, transparent);
-	border-radius: var(--radius-full);
-	background-color: color-mix(in srgb, var(--background-secondary) 88%, transparent);
-	color: var(--text-secondary);
+	border: 2.5px solid #000000;
+	border-radius: 0.625rem;
+	background-color: #ffffff;
+	color: #000000;
+	box-shadow: 2px 2px 0 #000000;
 	cursor: pointer;
 	outline: none;
 	transition:
 		background-color 120ms ease,
 		border-color 120ms ease,
 		color 120ms ease,
+		box-shadow 120ms ease,
 		transform 120ms ease;
 	-webkit-tap-highlight-color: transparent;
 }
 
 :global(:where(html.window-focused, html.unfocused-fully-interactive):not(.window-focus-activation-guard))
 	.floatingBackButton:hover {
-	border-color: color-mix(in srgb, var(--text-primary) 26%, transparent);
-	background-color: color-mix(in srgb, var(--background-modifier-hover) 72%, var(--background-secondary));
-	color: var(--text-primary);
-	transform: translateY(-0.0625rem);
+	border-color: #000000;
+	background-color: #ffe600;
+	color: #000000;
+	box-shadow: 3px 3px 0 #000000;
+	transform: translate(-1px, -1px);
 }
 
 @media (prefers-reduced-motion: reduce) {

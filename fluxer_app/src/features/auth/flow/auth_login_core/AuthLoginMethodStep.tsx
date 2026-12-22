@@ -187,9 +187,12 @@ export function AuthLoginMethodStep({
 		>
 			{extraTopContent}
 			{showTitle ? (
-				<h1 className={loginStyles.title} data-flx="auth.flow.auth-login-core.auth-login-method-step.h1">
-					{title}
-				</h1>
+				<div className={loginStyles.headerGroup}>
+					<h1 className={loginStyles.title} data-flx="auth.flow.auth-login-core.auth-login-method-step.h1">
+						{title}
+					</h1>
+					<p className={loginStyles.subtitle}>Sign in or jump right into your SYNC account.</p>
+				</div>
 			) : null}
 			{renderSwitchError()}
 			{leadingAction}

@@ -2,14 +2,15 @@
 
 import styles from '@app/features/auth/components/AuthBrandPanel.module.css';
 import type {AuthBrand} from '@app/features/auth/InstanceBranding';
-import {FluxerWordmark, type WordmarkBranding} from '@app/features/ui/components/icons/FluxerWordmark';
 import {flxElementClassName} from '@app/lib/react';
-import FluxerLogoAsset from '@app/media/images/fluxer-logo-color.svg?react';
 import type React from 'react';
 import {useCallback, useMemo, useState} from 'react';
 
-const LOGO_BOX_PX = 128;
-const WORDMARK_TEXT_STYLE: React.CSSProperties = {display: 'block', lineHeight: 1.1};
+const PRIMARY_MASCOT_URL =
+	'https://user81911.na.imgto.link/public/20261222/db87e5cc3e8dbac501777eb6-whatsapp-image-2026-12-20-at-9-49-50-am.avif';
+
+const SUPPORTING_ART_PRIMARY_URL = 'https://i.ibb.co/svSKnWMd/Syncia-Natural-Variation.jpg';
+const SUPPORTING_ART_SECONDARY_URL = 'https://i.ibb.co/pvxMc5ft/Syncia-Favicon.jpg';
 
 type AuthBrandLogo = {readonly kind: 'image'; readonly url: string} | {readonly kind: 'bundled'};
 
@@ -57,99 +58,136 @@ interface AuthBrandPanelProps {
 	readonly layout: AuthBrandLayout;
 }
 
-function renderLogo(logo: AuthBrandLogo | null, onLogoError: () => void): React.ReactNode {
-	if (logo == null) {
-		return null;
-	}
-	if (logo.kind === 'bundled') {
+export function AuthBrandPanel({brand, layout}: AuthBrandPanelProps): React.ReactElement {
+	const [hideMascot, setHideMascot] = useState(false);
+	const [hideSupportOne, setHideSupportOne] = useState(false);
+	const [hideSupportTwo, setHideSupportTwo] = useState(false);
+
+	const hostLabel = brand.host || 'app.synchat.cv';
+
+	if (layout === AuthBrandLayout.MOBILE) {
 		return (
-			<FluxerLogoAsset
-				className={styles.logo}
-				width={LOGO_BOX_PX}
-				height={LOGO_BOX_PX}
-				aria-hidden="true"
-				data-flx="auth.components.auth-brand-panel.logo-bundled"
-			/>
+			<flx-auth-card-brand
+				className={flxElementClassName(styles.mobileBanner)}
+				data-flx="auth.components.auth-brand-panel.brand"
+			>
+				<div className={styles.mobileTopRow}>
+					{!hideMascot ? (
+						<img
+							src={PRIMARY_MASCOT_URL}
+							alt="SYNC mascot"
+							className={styles.mobileMascot}
+							draggable={false}
+							onError={() => setHideMascot(true)}
+						/>
+					) : null}
+					<div className={styles.mobileTextCol}>
+						<div className={styles.mobilePillRow}>
+							<span className={styles.stickerDark}>SYNC</span>
+							<span className={styles.stickerLime}>GIGABOIZ</span>
+						</div>
+						<div className={styles.mobileHeadline}>Talk fast. Stay synced.</div>
+					</div>
+				</div>
+			</flx-auth-card-brand>
 		);
 	}
-	return (
-		<AuthBrandLogoImage
-			key={logo.url}
-			url={logo.url}
-			onError={onLogoError}
-			data-flx="auth.components.auth-brand-panel.logo"
-		/>
-	);
-}
 
-interface AuthBrandLogoImageProps {
-	readonly url: string;
-	readonly onError: () => void;
-	readonly 'data-flx': string;
-}
-
-function AuthBrandLogoImage({url, onError, 'data-flx': dataFlx}: AuthBrandLogoImageProps): React.ReactElement {
-	const [ratio, setRatio] = useState<number | null>(null);
-	const style = useMemo(() => ({'--auth-brand-logo-ratio': ratio ?? 1}) as React.CSSProperties, [ratio]);
-	return (
-		<img
-			className={styles.logo}
-			style={style}
-			src={url}
-			alt=""
-			width={LOGO_BOX_PX}
-			height={LOGO_BOX_PX}
-			draggable={false}
-			decoding="async"
-			referrerPolicy="no-referrer"
-			onLoad={(event) => {
-				const {naturalWidth, naturalHeight} = event.currentTarget;
-				setRatio(naturalWidth > 0 && naturalHeight > 0 ? naturalWidth / naturalHeight : 1);
-			}}
-			onError={onError}
-			data-pending={ratio == null ? '' : undefined}
-			data-flx={dataFlx}
-		/>
-	);
-}
-
-export function AuthBrandPanel({brand, logo, onLogoError, layout}: AuthBrandPanelProps): React.ReactElement {
-	const [failedWordmarkUrl, setFailedWordmarkUrl] = useState<string | null>(null);
-	const wordmarkUrl = brand.wordmarkUrl === failedWordmarkUrl ? null : brand.wordmarkUrl;
-	const wordmarkBranding = useMemo<WordmarkBranding>(
-		() => ({productName: brand.productName, wordmarkUrl}),
-		[brand.productName, wordmarkUrl],
-	);
-	const handleWordmarkError = useCallback(() => setFailedWordmarkUrl(brand.wordmarkUrl), [brand.wordmarkUrl]);
-	const wordmarkIsText = wordmarkUrl == null && !brand.usesDefaultName;
 	return (
 		<flx-auth-card-brand
-			className={flxElementClassName(
-				styles.brand,
-				layout === AuthBrandLayout.MOBILE ? styles.mobile : styles.card,
-				layout === AuthBrandLayout.CARD && logo != null && styles.split,
-				wordmarkIsText && styles.textTier,
-			)}
+			className={flxElementClassName(styles.showcase)}
 			data-flx="auth.components.auth-brand-panel.brand"
 		>
-			<flx-auth-card-brand-identity
-				className={flxElementClassName(styles.identity)}
-				data-flx="auth.components.auth-brand-panel.identity"
-			>
-				{renderLogo(logo, onLogoError)}
-				<FluxerWordmark
-					className={styles.wordmark}
-					style={WORDMARK_TEXT_STYLE}
-					branding={wordmarkBranding}
-					onImageError={handleWordmarkError}
-					data-flx="auth.components.auth-brand-panel.wordmark"
-				/>
-			</flx-auth-card-brand-identity>
-			{brand.host == null ? null : (
-				<span className={styles.host} dir="ltr" data-flx="auth.components.auth-brand-panel.host">
-					{brand.host}
-				</span>
-			)}
+			{/* Ambient Glow Blobs (strictly clipped inside showcase) */}
+			<div className={styles.glowCyan} aria-hidden="true" />
+			<div className={styles.glowLime} aria-hidden="true" />
+			<div className={styles.glowYellow} aria-hidden="true" />
+
+			<div className={styles.showcaseInner}>
+				{/* Top Sticker Bar */}
+				<div className={styles.stickerBar}>
+					<div className={styles.stickerGroup}>
+						<span className={styles.stickerDark}>SYNC</span>
+						<span className={styles.stickerLime}>GIGABOIZ</span>
+					</div>
+					<span className={styles.stickerCyan} dir="ltr">
+						{hostLabel}
+					</span>
+				</div>
+
+				{/* Central Neo-Brutalist Visual Stage */}
+				<div className={styles.stageWrap}>
+					<div className={styles.windowFrame}>
+						<div className={styles.windowChrome}>
+							<span className={styles.chromeDotRed} aria-hidden="true" />
+							<span className={styles.chromeDotYellow} aria-hidden="true" />
+							<span className={styles.chromeDotLime} aria-hidden="true" />
+							<span className={styles.windowTitle}>SYNC // CREATOR STAGE</span>
+						</div>
+						<div className={styles.windowBody}>
+							<div className={styles.mascotFrame}>
+								{!hideMascot ? (
+									<img
+										src={PRIMARY_MASCOT_URL}
+										alt="SYNC official mascot"
+										className={styles.mascotImg}
+										draggable={false}
+										decoding="async"
+										onError={() => setHideMascot(true)}
+									/>
+								) : (
+									<div className={styles.mascotFallback}>SYNC</div>
+								)}
+							</div>
+
+							{!hideSupportOne || !hideSupportTwo ? (
+								<div className={styles.supportStack}>
+									{!hideSupportOne ? (
+										<div className={styles.supportCardOne}>
+											<img
+												src={SUPPORTING_ART_PRIMARY_URL}
+												alt="SYNC visual artwork"
+												className={styles.supportImg}
+												draggable={false}
+												decoding="async"
+												referrerPolicy="no-referrer"
+												onError={() => setHideSupportOne(true)}
+											/>
+											<span className={styles.supportCaptionYellow}>SQUAD HQ</span>
+										</div>
+									) : null}
+									{!hideSupportTwo ? (
+										<div className={styles.supportCardTwo}>
+											<img
+												src={SUPPORTING_ART_SECONDARY_URL}
+												alt="SYNC brand artwork"
+												className={styles.supportImg}
+												draggable={false}
+												decoding="async"
+												referrerPolicy="no-referrer"
+												onError={() => setHideSupportTwo(true)}
+											/>
+											<span className={styles.supportCaptionLime}>GIGA LLC</span>
+										</div>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					</div>
+				</div>
+
+				{/* Headline & Concise Subcopy */}
+				<div className={styles.copyBlock}>
+					<h2 className={styles.headline}>
+						Talk fast.
+						<br />
+						<span className={styles.headlineHighlight}>Stay synced.</span>
+					</h2>
+					<p className={styles.subcopy}>
+						Real-time chat, crystal-clear voice, and zero fluff — built for your squad.
+					</p>
+				</div>
+			</div>
 		</flx-auth-card-brand>
 	);
 }

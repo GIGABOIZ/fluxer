@@ -101,7 +101,17 @@ export function AuthCardContainer({
 					className={flxElementClassName(resolveFormSideClassName(isFullscreen, contentClassName))}
 					data-flx="auth.flow.auth-card-container.div--4"
 				>
-					{renderCardContents(children, isInert)}
+					<div className={authLayoutStyles.formInnerColumn}>
+						{renderCardContents(children, isInert)}
+					</div>
+					{!isFullscreen ? (
+						<footer className={authLayoutStyles.authFooter}>
+							<span className={authLayoutStyles.authFooterBrand}>GIGABOIZ / GIGA LLC</span>
+							<a href="mailto:teamgigaboiz@gmail.com" className={authLayoutStyles.authFooterLink}>
+								Help / Support
+							</a>
+						</footer>
+					) : null}
 				</flx-auth-card-form-side>
 			</flx-auth-card-surface>
 		</flx-auth-card>
