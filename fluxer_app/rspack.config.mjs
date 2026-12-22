@@ -786,6 +786,11 @@ export default () => {
 						to: path.join(DIST_DIR, 'static', 'badges'),
 						noErrorOnMissing: true,
 					},
+					{
+						from: path.join(MONOREPO_ROOT, 'fluxer_static', 'stickers'),
+						to: path.join(DIST_DIR, 'static', 'stickers'),
+						noErrorOnMissing: true,
+					},
 				],
 			}),
 			staticHtmlCleanupPlugin({

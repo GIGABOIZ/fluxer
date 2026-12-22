@@ -73,6 +73,7 @@ import {
 	ReceiptIcon,
 	RobotIcon,
 	ShieldIcon,
+	SparkleIcon,
 	SwatchesIcon,
 	TicketIcon,
 	TranslateIcon,
@@ -315,10 +316,10 @@ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
 	},
 	{
 		type: 'applications',
-		category: 'developer',
-		label: APPLICATIONS_DESCRIPTOR,
-		icon: CodeIcon,
-		iconWeight: 'bold',
+		category: 'app_settings',
+		label: 'Credits',
+		icon: SparkleIcon,
+		iconWeight: 'fill',
 	},
 	{
 		type: 'embed_debugger',

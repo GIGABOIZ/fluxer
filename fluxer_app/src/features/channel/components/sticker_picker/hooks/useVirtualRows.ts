@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {buildPickerRows} from '@app/features/channel/components/pickers/shared/PickerRows';
+import Sticker from '@app/features/emoji/state/EmojiSticker';
 import StickerPicker from '@app/features/emoji/state/StickerPicker';
 import type {GuildSticker} from '@app/features/expressions/models/GuildSticker';
+import {
+	SYNC_BUILTIN_STICKER_PACK_ID,
+	SYNC_BUILTIN_STICKER_PACK_NAME,
+} from '@app/features/expressions/utils/SyncStickerCatalog';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {useMemo} from 'react';
@@ -39,6 +44,7 @@ export const useVirtualRows = (
 ) => {
 	const {i18n} = useLingui();
 	const collapsedCategories = StickerPicker.collapsedCategories;
+	const builtinStickers = Sticker.getBuiltinStickers();
 	return useMemo(
 		() =>
 			buildPickerRows({
@@ -47,6 +53,16 @@ export const useVirtualRows = (
 				favorites: favoriteStickers,
 				frequent: frequentlyUsedStickers,
 				byGuild: stickersByGuildId,
+				extraSections:
+					builtinStickers.length > 0
+						? [
+								{
+									category: SYNC_BUILTIN_STICKER_PACK_ID,
+									name: SYNC_BUILTIN_STICKER_PACK_NAME,
+									items: builtinStickers,
+								},
+							]
+						: [],
 				perRow: stickersPerRow,
 				isCollapsed: (category) => StickerPicker.isCategoryCollapsed(category),
 				favoritesLabel: i18n._(FAVORITED_DESCRIPTOR),
@@ -64,6 +80,7 @@ export const useVirtualRows = (
 			favoriteStickers,
 			frequentlyUsedStickers,
 			stickersByGuildId,
+			builtinStickers,
 			stickersPerRow,
 			collapsedCategories,
 			i18n.locale,

@@ -4,11 +4,25 @@ import type {Channel} from '@app/features/channel/models/Channel';
 import StickerPicker from '@app/features/emoji/state/StickerPicker';
 import {GuildSticker} from '@app/features/expressions/models/GuildSticker';
 import {patchGuildStickerCacheFromGateway} from '@app/features/expressions/state/GuildExpressionTabCache';
+import {SYNC_BUILTIN_STICKERS} from '@app/features/expressions/utils/SyncStickerCatalog';
 import type {GuildReadyData} from '@app/features/gateway/types/GatewayGuildTypes';
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
 import type {GuildSticker as WireGuildSticker} from '@fluxer/schema/src/domains/guild/GuildEmojiSchemas';
 import {sortBySnowflakeDesc} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {makeAutoObservable} from 'mobx';
+
+const BUILTIN_STICKERS: ReadonlyArray<GuildSticker> = SYNC_BUILTIN_STICKERS.map(
+	(entry) =>
+		new GuildSticker('', {
+			id: entry.id,
+			name: entry.name,
+			description: entry.description,
+			tags: [...entry.tags],
+			animated: false,
+		}),
+);
+
+const BUILTIN_STICKER_BY_ID = new Map<string, GuildSticker>(BUILTIN_STICKERS.map((sticker) => [sticker.id, sticker]));
 
 interface GuildStickerContext {
 	stickers: Array<GuildSticker>;
@@ -32,11 +46,15 @@ class Sticker {
 	}
 
 	getStickerById(stickerId: string): GuildSticker | null {
-		return this.stickerById.get(stickerId) ?? null;
+		return BUILTIN_STICKER_BY_ID.get(stickerId) ?? this.stickerById.get(stickerId) ?? null;
+	}
+
+	getBuiltinStickers(): ReadonlyArray<GuildSticker> {
+		return BUILTIN_STICKERS;
 	}
 
 	getAllStickers(): ReadonlyArray<GuildSticker> {
-		const allStickers: Array<GuildSticker> = [];
+		const allStickers: Array<GuildSticker> = [...BUILTIN_STICKERS];
 		for (const context of this.guildStickers.values()) {
 			allStickers.push(...context.stickers);
 		}

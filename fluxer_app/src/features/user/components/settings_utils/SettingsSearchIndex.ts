@@ -22,7 +22,6 @@ import {accessibilityIndex} from '@app/features/user/components/settings_utils/s
 import {accountSecurityIndex} from '@app/features/user/components/settings_utils/search_index/AccountSecurityIndex';
 import {advancedSettingsIndex} from '@app/features/user/components/settings_utils/search_index/AdvancedSettingsIndex';
 import {appearanceIndex} from '@app/features/user/components/settings_utils/search_index/AppearanceIndex';
-import {applicationsIndex} from '@app/features/user/components/settings_utils/search_index/ApplicationsIndex';
 import {authorizedAppsIndex} from '@app/features/user/components/settings_utils/search_index/AuthorizedAppsIndex';
 import {blockedUsersIndex} from '@app/features/user/components/settings_utils/search_index/BlockedUsersIndex';
 import {chatSettingsIndex} from '@app/features/user/components/settings_utils/search_index/ChatSettingsIndex';
@@ -119,7 +118,13 @@ const ADDITIONAL_SEARCHABLE_ITEMS: Array<SearchableSettingDescriptor> = [
 	...desktopSettingsIndex,
 	...advancedSettingsIndex,
 	...clientDeveloperSettingsIndex,
-	...applicationsIndex,
+	{
+		id: 'sync-credits',
+		tabType: 'applications',
+		label: 'Credits',
+		description: 'Meet the creators behind SYNC: GIGABOIZ (Isharth Rastogi), Mentalist (Aariz Khan), Indresh Maurya, and Denji (Ishika Swarnakar).',
+		keywords: ['credits', 'team', 'creators', 'gigaboiz', 'isharth', 'mentalist', 'aariz', 'indresh', 'denji', 'ishika', 'about'],
+	},
 	...embedDebuggerIndex,
 ];
 

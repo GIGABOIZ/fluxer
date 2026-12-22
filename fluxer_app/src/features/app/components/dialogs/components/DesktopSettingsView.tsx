@@ -424,10 +424,7 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = observer(
 			return `user-settings-${tabKey}-${subtabKey}`;
 		}, [contentKey, initialSubtab, isSearchActive, selectedTab]);
 		const activeTabComponent = currentTab ? getSettingsTabComponent(currentTab.type) : null;
-		const isApplicationsDetailTitle =
-			selectedTab === 'applications' &&
-			ApplicationsTabState.isDetailView &&
-			ApplicationsTabState.selectedAppId !== null;
+		const isApplicationsDetailTitle = false;
 		const pageLinkHref =
 			selectedTab && !isSearchActive && !isApplicationsDetailTitle ? buildUserSettingsDeepLink(selectedTab) : null;
 		const applicationsTabLabel = getUserSettingsTabLabel(i18n, 'applications');

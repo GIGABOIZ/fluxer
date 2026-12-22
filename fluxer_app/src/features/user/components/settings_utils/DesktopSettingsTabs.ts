@@ -5,9 +5,9 @@ import {AccessibilityTab} from '@app/features/user/components/modals/tabs/Access
 import AccountSecurityTab from '@app/features/user/components/modals/tabs/AccountSecurityTab';
 import AdvancedSettingsTab from '@app/features/user/components/modals/tabs/AdvancedSettingsTab';
 import {AppearanceTab} from '@app/features/user/components/modals/tabs/AppearanceTab';
-import ApplicationsTab from '@app/features/user/components/modals/tabs/applications_tab';
 import ChatSettingsTab from '@app/features/user/components/modals/tabs/ChatSettingsTab';
 import ComponentGalleryTab from '@app/features/user/components/modals/tabs/component_gallery_tab';
+import CreditsTab from '@app/features/user/components/modals/tabs/CreditsTab';
 import DesktopSettingsTab from '@app/features/user/components/modals/tabs/DesktopSettingsTab';
 import EmbedDebuggerTab from '@app/features/user/components/modals/tabs/EmbedDebuggerTab';
 import GiftInventoryTab from '@app/features/user/components/modals/tabs/GiftInventoryTab';
@@ -49,7 +49,7 @@ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.Componen
 	desktop_settings: DesktopSettingsTab,
 	advanced_settings: AdvancedSettingsTab,
 	embed_debugger: EmbedDebuggerTab,
-	applications: ApplicationsTab,
+	applications: CreditsTab,
 	component_gallery: ComponentGalleryTab,
 };
 export const getSettingsTabComponent = (

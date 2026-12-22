@@ -6,7 +6,7 @@ import {GuildIcon} from '@app/features/guild/components/popouts/GuildIcon';
 import Guilds from '@app/features/guild/state/Guilds';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {getCollapsedCaretAngle} from '@app/features/ui/icons/DirectionalIcons';
-import {CaretDownIcon, ClockIcon, StarIcon} from '@phosphor-icons/react';
+import {CaretDownIcon, ClockIcon, SparkleIcon, StarIcon} from '@phosphor-icons/react';
 import type React from 'react';
 export function PickerCategoryHeaderRow({
 	row,
@@ -34,6 +34,15 @@ export function PickerCategoryHeaderRow({
 				weight="fill"
 				className={styles.headerIcon}
 				data-flx="channel.emoji-picker.virtual-row.virtual-row-renderer.header-icon--2"
+			/>
+		);
+	} else if (row.category === 'syncia-pack') {
+		leadingIcon = (
+			<SparkleIcon
+				weight="fill"
+				className={styles.headerIcon}
+				style={{color: '#38bdf8'}}
+				data-flx="channel.pickers.shared.picker-category-header-row.syncia-pack-icon"
 			/>
 		);
 	} else if (row.guildId) {

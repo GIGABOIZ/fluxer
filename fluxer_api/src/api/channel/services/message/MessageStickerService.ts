@@ -10,6 +10,7 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {getSyncBuiltinStickerById, toSyncBuiltinStickerItem} from '@app/SyncStickerCatalog';
 
 export class MessageStickerService {
 	constructor(
@@ -30,6 +31,10 @@ export class MessageStickerService {
 			: 0;
 		return Promise.all(
 			stickerIds.map(async (stickerId) => {
+				const builtinSticker = getSyncBuiltinStickerById(stickerId);
+				if (builtinSticker) {
+					return toSyncBuiltinStickerItem(builtinSticker);
+				}
 				if (!guildId) {
 					if (hasGlobalExpressions === 0) {
 						throw InputValidationError.fromCode('sticker', ValidationErrorCodes.CUSTOM_STICKERS_IN_DMS_REQUIRE_PREMIUM);

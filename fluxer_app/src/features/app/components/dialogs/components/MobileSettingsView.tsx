@@ -667,12 +667,8 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = observer(
 		}, [contentKey, currentTabId, initialSubtab]);
 		const handleBack = useCallback(() => {
 			if (checkUnsavedChanges()) return;
-			if (currentTabId === 'applications' && ApplicationsTabState.isDetailView) {
-				void ApplicationsTabState.navigateToList();
-				return;
-			}
 			onBack();
-		}, [checkUnsavedChanges, currentTabId, onBack]);
+		}, [checkUnsavedChanges, onBack]);
 		const handleTabSelect = useCallback(
 			(tab: string, title: string) => {
 				if (checkUnsavedChanges()) return;
@@ -691,14 +687,8 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = observer(
 		}, [initialPendingSection, onPendingSectionConsumed, pendingSection]);
 		const showMobileList = mobileNav.isRootView;
 		const showMobileContent = !mobileNav.isRootView;
-		const mobileContentTitle =
-			currentTabId === 'applications' && ApplicationsTabState.isDetailView
-				? (ApplicationsTabState.selectedApplication?.name ?? i18n._(APPLICATION_DETAILS_DESCRIPTOR))
-				: currentTab?.label || mobileNav.currentView?.title;
-		const mobilePageLinkHref =
-			currentTabId && !(currentTabId === 'applications' && ApplicationsTabState.isDetailView)
-				? buildUserSettingsDeepLink(currentTabId)
-				: null;
+		const mobileContentTitle = currentTab?.label || mobileNav.currentView?.title;
+		const mobilePageLinkHref = currentTabId ? buildUserSettingsDeepLink(currentTabId) : null;
 		const headerRef = useRef<HTMLDivElement>(null);
 		useToastAnchor(headerRef);
 		const listScrollPositionRef = useRef(0);

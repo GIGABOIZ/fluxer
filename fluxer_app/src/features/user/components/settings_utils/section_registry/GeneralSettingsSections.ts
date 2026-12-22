@@ -163,11 +163,4 @@ export const generalSettingsSections = [
 		keywords: [],
 		isAdvanced: false,
 	},
-	{
-		id: 'applications-list',
-		tabType: 'applications',
-		label: APPLICATIONS_LIST_DESCRIPTOR,
-		keywords: [],
-		isAdvanced: false,
-	},
 ] as const satisfies ReadonlyArray<SectionDefinition>;

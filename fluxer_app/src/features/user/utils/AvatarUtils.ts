@@ -2,6 +2,7 @@
 
 import type {RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+import {getSyncBuiltinStickerUrl} from '@app/features/expressions/utils/SyncStickerCatalog';
 import {
 	buildMediaProxyURL,
 	buildMediaProxyURLForInstance,
@@ -591,6 +592,8 @@ export function getStickerURL({
 	isAnimatable?: boolean;
 	size?: StickerSize;
 }) {
+	const builtinUrl = getSyncBuiltinStickerUrl(id);
+	if (builtinUrl) return builtinUrl;
 	const animatedFlag = isAnimatable === false ? false : animated === true;
 	const safeSize: StickerSize = size === 320 ? 320 : 160;
 	const key = `${mediaURLCacheScope()}:${animatedFlag ? 'a' : 's'}:${safeSize}:${id}`;
