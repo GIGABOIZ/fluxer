@@ -5,6 +5,7 @@ import spoilerStyles from '@app/features/app/components/shared/SpoilerOverlay.mo
 import {EmbedGif, EmbedGifv} from '@app/features/channel/components/embeds/media/EmbedGifv';
 import {EmbedImage} from '@app/features/channel/components/embeds/media/EmbedImage';
 import EmbedVideo from '@app/features/channel/components/embeds/media/EmbedVideo';
+import {SyncInbuiltVideoEmbed} from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer';
 import {getInlineVideoLayoutConstraints} from '@app/features/channel/components/embeds/media/VideoDimensionUtils';
 import type {Message} from '@app/features/messaging/models/MessagingMessage';
 import {getAttachmentMediaDimensions} from '@app/features/messaging/utils/MediaDimensionConfig';
@@ -118,30 +119,14 @@ export const AttachmentSingleMedia: FC<AttachmentSingleMediaProps> = observer(
 		}
 		if (isVideo) {
 			return wrapSpoiler(
-				<div
-					className={styles.relativeWrapper}
-					style={mediaConstraintStyle}
-					data-flx="channel.embeds.attachments.attachment-single-media.relative-wrapper--2"
-				>
-					<div
-						className={styles.singleMediaContainer}
-						data-flx="channel.embeds.attachments.attachment-single-media.single-media-container--2"
-					>
-						<EmbedVideo
-							data-flx="channel.embeds.attachments.attachment-single-media.embed-video"
-							{...commonProps}
-							src={safeProxy}
-							width={naturalWidth}
-							height={naturalHeight}
-							maxWidth={videoLayoutConstraints.maxWidth}
-							maxHeight={videoLayoutConstraints.maxHeight}
-							title={attachment.title || attachment.filename}
-							alt={attachment.description ?? undefined}
-							mediaAttachments={mediaAttachments}
-							isPreview={isPreview}
-						/>
-					</div>
-				</div>,
+				<SyncInbuiltVideoEmbed
+					src={safeProxy || safeUrl}
+					title={attachment.title || attachment.filename}
+					filename={attachment.filename}
+					contentType={attachment.content_type}
+					initialWidth={naturalWidth}
+					initialHeight={naturalHeight}
+				/>,
 			);
 		}
 		if (isAnimatedGif) {

@@ -10,6 +10,8 @@ import EmbedAudio from '@app/features/channel/components/embeds/media/EmbedAudio
 import {EmbedGif, EmbedGifv} from '@app/features/channel/components/embeds/media/EmbedGifv';
 import {EmbedImage} from '@app/features/channel/components/embeds/media/EmbedImage';
 import EmbedVideo from '@app/features/channel/components/embeds/media/EmbedVideo';
+import {SyncInbuiltVideoEmbed} from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer';
+import {isPlayableVideoAttachment} from '@app/features/channel/components/embeds/media/SyncMediaUrlUtils';
 import {getInlineVideoLayoutConstraints} from '@app/features/channel/components/embeds/media/VideoDimensionUtils';
 import VoiceMessagePlayer from '@app/features/channel/components/embeds/media/VoiceMessagePlayer';
 import {isMediaAttachment} from '@app/features/channel/components/MessageAttachmentUtils';
@@ -494,6 +496,35 @@ export const Attachment: FC<AttachmentProps> = observer(
 							snapshotIndex={snapshotIndex}
 							onDelete={onDelete}
 							data-flx="channel.embeds.attachments.attachment.attachment-media"
+						/>
+					</div>,
+					spoilerStyles.media,
+				),
+			);
+		}
+		if (!isAnimated(att.flags) && isPlayableVideoAttachment(att) && (att.proxy_url || att.url)) {
+			const videoSrc = att.proxy_url || att.url || '';
+			return renderWithFootnote(
+				wrapSpoiler(
+					<div
+						className={effectiveExpired ? styles.expiredContent : undefined}
+						data-flx="channel.embeds.attachments.attachment.expired-content--3"
+					>
+						{effectiveExpired && (
+							<div
+								className={styles.expiredOverlay}
+								data-flx="channel.embeds.attachments.attachment.expired-overlay--3"
+							>
+								{i18n._(THIS_ATTACHMENT_HAS_EXPIRED_DESCRIPTOR)}
+							</div>
+						)}
+						<SyncInbuiltVideoEmbed
+							src={videoSrc}
+							title={att.title || att.filename}
+							filename={att.filename}
+							contentType={att.content_type}
+							initialWidth={att.width ?? undefined}
+							initialHeight={att.height ?? undefined}
 						/>
 					</div>,
 					spoilerStyles.media,
