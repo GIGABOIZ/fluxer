@@ -49,7 +49,7 @@
       "destination": "/api/server?__sync_path=/upload-relay/:path*"
     },
     {
-      "source": "/((?!assets/|static/|web/|api/|manifest\\.json$|sw\\.js$).*)",
+      "source": "/((?!assets/|static/|web/|api/|manifest\\.json$|sw\\.js$|robots\\.txt$).*)",
       "destination": "/index.html"
     }
   ],
