@@ -9,13 +9,23 @@ import {buildAPIConfigFromMaster, Config, initializeConfig} from '@app/api/Confi
 import {createAPIApp} from '@app/api/App';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
 import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
-import {getFirebaseTable, isFirebaseConfigured} from '@app/api/database/FirebaseClient';
+import {getFirebaseTable, isFirebaseConfigured, putFirebaseTable} from '@app/api/database/FirebaseClient';
 import {
 	findCustomBadge,
 	insertCustomBadgeIfMissing,
 	writeCustomBadgePositionRow,
 } from '@app/api/instance/custom_badges/CustomBadgeRepository';
-import {UserFlags} from '@fluxer/constants/src/UserConstants';
+import {
+	DEFAULT_SYNC_TIER_LIMITS,
+	FOUNDER_BADGE_ID,
+	getSyncBadgeByAssetPath,
+	SYNC_BADGE_CATALOG,
+	type SyncLimitsConfig,
+	type SyncTierLimits,
+	type SyncUserLimitOverrides,
+	VERIFIED_BADGE_ID,
+} from './SyncBadgeCatalog';
+import {PremiumFlags, UserFlags} from '@fluxer/constants/src/UserConstants';
 import {scheduleLegacySyntheticCleanupOnce} from '@app/api/database/FirebaseAuthSync';
 import {FirebaseQueryExecutor} from '@app/api/database/FirebaseQueryExecutor';
 import {deserializeReviver, PersistentDevQueryExecutor} from '@app/api/database/PersistentDevQueryExecutor';
@@ -298,38 +308,15 @@ function registerSyncMediaAndRelayRoutes(
 			}
 		}
 
-		if (!resolved && rawPath === 'badges/founder.webp') {
-			const svg =
-				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-				'<defs>' +
-				'<linearGradient id="fg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
-				'<stop offset="0%" stop-color="#FFF066"/>' +
-				'<stop offset="45%" stop-color="#FFB800"/>' +
-				'<stop offset="100%" stop-color="#FF5100"/>' +
-				'</linearGradient>' +
-				'</defs>' +
-				'<path d="M12 1.2L15.1 4.1L19.4 3.5L20.3 7.7L23.2 11L21.3 15L22.1 19.3L17.9 20.6L15 23.3L12 21.8L9 23.3L6.1 20.6L1.9 19.3L2.7 15L0.8 11L3.7 7.7L4.6 3.5L8.9 4.1L12 1.2Z" fill="url(#fg)" stroke="#000000" stroke-width="1"/>' +
-				'<path d="M6.2 16.5L5.2 9.4L9.2 12.2L12 6.8L14.8 12.2L18.8 9.4L17.8 16.5H6.2Z" fill="#FFFFFF" stroke="#000000" stroke-width="0.9" stroke-linejoin="round"/>' +
-				'<rect x="6.6" y="17.3" width="10.8" height="1.8" rx="0.9" fill="#FFF7A6" stroke="#000000" stroke-width="0.7"/>' +
-				'</svg>';
-			resolved = {
-				buffer: Buffer.from(svg, 'utf8'),
-				contentType: 'image/svg+xml',
-				etag: '"founder-badge-v1"',
-			};
-		}
-
-		if (!resolved && rawPath === 'badges/verified.webp') {
-			const svg =
-				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-				'<path d="M8.58 3.73 A3.72 3.72 0 0 1 15.42 3.73 A3.72 3.72 0 0 1 20.27 8.58 A3.72 3.72 0 0 1 20.27 15.42 A3.72 3.72 0 0 1 15.42 20.27 A3.72 3.72 0 0 1 8.58 20.27 A3.72 3.72 0 0 1 3.73 15.42 A3.72 3.72 0 0 1 3.73 8.58 A3.72 3.72 0 0 1 8.58 3.73 Z" fill="#0095F6"/>' +
-				'<path d="M8.1 12.6L10.7 15.2L16.1 9.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>' +
-				'</svg>';
-			resolved = {
-				buffer: Buffer.from(svg, 'utf8'),
-				contentType: 'image/svg+xml',
-				etag: '"verified-badge-v2"',
-			};
+		if (!resolved) {
+			const catalogBadge = getSyncBadgeByAssetPath(rawPath);
+			if (catalogBadge) {
+				resolved = {
+					buffer: Buffer.from(catalogBadge.svg, 'utf8'),
+					contentType: 'image/svg+xml',
+					etag: `"sync-badge-${catalogBadge.slug}-v2"`,
+				};
+			}
 		}
 
 		if (!resolved && (rawPath.startsWith('emoji/') || rawPath.startsWith('badges/'))) {
@@ -379,7 +366,7 @@ function registerSyncMediaAndRelayRoutes(
 		const headers: Record<string, string> = {
 			'Content-Type': resolved.contentType,
 			'Cache-Control':
-				rawPath === 'badges/verified.webp' || rawPath === 'badges/founder.webp'
+				rawPath.startsWith('badges/')
 					? 'public, max-age=300, must-revalidate'
 					: 'public, max-age=31536000, immutable',
 			'Access-Control-Allow-Origin': '*',
@@ -660,6 +647,22 @@ export class SyncRuntime {
 			);
 		}
 
+		if (reqUrl.pathname === '/api/v1/sync/limits' && request.method.toUpperCase() === 'GET') {
+			const cfg = await loadSyncAdminConfigOnce();
+			return withCorsHeaders(
+				new Response(JSON.stringify({limits: cfg.limits, badgeCount: SYNC_BADGE_CATALOG.length}), {
+					status: 200,
+					headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+				}),
+				reqOrigin,
+			);
+		}
+
+		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
+			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
+			return withCorsHeaders(adminRes, reqOrigin);
+		}
+
 		const gatewayHttpResponse = await handleSyncGatewayHttpRequest(request, this);
 		if (gatewayHttpResponse) {
 			return withCorsHeaders(gatewayHttpResponse, reqOrigin);
@@ -695,6 +698,312 @@ export class SyncRuntime {
 		return withCorsHeaders(response, reqOrigin);
 	}
 
+	async handleSyncAdminRequest(request: Request, reqUrl: URL): Promise<Response> {
+		const json = (body: unknown, status = 200) =>
+			new Response(JSON.stringify(body), {
+				status,
+				headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+			});
+
+		const authHeader = request.headers.get('authorization');
+		if (!authHeader || !this.app) {
+			return json({message: 'Unauthorized'}, 401);
+		}
+		const meRes = await this.app.fetch(
+			new Request('http://internal/api/v1/users/@me', {
+				method: 'GET',
+				headers: {Authorization: authHeader},
+			}),
+		);
+		if (meRes.status !== 200) {
+			return json({message: 'Invalid or expired admin session'}, 401);
+		}
+		const meJson = (await meRes.json()) as {id?: string};
+		if (!meJson?.id) {
+			return json({message: 'Invalid session user'}, 401);
+		}
+		const userRepo = getUserRepository();
+		const caller = await userRepo.findUnique(BigInt(meJson.id) as never);
+		if (!caller) {
+			return json({message: 'Admin user not found'}, 401);
+		}
+		const isOwner = caller.acls.has('*') || isFounderUsername(caller.username);
+		const isAdmin =
+			isOwner ||
+			caller.acls.has('admin:authenticate') ||
+			caller.acls.has('user:lookup') ||
+			caller.acls.has('user:update:badges') ||
+			caller.acls.has('user:update:flags');
+		if (!isAdmin) {
+			return json({message: 'Forbidden: Administrator privileges required'}, 403);
+		}
+
+		const method = request.method.toUpperCase();
+		const pathname = reqUrl.pathname;
+		const cfg = await loadSyncAdminConfigOnce();
+
+		// GET /api/v1/sync/admin/config
+		if (pathname === '/api/v1/sync/admin/config' && method === 'GET') {
+			return json({
+				limits: cfg.limits,
+				badges: SYNC_BADGE_CATALOG.map((b) => ({
+					id: b.id,
+					position: b.position,
+					slug: b.slug,
+					name: b.name,
+					description: b.description,
+					category: b.category,
+					color: b.color,
+					asset: b.asset,
+					assetUrl: `/api/media/${b.asset}`,
+					svg: b.svg,
+				})),
+				overrideCount: Object.keys(cfg.userOverrides).length,
+			});
+		}
+
+		// PUT /api/v1/sync/admin/limits
+		if (pathname === '/api/v1/sync/admin/limits' && method === 'PUT') {
+			if (!isOwner && !caller.acls.has('user:update:flags')) {
+				return json({message: 'Forbidden: Owner or flag-update ACL required'}, 403);
+			}
+			const body = (await request.json().catch(() => null)) as Partial<SyncLimitsConfig> | null;
+			if (!body || !body.free || !body.premium) {
+				return json({message: 'Both free and premium limit objects are required'}, 400);
+			}
+			const sanitizeTier = (raw: Partial<SyncTierLimits>, fallback: SyncTierLimits): SyncTierLimits => {
+				const num = (v: unknown, def: number, min: number, max: number) => {
+					const n = Number(v);
+					return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+				};
+				const resVal = raw.maxScreenShareRes;
+				const allowedRes = new Set(['720p', '1080p', '1440p', '4k']);
+				return {
+					maxUploadSizeMB: num(raw.maxUploadSizeMB, fallback.maxUploadSizeMB, 1, 10000),
+					maxGuilds: num(raw.maxGuilds, fallback.maxGuilds, 1, 5000),
+					maxMessageLength: num(raw.maxMessageLength, fallback.maxMessageLength, 100, 20000),
+					maxBioLength: num(raw.maxBioLength, fallback.maxBioLength, 10, 5000),
+					maxCustomBadgesPerUser: num(raw.maxCustomBadgesPerUser, fallback.maxCustomBadgesPerUser, 0, 100),
+					maxPinnedMessages: num(raw.maxPinnedMessages, fallback.maxPinnedMessages, 0, 1000),
+					customEmojiLimit: num(raw.customEmojiLimit, fallback.customEmojiLimit, 0, 5000),
+					voiceBitrateKbps: num(raw.voiceBitrateKbps, fallback.voiceBitrateKbps, 16, 512),
+					maxScreenShareRes:
+						typeof resVal === 'string' && allowedRes.has(resVal)
+							? (resVal as SyncTierLimits['maxScreenShareRes'])
+							: fallback.maxScreenShareRes,
+					allowAnimatedAvatars:
+						typeof raw.allowAnimatedAvatars === 'boolean'
+							? raw.allowAnimatedAvatars
+							: fallback.allowAnimatedAvatars,
+					allowPunkTheme:
+						typeof raw.allowPunkTheme === 'boolean' ? raw.allowPunkTheme : fallback.allowPunkTheme,
+				};
+			};
+			cfg.limits = {
+				free: sanitizeTier(body.free, DEFAULT_SYNC_TIER_LIMITS.free),
+				premium: sanitizeTier(body.premium, DEFAULT_SYNC_TIER_LIMITS.premium),
+				updatedAt: new Date().toISOString(),
+				updatedBy: caller.username,
+			};
+			await persistSyncAdminConfig(cfg);
+			return json({limits: cfg.limits});
+		}
+
+		// GET /api/v1/sync/admin/users
+		if (pathname === '/api/v1/sync/admin/users' && method === 'GET') {
+			const query = (reqUrl.searchParams.get('query') ?? '').trim().toLowerCase();
+			const rawRes = await getFirebaseTable('users');
+			const parsedTable =
+				typeof rawRes?.rawJson === 'string' && rawRes.rawJson.trim().length > 0
+					? (JSON.parse(rawRes.rawJson, deserializeReviver) as unknown)
+					: rawRes;
+			const userIds: Array<string> = [];
+			const seen = new Set<string>();
+			const collectIds = (node: unknown) => {
+				if (!node || typeof node !== 'object') return;
+				if (Array.isArray(node)) {
+					for (const item of node) collectIds(item);
+					return;
+				}
+				const obj = node as Record<string, unknown>;
+				if (typeof obj.username === 'string' && obj.user_id != null) {
+					const uid = String(obj.user_id);
+					if (!seen.has(uid)) {
+						seen.add(uid);
+						userIds.push(uid);
+					}
+					return;
+				}
+				for (const val of Object.values(obj)) collectIds(val);
+			};
+			collectIds(parsedTable);
+
+			const results: Array<Record<string, unknown>> = [];
+			for (const uid of userIds) {
+				if (!/^\d+$/.test(uid)) continue;
+				const u = await userRepo.findUnique(BigInt(uid) as never);
+				if (!u) continue;
+				if (query) {
+					const haystack = `${u.id} ${u.username} ${u.globalName ?? ''} ${u.email ?? ''}`.toLowerCase();
+					if (!haystack.includes(query)) continue;
+				}
+				results.push({
+					id: u.id.toString(),
+					username: u.username,
+					discriminator: u.discriminator,
+					global_name: u.globalName,
+					email: isOwner || caller.acls.has('user:view:email') ? u.email : null,
+					email_verified: u.emailVerified,
+					bot: u.isBot,
+					system: u.isSystem,
+					flags: u.flags.toString(),
+					premium_flags: u.premiumFlags,
+					premium_type: u.premiumType,
+					is_premium:
+						(u.premiumFlags & PremiumFlags.ENABLED_OVERRIDE) !== 0 ||
+						(u.premiumType !== null && u.premiumType > 0),
+					is_staff: (u.flags & UserFlags.STAFF) !== 0n,
+					is_partner: (u.flags & UserFlags.PARTNER) !== 0n,
+					is_bug_hunter: (u.flags & UserFlags.BUG_HUNTER) !== 0n,
+					is_rate_limit_bypass: (u.flags & UserFlags.RATE_LIMIT_BYPASS) !== 0n,
+					is_founder: isFounderUsername(u.username),
+					badge_ids: Array.from(u.badgeIds, (id) => id.toString()),
+					acls: Array.from(u.acls),
+					temp_banned_until: u.tempBannedUntil ? u.tempBannedUntil.toISOString() : null,
+					last_active_at: u.lastActiveAt ? u.lastActiveAt.toISOString() : null,
+					last_active_ip: u.lastActiveIp,
+					has_password: Boolean(u.passwordHash),
+					has_totp: Boolean(u.totpSecret),
+					custom_limits: cfg.userOverrides[u.id.toString()] ?? null,
+				});
+			}
+			// Sort Founder first, then Staff, then Premium, then newest
+			results.sort((a, b) => {
+				const score = (u: Record<string, unknown>) =>
+					(u.is_founder ? 100 : 0) + (u.is_staff ? 50 : 0) + (u.is_premium ? 20 : 0);
+				return score(b) - score(a);
+			});
+			return json({users: results, total: results.length});
+		}
+
+		// PATCH /api/v1/sync/admin/users/:userId
+		const userPatchMatch = /^\/api\/v1\/sync\/admin\/users\/(\d+)$/.exec(pathname);
+		if (userPatchMatch && method === 'PATCH') {
+			if (
+				!isOwner &&
+				!caller.acls.has('user:update:badges') &&
+				!caller.acls.has('user:update:flags')
+			) {
+				return json({message: 'Forbidden: Missing update privileges'}, 403);
+			}
+			const targetId = userPatchMatch[1]!;
+			const target = await userRepo.findUnique(BigInt(targetId) as never);
+			if (!target) {
+				return json({message: 'User not found'}, 404);
+			}
+			const body = (await request.json().catch(() => null)) as {
+				badge_ids?: Array<string>;
+				is_staff?: boolean;
+				is_partner?: boolean;
+				is_bug_hunter?: boolean;
+				is_rate_limit_bypass?: boolean;
+				is_premium?: boolean;
+				email_verified?: boolean;
+				acls?: Array<string>;
+				global_name?: string | null;
+				custom_limits?: SyncUserLimitOverrides | null;
+			} | null;
+			if (!body) {
+				return json({message: 'Invalid JSON payload'}, 400);
+			}
+
+			let nextFlags = target.flags;
+			const toggleBigFlag = (bit: bigint, enabled?: boolean) => {
+				if (typeof enabled !== 'boolean') return;
+				nextFlags = enabled ? nextFlags | bit : nextFlags & ~bit;
+			};
+			toggleBigFlag(UserFlags.STAFF, body.is_staff);
+			toggleBigFlag(UserFlags.PARTNER, body.is_partner);
+			toggleBigFlag(UserFlags.BUG_HUNTER, body.is_bug_hunter);
+			toggleBigFlag(UserFlags.RATE_LIMIT_BYPASS, body.is_rate_limit_bypass);
+
+			let nextPremiumFlags = target.premiumFlags;
+			let nextPremiumType = target.premiumType;
+			if (typeof body.is_premium === 'boolean') {
+				if (body.is_premium) {
+					nextPremiumFlags = nextPremiumFlags | PremiumFlags.ENABLED_OVERRIDE;
+					if (!nextPremiumType) nextPremiumType = 2 as never;
+				} else {
+					nextPremiumFlags = nextPremiumFlags & ~PremiumFlags.ENABLED_OVERRIDE;
+					nextPremiumType = null;
+				}
+			}
+
+			const patch: Record<string, unknown> = {
+				flags: nextFlags,
+				premium_flags: nextPremiumFlags,
+				premium_type: nextPremiumType,
+			};
+			if (Array.isArray(body.badge_ids)) {
+				const validIds = new Set<bigint>();
+				for (const raw of body.badge_ids) {
+					if (/^\d+$/.test(String(raw))) {
+						validIds.add(BigInt(String(raw)));
+					}
+				}
+				patch.badge_ids = validIds;
+			}
+			if (typeof body.email_verified === 'boolean') {
+				patch.email_verified = body.email_verified;
+			}
+			if (Array.isArray(body.acls) && isOwner) {
+				patch.acls = new Set(body.acls.map((a) => String(a).trim()).filter(Boolean));
+			}
+			if (body.global_name !== undefined) {
+				patch.global_name = body.global_name ? String(body.global_name).slice(0, 32) : null;
+			}
+
+			await userRepo.patchUpsert(target.id, patch as never, target.toRow());
+
+			if (body.custom_limits !== undefined) {
+				if (body.custom_limits === null || Object.keys(body.custom_limits).length === 0) {
+					delete cfg.userOverrides[targetId];
+				} else {
+					cfg.userOverrides[targetId] = body.custom_limits;
+				}
+				await persistSyncAdminConfig(cfg);
+			}
+			await this.flushPersistence();
+
+			const updated = await userRepo.findUnique(BigInt(targetId) as never);
+			return json({
+				ok: true,
+				user: updated
+					? {
+							id: updated.id.toString(),
+							username: updated.username,
+							global_name: updated.globalName,
+							flags: updated.flags.toString(),
+							premium_flags: updated.premiumFlags,
+							premium_type: updated.premiumType,
+							is_premium:
+								(updated.premiumFlags & PremiumFlags.ENABLED_OVERRIDE) !== 0 ||
+								(updated.premiumType !== null && updated.premiumType > 0),
+							is_staff: (updated.flags & UserFlags.STAFF) !== 0n,
+							is_partner: (updated.flags & UserFlags.PARTNER) !== 0n,
+							is_bug_hunter: (updated.flags & UserFlags.BUG_HUNTER) !== 0n,
+							is_rate_limit_bypass: (updated.flags & UserFlags.RATE_LIMIT_BYPASS) !== 0n,
+							badge_ids: Array.from(updated.badgeIds, (id) => id.toString()),
+							acls: Array.from(updated.acls),
+							custom_limits: cfg.userOverrides[targetId] ?? null,
+						}
+					: null,
+			});
+		}
+
+		return json({message: 'Unknown SYNC admin route'}, 404);
+	}
+
 	async shutdown(): Promise<void> {
 		await this.flushPersistence();
 		if (this.shutdownApiFn) {
@@ -705,9 +1014,65 @@ export class SyncRuntime {
 
 let sharedRuntime: SyncRuntime | null = null;
 
+interface SyncAdminPersistedConfig {
+	limits: SyncLimitsConfig;
+	userOverrides: Record<string, SyncUserLimitOverrides>;
+}
+
+let cachedSyncAdminConfig: SyncAdminPersistedConfig | null = null;
+let cachedSyncAdminConfigEtag: string | null = null;
+let loadSyncAdminConfigPromise: Promise<SyncAdminPersistedConfig> | null = null;
+
+async function loadSyncAdminConfigOnce(): Promise<SyncAdminPersistedConfig> {
+	if (cachedSyncAdminConfig) return cachedSyncAdminConfig;
+	if (loadSyncAdminConfigPromise) return loadSyncAdminConfigPromise;
+	loadSyncAdminConfigPromise = (async () => {
+		try {
+			const res = await getFirebaseTable('sync_admin_config');
+			const raw =
+				res && res.statusCode === 200 && res.rawJson
+					? (JSON.parse(res.rawJson) as Partial<SyncAdminPersistedConfig>)
+					: null;
+			cachedSyncAdminConfigEtag = res?.etag ?? null;
+			cachedSyncAdminConfig = {
+				limits: {
+					free: {...DEFAULT_SYNC_TIER_LIMITS.free, ...(raw?.limits?.free ?? {})},
+					premium: {...DEFAULT_SYNC_TIER_LIMITS.premium, ...(raw?.limits?.premium ?? {})},
+					updatedAt: raw?.limits?.updatedAt,
+					updatedBy: raw?.limits?.updatedBy,
+				},
+				userOverrides: raw?.userOverrides && typeof raw.userOverrides === 'object' ? raw.userOverrides : {},
+			};
+		} catch (error) {
+			Logger.warn({error}, '[SYNC Admin] Falling back to default tier limits');
+			cachedSyncAdminConfig = {
+				limits: {
+					free: {...DEFAULT_SYNC_TIER_LIMITS.free},
+					premium: {...DEFAULT_SYNC_TIER_LIMITS.premium},
+				},
+				userOverrides: {},
+			};
+		}
+		return cachedSyncAdminConfig;
+	})();
+	return loadSyncAdminConfigPromise;
+}
+
+async function persistSyncAdminConfig(cfg: SyncAdminPersistedConfig): Promise<void> {
+	cachedSyncAdminConfig = cfg;
+	try {
+		const res = await putFirebaseTable('sync_admin_config', JSON.stringify(cfg), cachedSyncAdminConfigEtag);
+		cachedSyncAdminConfigEtag = res?.etag ?? cachedSyncAdminConfigEtag;
+	} catch (error) {
+		Logger.warn({error}, '[SYNC Admin] Failed to persist sync_admin_config to Firebase');
+		throw error;
+	}
+}
+
 let grantedBadgesPromise: Promise<void> | null = null;
 let lastGrantedBadgesSummary: {
 	badgeExists: boolean;
+	totalBadgesSeeded?: number;
 	totalUsersScanned: number;
 	matched: Array<{
 		username: string;
@@ -715,14 +1080,13 @@ let lastGrantedBadgesSummary: {
 		hasStaff: boolean;
 		hasVerified: boolean;
 		hasFounder?: boolean;
+		isOwner?: boolean;
 		avatarHash?: string | null;
 		bannerHash?: string | null;
 		avatarMediaPath?: string | null;
 		bannerMediaPath?: string | null;
 	}>;
 } | null = null;
-const VERIFIED_BADGE_ID = 900000000000000001n;
-const FOUNDER_BADGE_ID = 900000000000000002n;
 const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz'] as const;
 
 function isFounderUsername(username: string): boolean {
@@ -737,36 +1101,24 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 	if (grantedBadgesPromise) return grantedBadgesPromise;
 	grantedBadgesPromise = (async () => {
 		try {
-			const existingBadge = await findCustomBadge(VERIFIED_BADGE_ID);
-			if (!existingBadge) {
-				const badge = {
-					id: VERIFIED_BADGE_ID.toString(),
-					type: 'user' as const,
-					position: 0n,
-					name: 'Verified',
-					description: 'Verified SYNC account',
-					asset: 'badges/verified.webp',
-					href: null,
-					updatedAt: new Date(),
-				};
-				await insertCustomBadgeIfMissing(badge);
-				await writeCustomBadgePositionRow(badge);
-			}
-
-			const existingFounderBadge = await findCustomBadge(FOUNDER_BADGE_ID);
-			if (!existingFounderBadge) {
-				const founderBadge = {
-					id: FOUNDER_BADGE_ID.toString(),
-					type: 'user' as const,
-					position: 1n,
-					name: 'Founder',
-					description: 'Founder of SYNC',
-					asset: 'badges/founder.webp',
-					href: null,
-					updatedAt: new Date(),
-				};
-				await insertCustomBadgeIfMissing(founderBadge);
-				await writeCustomBadgePositionRow(founderBadge);
+			let seededCount = 0;
+			for (const def of SYNC_BADGE_CATALOG) {
+				const existing = await findCustomBadge(BigInt(def.id));
+				if (!existing) {
+					const badge = {
+						id: def.id,
+						type: 'user' as const,
+						position: BigInt(def.position),
+						name: def.name,
+						description: def.description,
+						asset: def.asset,
+						href: null,
+						updatedAt: new Date(),
+					};
+					await insertCustomBadgeIfMissing(badge);
+					await writeCustomBadgePositionRow(badge);
+				}
+				seededCount++;
 			}
 
 			const userRepo = getUserRepository();
@@ -835,13 +1187,16 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				nextBadges.add(VERIFIED_BADGE_ID);
 				const shouldHaveFounder = isFounderUsername(user.username);
 				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
+				const nextAcls = new Set<string>(user.acls);
+				const hadOwnerAcl = nextAcls.has('*');
 				if (shouldHaveFounder) {
 					nextBadges.add(FOUNDER_BADGE_ID);
+					nextAcls.add('*');
 				}
 				if (
 					user.flags !== nextFlags ||
 					!hadBadge ||
-					(shouldHaveFounder && !hadFounder) ||
+					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl)) ||
 					!user.emailVerified
 				) {
 					await userRepo.patchUpsert(
@@ -849,13 +1204,14 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 						{
 							flags: nextFlags,
 							badge_ids: nextBadges,
+							acls: nextAcls,
 							email_verified: true,
 						},
 						user.toRow(),
 					);
 					Logger.info(
 						{userId: user.id.toString(), username: user.username, founder: shouldHaveFounder},
-						'[SYNC Badges] Granted Verified + Staff (+ Founder) badges',
+						'[SYNC Badges] Granted Verified + Staff (+ Founder/Owner) badges',
 					);
 				}
 				matched.push({
@@ -864,6 +1220,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					hasStaff: (nextFlags & UserFlags.STAFF) !== 0n,
 					hasVerified: nextBadges.has(VERIFIED_BADGE_ID),
 					hasFounder: nextBadges.has(FOUNDER_BADGE_ID),
+					isOwner: nextAcls.has('*'),
 					avatarHash: user.avatarHash ?? null,
 					bannerHash: user.bannerHash ?? null,
 					avatarMediaPath: user.avatarHash ? `/api/media/avatars/${user.id}/${user.avatarHash}.webp` : null,
@@ -872,6 +1229,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 			}
 			lastGrantedBadgesSummary = {
 				badgeExists: true,
+				totalBadgesSeeded: seededCount,
 				totalUsersScanned: userEntries.length,
 				matched,
 			};
