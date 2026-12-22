@@ -301,13 +301,13 @@ function registerSyncMediaAndRelayRoutes(
 		if (!resolved && rawPath === 'badges/verified.webp') {
 			const svg =
 				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-				'<path d="M12 2L14.9 4.2L18.5 3.9L19.6 7.3L22.5 9.5L21.3 12.9L22.5 16.3L19.6 18.5L18.5 21.9L14.9 21.6L12 23.8L9.1 21.6L5.5 21.9L4.4 18.5L1.5 16.3L2.7 12.9L1.5 9.5L4.4 7.3L5.5 3.9L9.1 4.2L12 2Z" fill="#5865F2"/>' +
-				'<path d="M10.3 15.9L6.8 12.4L8.2 11L10.3 13.1L15.8 7.6L17.2 9L10.3 15.9Z" fill="#FFFFFF"/>' +
+				'<path d="M8.58 3.73 A3.72 3.72 0 0 1 15.42 3.73 A3.72 3.72 0 0 1 20.27 8.58 A3.72 3.72 0 0 1 20.27 15.42 A3.72 3.72 0 0 1 15.42 20.27 A3.72 3.72 0 0 1 8.58 20.27 A3.72 3.72 0 0 1 3.73 15.42 A3.72 3.72 0 0 1 3.73 8.58 A3.72 3.72 0 0 1 8.58 3.73 Z" fill="#0095F6"/>' +
+				'<path d="M8.1 12.6L10.7 15.2L16.1 9.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>' +
 				'</svg>';
 			resolved = {
 				buffer: Buffer.from(svg, 'utf8'),
 				contentType: 'image/svg+xml',
-				etag: '"verified-badge-v1"',
+				etag: '"verified-badge-v2"',
 			};
 		}
 
@@ -509,8 +509,9 @@ export class SyncRuntime {
 				}
 			}
 
-			await scheduleLegacySyntheticCleanupOnce();
-			await ensureSyncGrantedBadgesOnce();
+			// Run one-time maintenance and badge verification asynchronously so cold starts respond immediately.
+			waitUntilVercel(scheduleLegacySyntheticCleanupOnce().catch(() => {}));
+			waitUntilVercel(ensureSyncGrantedBadgesOnce().catch(() => {}));
 			await this.flushPersistence();
 		} catch (error) {
 			Logger.warn({error}, '[SYNC Runtime] Default instance bootstrap completed with warnings');

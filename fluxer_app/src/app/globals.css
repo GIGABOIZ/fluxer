@@ -853,7 +853,102 @@ html.reduced-motion *::after {
 	flex-shrink: 0;
 	line-height: 0;
 	vertical-align: middle;
-	filter: drop-shadow(0 0 4px rgba(88, 101, 242, 0.45));
+	filter: drop-shadow(0 0 5px rgba(0, 149, 246, 0.55));
+	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 180ms ease;
+}
+
+.syncVerifiedBadge:hover {
+	transform: scale(1.22) rotate(-6deg);
+	filter: drop-shadow(0 0 8px rgba(0, 149, 246, 0.85));
+}
+
+/* ===== SYNC Custom Hardware-Accelerated Cursor ===== */
+@media (pointer: fine) {
+	html,
+	body {
+		cursor:
+			url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjYTg1NWY3Ii8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMzhiZGY4Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHBhdGggZD0iTTQgMi41TDIwIDExLjJMMTIuNiAxMy4xTDkuNSAyMC41TDQgMi41WiIgZmlsbD0iIzBiMGMxNCIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==')
+				4 3,
+			default;
+	}
+
+	a,
+	button,
+	[role='button'],
+	[role='menuitem'],
+	[role='option'],
+	[role='tab'],
+	select,
+	summary,
+	label[for],
+	.syncMediaPosterBtn,
+	.syncMediaBtn {
+		cursor:
+			url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9InAiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMzhiZGY4Ii8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjYTg1NWY3Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHBhdGggZD0iTTQgMi41TDIwIDExLjJMMTIuNiAxMy4xTDkuNSAyMC41TDQgMi41WiIgZmlsbD0idXJsKCNwKSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjEuMzUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=')
+				4 3,
+			pointer;
+	}
+
+	input,
+	textarea,
+	[contenteditable='true'],
+	[contenteditable=''] {
+		cursor: text;
+	}
+
+	button:disabled,
+	[aria-disabled='true'] {
+		cursor: not-allowed;
+	}
+}
+
+/* ===== SYNC Smooth GPU Micro-Animations ===== */
+html:not(.reduced-motion) button:not(:disabled),
+html:not(.reduced-motion) [role='button']:not([aria-disabled='true']),
+html:not(.reduced-motion) .syncMediaBtn {
+	transition:
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 150ms ease,
+		border-color 150ms ease,
+		box-shadow 150ms ease,
+		opacity 150ms ease;
+}
+
+html:not(.reduced-motion) button:not(:disabled):active,
+html:not(.reduced-motion) [role='button']:not([aria-disabled='true']):active,
+html:not(.reduced-motion) .syncMediaBtn:active {
+	transform: scale(0.95);
+}
+
+html:not(.reduced-motion) [role='menuitem'],
+html:not(.reduced-motion) [role='option'],
+html:not(.reduced-motion) [role='tab'] {
+	transition:
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+html:not(.reduced-motion) [role='menuitem']:hover,
+html:not(.reduced-motion) [role='option']:hover {
+	transform: translateX(2px);
+}
+
+@keyframes syncPopIn {
+	0% {
+		opacity: 0;
+		transform: scale(0.96) translateY(4px);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+	}
+}
+
+html:not(.reduced-motion) [role='menu'],
+html:not(.reduced-motion) .syncMediaModalCard,
+html:not(.reduced-motion) .syncInlineMediaCard {
+	animation: syncPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .syncInlineMediaCard {
