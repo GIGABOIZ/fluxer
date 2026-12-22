@@ -65,6 +65,7 @@ export interface CassandraQueryExecutorForTesting {
 	): Promise<PagedQueryResult<T>>;
 	executeBatch(queries: Array<{query: string; params: object; meta?: KvQueryMeta}>, atomic?: boolean): Promise<void>;
 	advanceRows?(writes: ReadonlyArray<KvAdvance>): Promise<Array<boolean>>;
+	forceSyncTable?(tableName: string): Promise<void>;
 	reset?(): void;
 	shutdown?(): Promise<void>;
 }
@@ -74,6 +75,13 @@ let configuredExecutor: CassandraQueryExecutorForTesting | null = null;
 
 function activeExecutor(): CassandraQueryExecutorForTesting | null {
 	return injectedExecutorForTesting ?? configuredExecutor;
+}
+
+export async function forceSyncDatabaseTable(tableName: string): Promise<void> {
+	const executor = activeExecutor();
+	if (executor?.forceSyncTable) {
+		await executor.forceSyncTable(tableName);
+	}
 }
 
 export function setDatabaseQueryExecutor(executor: CassandraQueryExecutorForTesting | null): void {

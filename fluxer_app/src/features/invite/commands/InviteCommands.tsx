@@ -200,8 +200,12 @@ export async function fetch(code: string, target: InstanceHTTPTarget): Promise<I
 	}
 }
 
-export async function fetchWithCoalescing(code: string, target: InstanceHTTPTarget): Promise<Invite> {
-	return Invites.fetchInvite(code, target);
+export async function fetchWithCoalescing(
+	code: string,
+	target: InstanceHTTPTarget,
+	options?: {force?: boolean},
+): Promise<Invite> {
+	return Invites.fetchInvite(code, target, options);
 }
 
 const accept = async (code: string, target: InstanceHTTPTarget): Promise<Invite> => {

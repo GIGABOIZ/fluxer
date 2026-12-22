@@ -175,52 +175,56 @@ class Invites {
 		this.guildFetchStatus = new Map();
 	}
 
-	fetchInvite = action(async (code: string, target: InstanceHTTPTarget): Promise<Invite> => {
-		const resourceKey = inviteResourceKey(code, target);
-		const inflight = this.pendingRequests.get(resourceKey);
-		if (inflight) return inflight;
-		const cached = this.getInvite(code, target);
-		if (cached?.data) return cached.data;
-		runInAction(() => {
-			this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {loading: true, error: null, data: null});
-		});
-		const promise = loadLazyModule(() => import('@app/features/invite/commands/InviteCommands')).then(
-			(InviteCommands) => InviteCommands.fetch(code, target),
-		);
-		runInAction(() => {
-			this.pendingRequests = new Map(this.pendingRequests).set(resourceKey, promise);
-		});
-		try {
-			const fetched = await promise;
-			runInAction(() => {
-				const nextPending = new Map(this.pendingRequests);
-				nextPending.delete(resourceKey);
-				const alive = this.filterAlive(fetched, target);
-				this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {
-					loading: false,
-					error: null,
-					data: alive,
-				});
-				this.pendingRequests = nextPending;
-			});
-			if (!this.getInvite(code, target)?.data) {
-				throw new Error(`Invite ${code} expired before it could be cached`);
+	fetchInvite = action(
+		async (code: string, target: InstanceHTTPTarget, options?: {force?: boolean}): Promise<Invite> => {
+			const resourceKey = inviteResourceKey(code, target);
+			const inflight = this.pendingRequests.get(resourceKey);
+			if (inflight) return inflight;
+			if (!options?.force) {
+				const cached = this.getInvite(code, target);
+				if (cached?.data) return cached.data;
 			}
-			return fetched;
-		} catch (error) {
 			runInAction(() => {
-				const nextPending = new Map(this.pendingRequests);
-				nextPending.delete(resourceKey);
-				this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {
-					loading: false,
-					error,
-					data: null,
-				});
-				this.pendingRequests = nextPending;
+				this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {loading: true, error: null, data: null});
 			});
-			throw error;
-		}
-	});
+			const promise = loadLazyModule(() => import('@app/features/invite/commands/InviteCommands')).then(
+				(InviteCommands) => InviteCommands.fetch(code, target),
+			);
+			runInAction(() => {
+				this.pendingRequests = new Map(this.pendingRequests).set(resourceKey, promise);
+			});
+			try {
+				const fetched = await promise;
+				runInAction(() => {
+					const nextPending = new Map(this.pendingRequests);
+					nextPending.delete(resourceKey);
+					const alive = this.filterAlive(fetched, target);
+					this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {
+						loading: false,
+						error: null,
+						data: alive,
+					});
+					this.pendingRequests = nextPending;
+				});
+				if (!this.getInvite(code, target)?.data) {
+					throw new Error(`Invite ${code} expired before it could be cached`);
+				}
+				return fetched;
+			} catch (error) {
+				runInAction(() => {
+					const nextPending = new Map(this.pendingRequests);
+					nextPending.delete(resourceKey);
+					this.inviteSlots = new Map(this.inviteSlots).set(resourceKey, {
+						loading: false,
+						error,
+						data: null,
+					});
+					this.pendingRequests = nextPending;
+				});
+				throw error;
+			}
+		},
+	);
 	handleChannelInvitesFetchPending = action((channelId: string): void => {
 		this.channelFetchStatus = new Map(this.channelFetchStatus).set(channelId, 'pending');
 	});

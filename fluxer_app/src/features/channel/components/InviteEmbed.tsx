@@ -188,11 +188,21 @@ const InviteEmbedInner = observer(function InviteEmbedInner({
 		}
 		prevLoadingRef.current = isLoading;
 	}, [isLoading, currentChannelId]);
+	const autoRetriedRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (!inviteState) {
 			void InviteCommands.fetchWithCoalescing(code, instanceTarget).catch(() => {});
+		} else if (inviteState.error && autoRetriedRef.current !== code) {
+			autoRetriedRef.current = code;
+			const timer = setTimeout(() => {
+				void InviteCommands.fetchWithCoalescing(code, instanceTarget, {force: true}).catch(() => {});
+			}, 800);
+			return () => clearTimeout(timer);
 		}
 	}, [code, instanceTarget, inviteState]);
+	const handleRetryInvite = () => {
+		void InviteCommands.fetchWithCoalescing(code, instanceTarget, {force: true}).catch(() => {});
+	};
 	const memberGuildId = isGuildInviteType && Guilds.getGuild(guildFromInvite?.id ?? '') ? guild!.id : null;
 	useEffect(() => {
 		if (memberGuildId) {
@@ -203,7 +213,12 @@ const InviteEmbedInner = observer(function InviteEmbedInner({
 	if (!inviteState || inviteState.loading) {
 		content = <InviteLoadingState data-flx="channel.invite-embed.invite-loading-state" />;
 	} else if (inviteState.error || !invite) {
-		content = <InviteNotFoundError data-flx="channel.invite-embed.invite-not-found-error" />;
+		content = (
+			<InviteNotFoundError
+				onRetry={handleRetryInvite}
+				data-flx="channel.invite-embed.invite-not-found-error"
+			/>
+		);
 	} else if (isGroupDmInvite(invite)) {
 		const inviter = Users.getUser(invite.inviter?.id ?? '');
 		const groupDMTitle = getGroupDMTitle(invite.channel, i18n._(UNNAMED_GROUP_DESCRIPTOR));
@@ -494,7 +509,7 @@ const InviteLoadingState = observer(() => {
 		/>
 	);
 });
-const InviteNotFoundError = observer(() => {
+const InviteNotFoundError = observer(({onRetry}: {onRetry?: () => void}) => {
 	const {i18n} = useLingui();
 	return (
 		<EmbedCard
@@ -521,15 +536,27 @@ const InviteNotFoundError = observer(() => {
 				</span>
 			}
 			footer={
-				<Button
-					variant="primary"
-					fitContainer
-					matchSkeletonHeight
-					disabled
-					data-flx="channel.invite-embed.invite-not-found-error.button"
-				>
-					{i18n._(INVITE_UNAVAILABLE_DESCRIPTOR)}
-				</Button>
+				onRetry ? (
+					<Button
+						variant="secondary"
+						fitContainer
+						matchSkeletonHeight
+						onClick={onRetry}
+						data-flx="channel.invite-embed.invite-not-found-error.button"
+					>
+						Retry
+					</Button>
+				) : (
+					<Button
+						variant="primary"
+						fitContainer
+						matchSkeletonHeight
+						disabled
+						data-flx="channel.invite-embed.invite-not-found-error.button"
+					>
+						{i18n._(INVITE_UNAVAILABLE_DESCRIPTOR)}
+					</Button>
+				)
 			}
 			data-flx="channel.invite-embed.invite-not-found-error.embed-card"
 		/>

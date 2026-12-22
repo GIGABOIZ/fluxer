@@ -111,6 +111,11 @@ export class RemoteKvTableExecutor extends InMemoryCassandraQueryExecutor {
 		return first?.['[applied]'] === true;
 	}
 
+	async forceSyncTable(tableName: string): Promise<void> {
+		await this.ensurePreloaded();
+		await this.syncTable(tableName, true);
+	}
+
 	private async syncTable(tableName: string, force = false): Promise<void> {
 		if (this.dirtyTables.has(tableName)) {
 			return;

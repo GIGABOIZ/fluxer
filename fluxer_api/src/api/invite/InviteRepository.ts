@@ -8,6 +8,7 @@ import {
 	executeConditional,
 	fetchMany,
 	fetchOne,
+	forceSyncDatabaseTable,
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
 import {Db} from '@app/api/database/CassandraTypes';
@@ -29,6 +30,10 @@ const FETCH_INVITES_BY_GUILD_CQL = InvitesByGuild.selectCql({
 	where: InvitesByGuild.where.eq('guild_id'),
 });
 
+const FETCH_ALL_INVITES_CQL = Invites.selectCql({
+	limit: 500,
+});
+
 interface CreateInviteParams {
 	code: InviteCode;
 	type: number;
@@ -43,8 +48,21 @@ interface CreateInviteParams {
 
 export class InviteRepository {
 	async findUnique(code: InviteCode): Promise<Invite | null> {
-		const invite = await fetchOne<InviteRow>(FETCH_INVITE_BY_CODE_CQL, {code});
-		return invite ? new Invite(invite) : null;
+		let invite = await fetchOne<InviteRow>(FETCH_INVITE_BY_CODE_CQL, {code});
+		if (invite) {
+			return new Invite(invite);
+		}
+		// Serverless instances can hold a briefly stale table snapshot right after an invite is created elsewhere.
+		await forceSyncDatabaseTable('invites');
+		invite = await fetchOne<InviteRow>(FETCH_INVITE_BY_CODE_CQL, {code});
+		if (invite) {
+			return new Invite(invite);
+		}
+		// Fallback to case-insensitive match for manually typed or auto-lowercased invite links.
+		const targetLower = code.toLowerCase();
+		const allInvites = await fetchMany<InviteRow>(FETCH_ALL_INVITES_CQL, {});
+		const matched = allInvites.find((row) => row.code.toLowerCase() === targetLower);
+		return matched ? new Invite(matched) : null;
 	}
 
 	async listChannelInvites(channelId: ChannelID): Promise<Array<Invite>> {

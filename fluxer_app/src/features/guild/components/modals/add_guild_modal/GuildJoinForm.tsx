@@ -39,9 +39,25 @@ export const GuildJoinForm = observer(() => {
 	}, []);
 	const onSubmit = useCallback(
 		async (data: GuildJoinFormInputs) => {
-			const parsedCode = InviteUtils.findInvite(data.code) ?? data.code;
+			const raw = data.code.trim();
+			let parsedCode = InviteUtils.findInvite(raw);
+			if (!parsedCode) {
+				try {
+					const asUrl = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+					const parts = asUrl.pathname.split('/').filter(Boolean);
+					const inviteIdx = parts.lastIndexOf('invite');
+					if (inviteIdx !== -1 && parts[inviteIdx + 1]) {
+						parsedCode = parts[inviteIdx + 1];
+					} else if (parts.length === 1 && parts[0]) {
+						parsedCode = parts[0];
+					}
+				} catch {
+					// Not a URL — use raw trimmed code below.
+				}
+			}
+			const code = (parsedCode ?? raw).replace(/\/+$/, '');
 			const target = currentInstanceTarget();
-			const invite = await InviteCommands.fetch(parsedCode, target);
+			const invite = await InviteCommands.fetch(code, target);
 			await InviteCommands.acceptAndTransitionToChannel(invite.code, i18n, target);
 			ModalCommands.pop();
 		},
