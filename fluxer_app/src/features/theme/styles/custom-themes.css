@@ -263,39 +263,48 @@ html.theme-matcha_cream [class*="settingsItem"] {
 
 /* ==========================================================================
    SYNC PUNK THEME (.theme-punk) — Verified Badge Exclusive
-   Neo-Brutalist Zine UI: White dot-grid canvas, Acid Yellow, Hyper Lime Green,
-   Electric Cyan, Pure White & Jet Black with bold ink borders & hard shadows
+   Cohesive Neo-Brutalist Zine UI matching the SYNC landing & help centre:
+   Off-white dot-grid canvas (#f7f7f2), crisp white cards (#ffffff),
+   jet black ink (#000000), restrained pops of Acid Yellow (#ffe600),
+   Hyper Lime Green (#a8ff00), and Electric Cyan (#00e5ff).
    ========================================================================== */
 
 :root.theme-punk,
 html.theme-punk,
 .theme-punk {
+	/* Cohesive Neutrals — zero sickly yellow wash */
 	--background-primary: #ffffff;
 	--background-secondary: #f7f7f2;
-	--background-secondary-lighter: #fffbe0;
-	--background-secondary-alt: #00e5ff;
-	--background-tertiary: #ffe600;
-	--background-channel-header: #00e5ff;
-	--guild-list-foreground: #ffe600;
+	--background-secondary-lighter: #f7f7f2;
+	--background-secondary-alt: #eeeee6;
+	--background-tertiary: #e6e6dc;
+	--background-channel-header: #ffffff;
+	--guild-list-foreground: #f0f0e8;
+	--guilds-layout-item-bg: #f0f0e8;
 	--background-header-secondary: #f7f7f2;
-	--background-header-primary: #00e5ff;
+	--background-header-primary: #ffffff;
 	--background-textarea: #ffffff;
-	--background-header-primary-hover: #a8ff00;
+	--background-header-primary-hover: #f0f0e8;
+	--user-area-divider-color: #000000;
 
 	/* Crisp Pure Black Ink Typography */
 	--text-primary: #000000 !important;
-	--text-chat: #000000 !important;
-	--text-secondary: #111111 !important;
-	--text-chat-muted: #262626 !important;
-	--text-primary-muted: #262626 !important;
-	--text-tertiary: #3a3a3a !important;
-	--text-tertiary-secondary: #4a4a4a !important;
-	--text-tertiary-muted: #5a5a5a !important;
-	--text-link: #000000 !important;
+	--text-chat: #111111 !important;
+	--text-secondary: #1f1f1f !important;
+	--text-chat-muted: #444444 !important;
+	--text-primary-muted: #444444 !important;
+	--text-tertiary: #555555 !important;
+	--text-tertiary-secondary: #666666 !important;
+	--text-tertiary-muted: #737373 !important;
+	--text-link: #005fcc !important;
+	--text-on-brand-primary: #000000 !important;
+	--text-on-brand-primary-light: #000000 !important;
+	--text-on-brand-tint: #000000 !important;
+	--surface-interactive-selected-color: #000000 !important;
 
-	/* Acid Yellow / Lime / Cyan Brand Palette */
+	/* Controlled Neo-Brutalist Accents — NO stray purple anywhere */
 	--brand-primary: #a8ff00;
-	--brand-secondary: #00e5ff;
+	--brand-secondary: #92e600;
 	--brand-primary-light: #ffe600;
 	--brand-primary-fill: #000000;
 	--brand-primary-shade: #000000;
@@ -305,36 +314,39 @@ html.theme-punk,
 	--brand-tint: #ffe600;
 	--brand-tint-hover: #a8ff00;
 	--brand-tint-border: #000000;
+	--accent-purple: #00e5ff;
+	--accent-primary: #a8ff00;
+	--accent-info: #00e5ff;
 
-	/* Hard Neo-Brutalist Surfaces & Borders */
-	--background-modifier-hover: #ffe600;
-	--background-modifier-selected: #a8ff00;
-	--background-modifier-accent: #000000;
-	--background-modifier-accent-focus: #00e5ff;
+	/* Calm subtle hovers — save bright yellow/lime/cyan for active controls */
+	--background-modifier-hover: rgba(0, 0, 0, 0.045);
+	--background-modifier-selected: rgba(168, 255, 0, 0.28);
+	--background-modifier-accent: rgba(0, 0, 0, 0.14);
+	--background-modifier-accent-focus: rgba(0, 229, 255, 0.45);
 
 	--border-color: #000000;
 	--border-color-hover: #000000;
 	--border-color-focus: #000000;
 
-	--panel-control-bg: #ffe600;
+	--panel-control-bg: #f0f0e8;
 	--panel-control-border: #000000;
-	--panel-control-divider: #000000;
-	--panel-control-highlight: #a8ff00;
+	--panel-control-divider: rgba(0, 0, 0, 0.2);
+	--panel-control-highlight: rgba(255, 255, 255, 0.9);
 
-	--control-button-normal-text: #000000;
-	--control-button-hover-bg: #a8ff00;
+	--control-button-normal-text: #111111;
+	--control-button-hover-bg: #ffe600;
 	--control-button-hover-text: #000000;
-	--control-button-active-bg: #00e5ff;
+	--control-button-active-bg: #a8ff00;
 	--control-button-active-text: #000000;
 
-	--status-online: #22c55e;
-	--status-idle: #ffe600;
-	--status-dnd: #ff2e5b;
-	--status-offline: #525252;
+	--status-online: #16a34a;
+	--status-idle: #eab308;
+	--status-dnd: #ef4444;
+	--status-offline: #737373;
 
-	--scrollbar-thumb-bg: #000000;
-	--scrollbar-thumb-bg-hover: #00e5ff;
-	--scrollbar-track-bg: #f7f7f2;
+	--scrollbar-thumb-bg: rgba(0, 0, 0, 0.28);
+	--scrollbar-thumb-bg-hover: rgba(0, 0, 0, 0.55);
+	--scrollbar-track-bg: transparent;
 
 	--shadow-sm: 2px 2px 0 #000000;
 	--shadow-md: 4px 4px 0 #000000;
@@ -346,9 +358,10 @@ html.theme-punk,
 	--button-secondary-fill: #ffffff;
 	--button-secondary-active-fill: #00e5ff;
 	--button-secondary-text: #000000;
+	--button-ghost-text: #000000;
 
-	--bg-code: #ffe600;
-	--bg-code-block: #f7f7f2;
+	--bg-code: #eeeee6;
+	--bg-code-block: #ffffff;
 	--text-code: #000000;
 	--code-block-border: #000000;
 
@@ -356,18 +369,31 @@ html.theme-punk,
 	--message-preview-card-background: #ffffff;
 	--message-preview-card-border: #000000;
 	--composer-box-radius: 0.75rem;
-	--outline-frame-border-width: 2px;
+	--composer-surface-color: #f7f7f2;
+	--outline-frame-border-width: 1.5px;
 	--focus-primary: #00e5ff;
 }
 
-/* Signature off-white dot-grid canvas */
+/* Signature off-white dot-grid canvas across body & chat pane */
+html.theme-punk,
+html.theme-punk body,
+html.theme-punk [class*="frame"]:not([class*="frameShowTop"]):not(iframe) {
+	background-color: #f7f7f2;
+}
+
 html.theme-punk,
 html.theme-punk body {
-	background-color: #f7f7f2 !important;
-	background-image: radial-gradient(#c7c7bc 1.25px, transparent 1.25px) !important;
+	background-image: radial-gradient(#cecec3 1.25px, transparent 1.25px) !important;
 	background-size: 20px 20px !important;
 	background-attachment: fixed !important;
 	color: #000000 !important;
+}
+
+html.theme-punk [class*="messagesWrapper"],
+html.theme-punk [class*="scrollerContainer"] {
+	background-color: #f7f7f2 !important;
+	background-image: radial-gradient(#d2d2c7 1.25px, transparent 1.25px) !important;
+	background-size: 20px 20px !important;
 }
 
 html.theme-punk input,
@@ -380,7 +406,7 @@ html.theme-punk a {
 	color: #000000;
 	text-decoration: underline;
 	text-decoration-thickness: 2px;
-	text-decoration-color: #00e5ff;
+	text-decoration-color: #00c4db;
 	text-underline-offset: 2px;
 }
 
@@ -389,14 +415,88 @@ html.theme-punk a:hover {
 	color: #000000;
 }
 
-/* Bold Neo-Brutalist Guild Rail & Sidebar Frames */
-html.theme-punk [data-flx*="guilds-layout"] {
-	border-right: 2px solid #000000;
+/* Crisp White Rail & Sidebar with bold ink dividers (matches navbar in screenshots) */
+html.theme-punk [class*="guildListScrollerWrapper"] {
+	background: #ffffff !important;
+	border-inline-end: 2px solid #000000 !important;
 }
 
-html.theme-punk [class*="channelHeader"] {
-	background: #00e5ff !important;
+html.theme-punk [class*="dmListContainer"] {
+	background: #ffffff !important;
+}
+
+html.theme-punk [class*="dmListHeader"] {
+	background: #ffffff !important;
 	border-bottom: 2px solid #000000 !important;
+}
+
+html.theme-punk [class*="dmListHeaderButton"] {
+	background: #f7f7f2 !important;
+	border: 1.5px solid #000000 !important;
+	box-shadow: 2px 2px 0 #000000 !important;
+	color: #222222 !important;
+}
+
+/* Fix blacked-out Quick Switcher shortcut pills -> Acid Yellow pills */
+html.theme-punk [class*="dmListHeaderShortcut"] kbd {
+	background: #ffe600 !important;
+	color: #000000 !important;
+	border: 1.5px solid #000000 !important;
+	box-shadow: 1px 1px 0 #000000 !important;
+	font-weight: 700 !important;
+}
+
+/* Clean Top Channel Header — pure white with crisp 2px ink bottom rule */
+html.theme-punk [class*="channelHeader"] {
+	background: #ffffff !important;
+	border-bottom: 2px solid #000000 !important;
+	color: #000000 !important;
+}
+
+/* Fix top-left DM / Home button — crisp solid Electric Cyan, NO lime-to-purple gradient */
+html.theme-punk [class*="fluxerButtonIcon"] {
+	background: #f0f0e8 !important;
+	background-image: none !important;
+	border: 2px solid #000000 !important;
+	box-shadow: 2px 2px 0 #000000 !important;
+	color: #000000 !important;
+}
+
+html.theme-punk [class*="fluxerButtonIconSelected"],
+html.theme-punk [class*="fluxerButton"]:hover [class*="fluxerButtonIcon"] {
+	background: #00e5ff !important;
+	background-image: none !important;
+	border: 2px solid #000000 !important;
+	box-shadow: 2px 2px 0 #000000 !important;
+	color: #000000 !important;
+}
+
+/* Solid Neo-Brutalist Primary Buttons — Hyper Lime, NO lime-to-purple gradient */
+html.theme-punk [class*="button"][class*="primary"] {
+	background: #a8ff00 !important;
+	background-image: none !important;
+	color: #000000 !important;
+	border: 2px solid #000000 !important;
+	box-shadow: 3px 3px 0 #000000 !important;
+	font-weight: 700 !important;
+}
+
+html.theme-punk [class*="button"][class*="primary"]:hover:not(:disabled):not([data-disabled]) {
+	background: #ffe600 !important;
+	background-image: none !important;
+	box-shadow: 4px 4px 0 #000000 !important;
+}
+
+/* Secondary Buttons — Crisp White with black border */
+html.theme-punk [class*="button"][class*="secondary"] {
+	background: #ffffff !important;
+	color: #000000 !important;
+	border: 2px solid #000000 !important;
+	box-shadow: 2px 2px 0 #000000 !important;
+}
+
+html.theme-punk [class*="button"][class*="secondary"]:hover:not(:disabled):not([data-disabled]) {
+	background: #00e5ff !important;
 	color: #000000 !important;
 }
 
@@ -409,7 +509,7 @@ html.theme-punk [class*="textareaArea"] {
 	color: #000000 !important;
 }
 
-/* User Area Card in bottom-left */
+/* Clean User Area Card in bottom-left */
 html.theme-punk [class*="userAreaInnerWrapper"] {
 	background: #ffe600 !important;
 	border: 2px solid #000000 !important;
@@ -428,33 +528,64 @@ html.theme-punk [role="menu"] {
 	color: #000000 !important;
 }
 
-/* Active DM / Channel pills pop in Lime Green with ink border */
-html.theme-punk [class*="dmItemSelected"],
-html.theme-punk [aria-current="page"] {
+/* Active DM / Channel pill pops in Hyper Lime Green with sharp ink border */
+html.theme-punk [class*="dmItemSelected"] {
 	background: #a8ff00 !important;
 	color: #000000 !important;
 	border: 2px solid #000000 !important;
 	box-shadow: 2px 2px 0 #000000 !important;
 }
 
-/* Keep non-button navigation items legible & bold */
 html.theme-punk [class*="dmItem"]:hover:not([class*="dmItemSelected"]) {
-	background: #ffe600 !important;
+	background: #f0f0e8 !important;
 	color: #000000 !important;
+}
+
+/* Ensure names inside active Lime pill stay razor-sharp black */
+html.theme-punk [class*="dmItemSelected"] .syncRgbUsername,
+html.theme-punk [class*="dmItemSelected"] .syncFounderUsername {
+	background-image: none !important;
+	color: #000000 !important;
+	-webkit-text-fill-color: #000000 !important;
+	filter: none !important;
+}
+
+/* Clean high-contrast gradients for decorated usernames on white Punk canvas (no muddy double outline) */
+html.theme-punk .syncFounderUsername {
+	background-image: linear-gradient(
+		90deg,
+		#d90429 0%,
+		#ff5400 22%,
+		#ca6702 44%,
+		#0077b6 68%,
+		#9d0208 86%,
+		#d90429 100%
+	) !important;
+	filter: none !important;
+}
+
+html.theme-punk .syncRgbUsername {
+	background-image: linear-gradient(
+		90deg,
+		#c9184a 0%,
+		#7209b7 25%,
+		#0077b6 50%,
+		#008b5e 75%,
+		#c9184a 100%
+	) !important;
+	filter: none !important;
+}
+
+/* Subtle clean message hover — NO screaming full-row yellow */
+html.theme-punk [class*="messageWrapper"]:hover,
+html.theme-punk [class*="messageContainer"]:hover,
+html.theme-punk [class*="message"]:hover {
+	background-color: rgba(0, 0, 0, 0.035);
 }
 
 /* Tactile Punk Button Press */
 html.theme-punk:not(.reduced-motion) button:not(:disabled):active {
 	transform: translate(2px, 2px) !important;
-}
-
-/* Ensure decorated usernames stay super crisp over light punk backgrounds */
-html.theme-punk .syncFounderUsername {
-	filter: drop-shadow(1px 1px 0 #000000) drop-shadow(-1px -1px 0 #000000) !important;
-}
-
-html.theme-punk .syncRgbUsername {
-	filter: drop-shadow(0.9px 0.9px 0 #000000) drop-shadow(-0.6px -0.6px 0 #000000) !important;
 }
 
 /* Settings sidebar reset */
@@ -467,7 +598,7 @@ html.theme-punk [class*="settingsItem"] {
 	box-shadow: none !important;
 }
 
-/* Inline media cards match Neo-Brutalist aesthetic */
+/* Inline media cards match Neo-Brutalist window frame in screenshots */
 html.theme-punk .syncInlineMediaCard,
 html.theme-punk .syncMediaModalCard {
 	background: #ffffff !important;
@@ -480,17 +611,42 @@ html.theme-punk .syncInlineMediaTopBar,
 html.theme-punk .syncMediaModalHeader {
 	background: #00e5ff !important;
 	border-bottom: 2px solid #000000 !important;
+	color: #000000 !important;
 }
 
-/* Keep code readability sharp */
+html.theme-punk .syncMediaYouTubePill {
+	background: #000000 !important;
+	color: #ffe600 !important;
+	border: 1.5px solid #000000 !important;
+}
+
+html.theme-punk .syncMediaVideoPill {
+	background: #a8ff00 !important;
+	color: #000000 !important;
+	border: 1.5px solid #000000 !important;
+}
+
+html.theme-punk .syncMediaBtn {
+	background: #ffffff !important;
+	color: #000000 !important;
+	border: 1.5px solid #000000 !important;
+	box-shadow: 1.5px 1.5px 0 #000000 !important;
+}
+
+html.theme-punk .syncMediaBtn:hover {
+	background: #ffe600 !important;
+	color: #000000 !important;
+}
+
+/* Clean crisp code styling */
 html.theme-punk code {
-	background: #ffe600;
+	background: #eeeee6;
 	color: #000000;
 	border: 1.5px solid #000000;
 }
 
 html.theme-punk pre {
-	background: #f7f7f2;
+	background: #ffffff;
 	border: 2px solid #000000;
 	box-shadow: 3px 3px 0 #000000;
 }
