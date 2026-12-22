@@ -385,6 +385,40 @@ export const Attachment: FC<AttachmentProps> = observer(
 		if (renderInMosaic && isMediaAttachment(att)) {
 			return null;
 		}
+		if (
+			inlineAttachmentMedia &&
+			!isAnimated(att.flags) &&
+			isPlayableVideoAttachment(att) &&
+			(att.proxy_url || att.url)
+		) {
+			const videoSrc = att.proxy_url || att.url || '';
+			return renderWithFootnote(
+				wrapSpoiler(
+					<div
+						className={effectiveExpired ? styles.expiredContent : undefined}
+						data-flx="channel.embeds.attachments.attachment.expired-content--3"
+					>
+						{effectiveExpired && (
+							<div
+								className={styles.expiredOverlay}
+								data-flx="channel.embeds.attachments.attachment.expired-overlay--3"
+							>
+								{i18n._(THIS_ATTACHMENT_HAS_EXPIRED_DESCRIPTOR)}
+							</div>
+						)}
+						<SyncInbuiltVideoEmbed
+							src={videoSrc}
+							title={att.title || att.filename}
+							filename={att.filename}
+							contentType={att.content_type}
+							initialWidth={att.width ?? undefined}
+							initialHeight={att.height ?? undefined}
+						/>
+					</div>,
+					spoilerStyles.media,
+				),
+			);
+		}
 		const isVisualType = isMediaAttachment(att);
 		const tooSmallToShowInline =
 			isVisualType && !isUsefulVisualMediaSize(att.width ?? 0, att.height ?? 0, getAttachmentMediaDimensions());
@@ -496,35 +530,6 @@ export const Attachment: FC<AttachmentProps> = observer(
 							snapshotIndex={snapshotIndex}
 							onDelete={onDelete}
 							data-flx="channel.embeds.attachments.attachment.attachment-media"
-						/>
-					</div>,
-					spoilerStyles.media,
-				),
-			);
-		}
-		if (!isAnimated(att.flags) && isPlayableVideoAttachment(att) && (att.proxy_url || att.url)) {
-			const videoSrc = att.proxy_url || att.url || '';
-			return renderWithFootnote(
-				wrapSpoiler(
-					<div
-						className={effectiveExpired ? styles.expiredContent : undefined}
-						data-flx="channel.embeds.attachments.attachment.expired-content--3"
-					>
-						{effectiveExpired && (
-							<div
-								className={styles.expiredOverlay}
-								data-flx="channel.embeds.attachments.attachment.expired-overlay--3"
-							>
-								{i18n._(THIS_ATTACHMENT_HAS_EXPIRED_DESCRIPTOR)}
-							</div>
-						)}
-						<SyncInbuiltVideoEmbed
-							src={videoSrc}
-							title={att.title || att.filename}
-							filename={att.filename}
-							contentType={att.content_type}
-							initialWidth={att.width ?? undefined}
-							initialHeight={att.height ?? undefined}
 						/>
 					</div>,
 					spoilerStyles.media,
