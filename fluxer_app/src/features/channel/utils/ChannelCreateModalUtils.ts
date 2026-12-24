@@ -19,6 +19,7 @@ export interface FormInputs {
 	name: string;
 	url: string | null;
 	type: string;
+	parentId: string | null;
 }
 
 export interface DuplicateChannelFormInputs {
@@ -113,11 +114,12 @@ export async function createChannel(
 ): Promise<void> {
 	const channelType = Number(data.type);
 	if (THREAD_ONLY_CHANNEL_TYPES.has(channelType) && !ThreadGuilds.isActive(guildId)) return;
+	const resolvedParentId = data.parentId !== undefined ? data.parentId : (parentId ?? null);
 	const channel = await ChannelCommands.create(guildId, {
 		name: data.name,
 		url: data.url,
 		type: channelType,
-		parent_id: parentId || null,
+		parent_id: resolvedParentId || null,
 		bitrate: channelType === ChannelTypes.GUILD_VOICE ? VOICE_CHANNEL_BITRATE_DEFAULT : null,
 		user_limit: channelType === ChannelTypes.GUILD_VOICE ? 0 : null,
 		voice_connection_limit: channelType === ChannelTypes.GUILD_VOICE ? VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT : null,
@@ -170,8 +172,9 @@ export function getDuplicateChannelDefaultValues(sourceChannel: Channel): Duplic
 	};
 }
 
-export function getDefaultValues(): Partial<FormInputs> {
+export function getDefaultValues(parentId?: string): Partial<FormInputs> {
 	return {
 		type: ChannelTypes.GUILD_TEXT.toString(),
+		parentId: parentId ?? null,
 	};
 }

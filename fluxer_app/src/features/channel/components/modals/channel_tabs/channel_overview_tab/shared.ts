@@ -9,6 +9,7 @@ export interface FormInputs {
 	name: string;
 	topic?: string;
 	url?: string;
+	parent_id?: string | null;
 	slowmode?: number;
 	announcement?: boolean;
 	nsfw_override: boolean | null;

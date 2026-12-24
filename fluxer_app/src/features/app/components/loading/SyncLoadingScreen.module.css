@@ -1,0 +1,566 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 99999;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	background-color: #000000;
+	color: #ffffff;
+	padding: 1.5rem;
+	box-sizing: border-box;
+	font-family: inherit;
+	opacity: 1;
+	transform: scale(1);
+	transition:
+		opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.overlayExiting {
+	opacity: 0;
+	transform: scale(1.02);
+	pointer-events: none;
+}
+
+.bgGrid {
+	position: absolute;
+	inset: -20%;
+	background-image:
+		linear-gradient(to right, rgba(255, 222, 0, 0.08) 1px, transparent 1px),
+		linear-gradient(to bottom, rgba(255, 222, 0, 0.08) 1px, transparent 1px);
+	background-size: 48px 48px;
+	transform: perspective(600px) rotateX(18deg) translateY(0);
+	animation: syncGridDrift 14s linear infinite;
+	pointer-events: none;
+}
+
+.bgGlow {
+	position: absolute;
+	width: min(72vw, 44rem);
+	height: min(72vw, 44rem);
+	border-radius: 50%;
+	background: radial-gradient(circle, rgba(255, 222, 0, 0.16) 0%, rgba(255, 222, 0, 0.04) 42%, transparent 72%);
+	filter: blur(8px);
+	animation: syncGlowPulse 4.2s ease-in-out infinite;
+	pointer-events: none;
+}
+
+.hazardTop,
+.hazardBottom {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 6px;
+	background: repeating-linear-gradient(-45deg, #ffde00 0 18px, #000000 18px 36px);
+	background-size: 50.91px 100%;
+	opacity: 0.92;
+	pointer-events: none;
+}
+
+.hazardTop {
+	top: 0;
+	animation: syncStripeSlide 2.6s linear infinite;
+}
+
+.hazardBottom {
+	bottom: 0;
+	animation: syncStripeSlideReverse 2.6s linear infinite;
+}
+
+.particleLayer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+}
+
+.particle {
+	position: absolute;
+	border: 2px solid #ffde00;
+	opacity: 0.35;
+	animation: syncParticleFloat 9s ease-in-out infinite;
+}
+
+.particleA {
+	top: 14%;
+	left: 10%;
+	width: 18px;
+	height: 18px;
+	transform: rotate(18deg);
+	animation-delay: 0s;
+}
+
+.particleB {
+	top: 22%;
+	right: 12%;
+	width: 12px;
+	height: 12px;
+	background-color: #ffde00;
+	border-radius: 2px;
+	animation-duration: 7.5s;
+	animation-delay: -1.4s;
+}
+
+.particleC {
+	bottom: 18%;
+	left: 14%;
+	width: 24px;
+	height: 8px;
+	border-color: #ffffff;
+	opacity: 0.28;
+	transform: rotate(-12deg);
+	animation-duration: 11s;
+	animation-delay: -3s;
+}
+
+.particleD {
+	bottom: 24%;
+	right: 11%;
+	width: 22px;
+	height: 22px;
+	border-color: #ffde00;
+	transform: rotate(45deg);
+	animation-duration: 8.8s;
+	animation-delay: -2.2s;
+}
+
+.particleE {
+	top: 56%;
+	left: 6%;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background-color: #ffffff;
+	border: none;
+	opacity: 0.22;
+	animation-duration: 10s;
+	animation-delay: -4s;
+}
+
+.particleF {
+	top: 48%;
+	right: 7%;
+	width: 16px;
+	height: 16px;
+	border-color: #ffffff;
+	border-radius: 50%;
+	opacity: 0.24;
+	animation-duration: 9.5s;
+	animation-delay: -5.1s;
+}
+
+.card {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	width: min(100%, 30rem);
+	padding: 2.25rem 1.75rem 1.75rem;
+	box-sizing: border-box;
+	background: rgba(10, 10, 10, 0.9);
+	border: 2px solid #ffffff;
+	border-radius: 16px;
+	box-shadow:
+		8px 8px 0 #ffde00,
+		0 24px 64px rgba(0, 0, 0, 0.85);
+}
+
+.logoWrap {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #ffde00;
+	margin-bottom: 1.25rem;
+	animation: syncLogoPulse 2.8s ease-in-out infinite;
+}
+
+.logoSvg {
+	width: min(12rem, 62vw);
+	height: auto;
+	display: block;
+	filter: drop-shadow(0 0 18px rgba(255, 222, 0, 0.35));
+}
+
+.mascotStage {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	width: 100%;
+	height: 5.5rem;
+	margin-bottom: 1.25rem;
+}
+
+.mascotBob {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	animation: syncMascotBounce 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.mascotBadge {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 4.75rem;
+	height: 4.75rem;
+	border-radius: 14px;
+	background: #141414;
+	border: 3px solid #ffde00;
+	box-shadow: 4px 4px 0 #ffde00;
+	overflow: hidden;
+}
+
+.mascotSprite {
+	width: 32px;
+	height: 32px;
+	background-repeat: no-repeat;
+	image-rendering: pixelated;
+	transform: scale(1.85);
+	transform-origin: center;
+	animation: syncNekoRun 0.32s steps(1) infinite;
+}
+
+.mascotShadow {
+	width: 3.5rem;
+	height: 0.45rem;
+	margin-top: 0.4rem;
+	border-radius: 50%;
+	background: rgba(255, 222, 0, 0.28);
+	animation: syncShadowScale 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.stageRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	width: 100%;
+	margin-bottom: 0.5rem;
+}
+
+.stageLabel {
+	font-size: 0.75rem;
+	font-weight: 800;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: #ffde00;
+	text-align: left;
+}
+
+.stageCounter {
+	font-size: 0.75rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	color: rgba(255, 255, 255, 0.72);
+	white-space: nowrap;
+}
+
+.progressTrack {
+	position: relative;
+	width: 100%;
+	height: 0.75rem;
+	border-radius: 999px;
+	background: #141414;
+	border: 2px solid #ffffff;
+	overflow: hidden;
+	margin-bottom: 1.5rem;
+}
+
+.progressFill {
+	position: relative;
+	height: 100%;
+	background: #ffde00;
+	border-radius: 999px;
+	transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+	overflow: hidden;
+}
+
+.progressShimmer {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		rgba(255, 255, 255, 0.65) 50%,
+		transparent 100%
+	);
+	transform: translateX(-100%);
+	animation: syncProgressSweep 1.35s ease-in-out infinite;
+}
+
+.factCard {
+	width: 100%;
+	padding: 0.95rem 1rem;
+	box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	border-radius: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	text-align: left;
+}
+
+.factHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.factBadge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.15rem 0.45rem;
+	border-radius: 4px;
+	background: #ffde00;
+	color: #000000;
+	font-size: 0.625rem;
+	font-weight: 900;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+
+.nextFactButton {
+	appearance: none;
+	border: 1px solid rgba(255, 222, 0, 0.55);
+	background: transparent;
+	color: #ffde00;
+	border-radius: 4px;
+	padding: 0.15rem 0.5rem;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.nextFactButton:hover,
+.nextFactButton:focus-visible {
+	background: #ffde00;
+	color: #000000;
+	outline: none;
+}
+
+.factText {
+	margin: 0;
+	font-size: 0.875rem;
+	line-height: 1.45;
+	color: #f4f4f4;
+	animation: syncFactFade 260ms ease-out;
+}
+
+.slowNotice {
+	margin-top: 1rem;
+	width: 100%;
+	padding-top: 0.85rem;
+	border-top: 1px dashed rgba(255, 255, 255, 0.22);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.65rem;
+}
+
+.slowNoticeText {
+	margin: 0;
+	font-size: 0.78rem;
+	line-height: 1.35;
+	color: rgba(255, 255, 255, 0.78);
+}
+
+.retryButton {
+	appearance: none;
+	border: 2px solid #ffffff;
+	background: #ffde00;
+	color: #000000;
+	border-radius: 8px;
+	padding: 0.45rem 1.05rem;
+	font-size: 0.78rem;
+	font-weight: 900;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	box-shadow: 3px 3px 0 #ffffff;
+	cursor: pointer;
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease;
+}
+
+.retryButton:hover,
+.retryButton:focus-visible {
+	transform: translate(-1px, -1px);
+	box-shadow: 4px 4px 0 #ffffff;
+	outline: none;
+}
+
+.retryButton:active {
+	transform: translate(2px, 2px);
+	box-shadow: 1px 1px 0 #ffffff;
+}
+
+@keyframes syncGridDrift {
+	0% {
+		background-position: 0 0;
+	}
+	100% {
+		background-position: 48px 48px;
+	}
+}
+
+@keyframes syncGlowPulse {
+	0%,
+	100% {
+		opacity: 0.75;
+		transform: scale(0.96);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+}
+
+@keyframes syncStripeSlide {
+	0% {
+		background-position: 0 0;
+	}
+	100% {
+		background-position: 50.91px 0;
+	}
+}
+
+@keyframes syncStripeSlideReverse {
+	0% {
+		background-position: 50.91px 0;
+	}
+	100% {
+		background-position: 0 0;
+	}
+}
+
+@keyframes syncParticleFloat {
+	0%,
+	100% {
+		transform: translateY(0) rotate(12deg);
+	}
+	50% {
+		transform: translateY(-16px) rotate(28deg);
+	}
+}
+
+@keyframes syncLogoPulse {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.03);
+	}
+}
+
+@keyframes syncMascotBounce {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-10px);
+	}
+}
+
+@keyframes syncShadowScale {
+	0%,
+	100% {
+		transform: scaleX(1);
+		opacity: 0.35;
+	}
+	50% {
+		transform: scaleX(0.72);
+		opacity: 0.16;
+	}
+}
+
+@keyframes syncNekoRun {
+	0%,
+	49% {
+		background-position: -96px 0;
+	}
+	50%,
+	100% {
+		background-position: -96px -32px;
+	}
+}
+
+@keyframes syncProgressSweep {
+	0% {
+		transform: translateX(-100%);
+	}
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes syncFactFade {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@media (max-width: 520px) {
+	.card {
+		padding: 1.75rem 1.25rem 1.4rem;
+		box-shadow:
+			5px 5px 0 #ffde00,
+			0 18px 48px rgba(0, 0, 0, 0.85);
+	}
+
+	.logoSvg {
+		width: min(10.5rem, 68vw);
+	}
+
+	.factText {
+		font-size: 0.8125rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.overlay,
+	.progressFill,
+	.nextFactButton,
+	.retryButton {
+		transition: none;
+	}
+
+	.bgGrid,
+	.bgGlow,
+	.hazardTop,
+	.hazardBottom,
+	.particle,
+	.logoWrap,
+	.mascotBob,
+	.mascotSprite,
+	.mascotShadow,
+	.progressShimmer,
+	.factText {
+		animation: none;
+	}
+
+	.mascotSprite {
+		background-position: -96px -96px;
+	}
+}

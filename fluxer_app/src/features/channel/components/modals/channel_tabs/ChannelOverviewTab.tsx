@@ -2,6 +2,7 @@
 
 import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
+import {isCategory as isCategoryChannel} from '@app/features/app/components/layout/utils/ChannelOrganization';
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {EXAMPLE_GENERAL_CHANNEL_NAME, EXAMPLE_URL} from '@app/features/app/config/I18nDisplayConstants';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
@@ -42,6 +43,7 @@ import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import * as UnsavedChangesCommands from '@app/features/ui/commands/UnsavedChangesCommands';
 import {Form} from '@app/features/ui/components/form/Form';
+import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import VoiceP2pRollout from '@app/features/voice/state/VoiceP2pRollout';
@@ -63,6 +65,7 @@ import {
 	DEFAULT_THREAD_AUTO_ARCHIVE_DURATION,
 	TEXT_THREAD_PARENT_CHANNEL_TYPES,
 } from '@fluxer/constants/src/ThreadConstants';
+import {compareChannelOrdering} from '@fluxer/schema/src/domains/channel/GuildChannelOrdering';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -133,6 +136,14 @@ const COULD_NOT_SAVE_CHANNEL_DESCRIPTOR = msg({
 	message: "Couldn't save channel settings",
 	comment: 'Title of the error dialog shown when saving the channel overview settings failed.',
 });
+const CATEGORY_DESCRIPTOR = msg({
+	message: 'Category',
+	comment: 'Label of the category selector in the channel overview settings tab.',
+});
+const UNCATEGORIZED_DESCRIPTOR = msg({
+	message: 'No category (Uncategorized)',
+	comment: 'Option in the category selector that moves a channel out of any category.',
+});
 const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId}) => {
 	const {i18n} = useLingui();
 	const channel = Channels.getChannel(channelId);
@@ -150,6 +161,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 			name: '',
 			topic: '',
 			url: '',
+			parent_id: null,
 			slowmode: 0,
 			nsfw_override: null,
 			content_warning_level: ContentWarningLevel.INHERIT,
@@ -178,6 +190,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 				name: channel.name || '',
 				topic: channel.topic || '',
 				url: channel.url || '',
+				parent_id: channel.parentId ?? null,
 				slowmode: channel.rateLimitPerUser || 0,
 				nsfw_override: channel.nsfwOverride,
 				content_warning_level: channel.contentWarningLevel ?? ContentWarningLevel.INHERIT,
@@ -268,6 +281,9 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 				} else if (channel.type === ChannelTypes.GUILD_LINK) {
 					updateData.url = data.url;
 				}
+				if (channel.guildId && channel.type !== ChannelTypes.GUILD_CATEGORY && dirty.parent_id) {
+					updateData.parent_id = data.parent_id ?? null;
+				}
 				if (ANNOUNCEMENT_CONVERTIBLE_CHANNEL_TYPES.has(channel.type) && dirty.announcement) {
 					updateData.type = data.announcement ? ChannelTypes.GUILD_ANNOUNCEMENT : ChannelTypes.GUILD_TEXT;
 				}
@@ -315,6 +331,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 					name: data.name,
 					topic: data.topic ?? '',
 					url: data.url ?? '',
+					parent_id: data.parent_id ?? null,
 					slowmode: data.slowmode ?? currentValues.slowmode ?? 0,
 					announcement: data.announcement ?? currentValues.announcement ?? false,
 					nsfw_override: data.nsfw_override,
@@ -418,6 +435,15 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 	const isCategory = channel.type === ChannelTypes.GUILD_CATEGORY;
 	const isLinkChannel = channel.type === ChannelTypes.GUILD_LINK;
 	const showGeneralSection = canManageChannel;
+	const showCategorySelector = canManageChannel && Boolean(channel.guildId) && !isCategory;
+	const guildChannels = channel.guildId ? Channels.getGuildChannels(channel.guildId) : [];
+	const categoryOptions: ReadonlyArray<ComboboxOption<string | null>> = [
+		{value: null, label: i18n._(UNCATEGORIZED_DESCRIPTOR)},
+		...guildChannels
+			.filter(isCategoryChannel)
+			.sort((a, b) => compareChannelOrdering(a, b))
+			.map((cat) => ({value: cat.id, label: cat.name ?? cat.id})),
+	];
 	const showMessagingSection = canManageChannel && isMessageableGuildChannel;
 	const showVoiceSection = isGuildVoiceChannel && (canManageChannel || canUpdateRtcRegion);
 	const showSafetySection =
@@ -448,6 +474,25 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 								label={i18n._(URL_DESCRIPTOR)}
 								placeholder={EXAMPLE_URL}
 								error={form.formState.errors.url?.message}
+							/>
+						)}
+						{showCategorySelector && (
+							<Controller
+								name="parent_id"
+								control={form.control}
+								render={({field}) => (
+									<Combobox<string | null>
+										label={i18n._(CATEGORY_DESCRIPTOR)}
+										value={field.value ?? null}
+										onChange={(value) => field.onChange(value)}
+										options={categoryOptions}
+										isSearchable={categoryOptions.length > 6}
+										isClearable={false}
+										placeholder={i18n._(UNCATEGORIZED_DESCRIPTOR)}
+										data-flx="channel.channel-tabs.channel-overview-tab.category-select"
+									/>
+								)}
+								data-flx="channel.channel-tabs.channel-overview-tab.category-controller"
 							/>
 						)}
 					</div>

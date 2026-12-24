@@ -36,6 +36,7 @@ type ChannelUpdateParams = Partial<
 		| 'type'
 		| 'topic'
 		| 'url'
+		| 'parent_id'
 		| 'nsfw'
 		| 'nsfw_override'
 		| 'content_warning_level'

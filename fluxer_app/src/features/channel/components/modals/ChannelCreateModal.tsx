@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as Modal from '@app/features/app/components/dialogs/Modal';
+import {isCategory} from '@app/features/app/components/layout/utils/ChannelOrganization';
 import {EXAMPLE_CHANNEL_NAME, EXAMPLE_URL} from '@app/features/app/config/I18nDisplayConstants';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
 import {ChannelCreateAccessStep} from '@app/features/channel/components/modals/ChannelCreateAccessStep';
 import styles from '@app/features/channel/components/modals/ChannelCreateModal.module.css';
+import Channels from '@app/features/channel/state/Channels';
 import {
 	buildPrivateChannelOverwrites,
 	type ChannelCreateOverwrite,
@@ -24,16 +26,18 @@ import ThreadGuilds from '@app/features/threads/state/ThreadGuilds';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Form} from '@app/features/ui/components/form/Form';
+import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import Users from '@app/features/user/state/Users';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {compareChannelOrdering} from '@fluxer/schema/src/domains/channel/GuildChannelOrdering';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {LockSimpleIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {Controller, useForm} from 'react-hook-form';
 
 const CHANNEL_TYPE_DESCRIPTOR = msg({
@@ -68,6 +72,14 @@ const SKIP_DESCRIPTOR = msg({
 	message: 'Skip',
 	comment: 'Creates the private channel without adding anyone in the channel create modal.',
 });
+const CATEGORY_DESCRIPTOR = msg({
+	message: 'Category',
+	comment: 'Label for the category selector in the channel create modal.',
+});
+const UNCATEGORIZED_DESCRIPTOR = msg({
+	message: 'No category (Uncategorized)',
+	comment: 'Option in the category selector that places a channel outside any category.',
+});
 
 type Step = 'details' | 'access';
 
@@ -76,8 +88,21 @@ export const ChannelCreateModal = observer(({guildId, parentId}: {guildId: strin
 	const [step, setStep] = useState<Step>('details');
 	const [isPrivate, setIsPrivate] = useState(false);
 	const [access, setAccess] = useState<Array<ChannelCreateOverwrite>>([]);
+	const guildChannels = Channels.getGuildChannels(guildId);
+	const categoryOptions = useMemo<ReadonlyArray<ComboboxOption<string | null>>>(() => {
+		const categories = guildChannels
+			.filter(isCategory)
+			.sort((a, b) => compareChannelOrdering(a, b));
+		return [
+			{value: null, label: i18n._(UNCATEGORIZED_DESCRIPTOR)},
+			...categories.map((cat) => ({
+				value: cat.id,
+				label: cat.name ?? cat.id,
+			})),
+		];
+	}, [guildChannels, i18n]);
 	const form = useForm<FormInputs>({
-		defaultValues: getDefaultValues(),
+		defaultValues: getDefaultValues(parentId),
 	});
 	const channelType = Number(form.watch('type') || '0');
 	const canBePrivate = channelType !== ChannelTypes.GUILD_LINK;
@@ -181,6 +206,23 @@ export const ChannelCreateModal = observer(({guildId, parentId}: {guildId: strin
 								minLength={1}
 								placeholder={EXAMPLE_CHANNEL_NAME}
 								required={true}
+							/>
+							<Controller
+								name="parentId"
+								control={form.control}
+								render={({field}) => (
+									<Combobox<string | null>
+										label={i18n._(CATEGORY_DESCRIPTOR)}
+										value={field.value ?? null}
+										onChange={(value) => field.onChange(value)}
+										options={categoryOptions}
+										isSearchable={categoryOptions.length > 6}
+										isClearable={false}
+										placeholder={i18n._(UNCATEGORIZED_DESCRIPTOR)}
+										data-flx="channel.channel-create-modal.category-select"
+									/>
+								)}
+								data-flx="channel.channel-create-modal.category-controller"
 							/>
 							{channelType === ChannelTypes.GUILD_LINK && (
 								<Input

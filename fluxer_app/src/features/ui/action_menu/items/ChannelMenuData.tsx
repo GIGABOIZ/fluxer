@@ -11,6 +11,7 @@ import {ChannelDuplicateModal} from '@app/features/channel/components/modals/Cha
 import {ChannelFollowModal} from '@app/features/channel/components/modals/ChannelFollowModal';
 import {useDeleteMyMessagesInChannel} from '@app/features/channel/hooks/useDeleteMyMessagesInChannel';
 import type {Channel} from '@app/features/channel/models/Channel';
+import Channels from '@app/features/channel/state/Channels';
 import {duplicateChannel, getDuplicateChannelDefaultValues} from '@app/features/channel/utils/ChannelCreateModalUtils';
 import {canFollowAnnouncementChannel, FOLLOW_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelFollowUtils';
 import {
@@ -74,7 +75,12 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
-import type {MenuActionEvent, MenuGroupType, MenuItemType} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
+import type {
+	MenuActionEvent,
+	MenuGroupType,
+	MenuItemType,
+	MenuSheetItem,
+} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import UserSettings from '@app/features/user/state/UserSettings';
 import {VoiceP2pConsentModal} from '@app/features/voice/components/alerts/VoiceP2pConsentModal';
@@ -86,9 +92,10 @@ import {VOICE_P2P_START_CALL_DESCRIPTOR} from '@app/features/voice/utils/VoiceMe
 import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {compareChannelOrdering} from '@fluxer/schema/src/domains/channel/GuildChannelOrdering';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {MegaphoneSimpleIcon} from '@phosphor-icons/react';
+import {CheckIcon, FolderSimpleIcon, MegaphoneSimpleIcon} from '@phosphor-icons/react';
 import {useMemo} from 'react';
 
 const CHANNEL_LINK_COPIED_DESCRIPTOR = msg({
@@ -126,6 +133,22 @@ const EDIT_CHANNEL_DESCRIPTOR = msg({
 const OPEN_CHAT_DESCRIPTOR = msg({
 	message: 'Open chat',
 	comment: "Context-menu action that opens a voice channel's embedded chat view without connecting to voice.",
+});
+const MOVE_TO_CATEGORY_DESCRIPTOR = msg({
+	message: 'Move to category',
+	comment: 'Context-menu submenu label for moving a channel into another category or uncategorized.',
+});
+const UNCATEGORIZED_DESCRIPTOR = msg({
+	message: 'No category (Uncategorized)',
+	comment: 'Option in the move-to-category submenu that removes a channel from any category.',
+});
+const CHANNEL_MOVED_TO_CATEGORY_DESCRIPTOR = msg({
+	message: 'Moved channel to {categoryName}',
+	comment: 'Toast confirming a channel was moved into another category.',
+});
+const CHANNEL_MOVE_FAILED_DESCRIPTOR = msg({
+	message: "Couldn't move channel",
+	comment: 'Toast shown when moving a channel between categories fails.',
 });
 const logger = new Logger('ChannelMenuData');
 
@@ -559,7 +582,7 @@ export function useChannelMenuData(
 				});
 			}
 			if (state.canEditChannel) {
-				const manageItems: Array<MenuItemType> = [
+				const manageItems: Array<MenuSheetItem> = [
 					{
 						icon: <SettingsIcon size={20} data-flx="ui.action-menu.items.channel-menu-data.groups.settings-icon" />,
 						label: i18n._(EDIT_CHANNEL_DESCRIPTOR),
@@ -572,6 +595,58 @@ export function useChannelMenuData(
 						label: i18n._(DUPLICATE_CHANNEL_DESCRIPTOR),
 						onClick: handlers.handleDuplicateChannel,
 					});
+					if (!channel.isThread()) {
+						const categories = Channels.getGuildChannels(guild.id)
+							.filter((ch) => ch.type === ChannelTypes.GUILD_CATEGORY)
+							.sort((a, b) => compareChannelOrdering(a, b));
+						const moveTargets: Array<{id: string | null; label: string}> = [
+							{id: null, label: i18n._(UNCATEGORIZED_DESCRIPTOR)},
+							...categories.map((cat) => ({id: cat.id, label: cat.name ?? cat.id})),
+						];
+						manageItems.push({
+							id: 'move-to-category',
+							icon: (
+								<FolderSimpleIcon
+									size={remFromPx(20)}
+									weight="fill"
+									data-flx="ui.action-menu.items.channel-menu-data.groups.move-category-icon"
+								/>
+							),
+							label: i18n._(MOVE_TO_CATEGORY_DESCRIPTOR),
+							items: moveTargets.map((target) => {
+								const isCurrent = (channel.parentId ?? null) === target.id;
+								return {
+									id: `move-to-category-${target.id ?? 'none'}`,
+									icon: isCurrent ? (
+										<CheckIcon
+											size={remFromPx(18)}
+											weight="bold"
+											data-flx="ui.action-menu.items.channel-menu-data.groups.move-category-check"
+										/>
+									) : undefined,
+									label: target.label,
+									disabled: isCurrent,
+									onClick: () => {
+										onClose();
+										void ChannelCommands.update(channel.id, {parent_id: target.id})
+											.then(() => {
+												ToastCommands.createToast({
+													type: 'success',
+													children: i18n._(CHANNEL_MOVED_TO_CATEGORY_DESCRIPTOR, {categoryName: target.label}),
+												});
+											})
+											.catch((error) => {
+												logger.error('Failed to move channel to category:', error);
+												ToastCommands.createToast({
+													type: 'error',
+													children: i18n._(CHANNEL_MOVE_FAILED_DESCRIPTOR),
+												});
+											});
+									},
+								};
+							}),
+						});
+					}
 				}
 				menuGroups.push({items: manageItems});
 			}

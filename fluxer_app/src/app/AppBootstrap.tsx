@@ -6,6 +6,7 @@ import reactiveI18n, {initI18n} from '@app/app/I18n';
 import {getConfiguredBackendOrigin} from '@app/features/app/config/BackendRuntimeOrigin';
 import {AppErrorBoundary} from '@app/features/app/components/AppErrorBoundary';
 import {ErrorFallback} from '@app/features/app/components/ErrorFallback';
+import {mountSyncLoadingOverlay, type SyncLoadingController} from '@app/features/app/components/loading/SyncLoadingScreen';
 import type {DomainMigrationSide} from '@app/features/app/domain_migration/DomainMigrationCore';
 import {installSelfXssNotice} from '@app/features/devtools/utils/SelfXssNotice';
 import {AppI18nProvider} from '@app/features/i18n/components/AppI18nProvider';
@@ -240,7 +241,12 @@ function schedulePostMountBootstrap(isAuthenticated: boolean): void {
 	window.setTimeout(runDeferred, isAuthenticated ? 0 : 250);
 }
 
-async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle, i18nReady: Promise<unknown>): Promise<void> {
+async function bootstrapApp(
+	storageBootstrap: AppStorageBootstrapHandle,
+	i18nReady: Promise<unknown>,
+	loadingOverlay: SyncLoadingController,
+): Promise<void> {
+	loadingOverlay.setStage(0, 'Loading core modules');
 	const [
 		{App},
 		{setupHttp},
@@ -258,9 +264,11 @@ async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle, i18nRea
 		loadLazyModule(() => import('@app/features/app/domain_migration/DomainMigrationDeviceRemap')),
 		loadLazyModule(() => import('@app/features/theme/state/ThemeProfileMigration')),
 	]);
+	loadingOverlay.setStage(1, 'Restoring session & language');
 	await Promise.all([Accounts.bootstrap(), installMigratedDeviceRemap(), i18nReady]);
 	CaptchaInterceptor.setI18n(reactiveI18n);
 	await storageBootstrap.finalizeAfterSessionResolution(storageSessionAccount(Accounts.currentAccount));
+	loadingOverlay.setStage(2, 'Preparing workspace');
 	const isSignedOut = Accounts.currentAccount === null;
 	const sessionHelpersPromise = isSignedOut ? Promise.resolve() : loadAuthenticatedPreMountHelpers();
 	await Promise.all([
@@ -273,12 +281,20 @@ async function bootstrapApp(storageBootstrap: AppStorageBootstrapHandle, i18nRea
 	if (Accounts.currentUserId === null) {
 		void probeSignedOutDomainMigration();
 	}
+	loadingOverlay.setStage(3, 'Launching SYNC');
 	setupHttp();
 	mountRoot(<App data-flx="index.bootstrap.app" />, 'index.bootstrap');
 	schedulePostMountBootstrap(!isSignedOut);
+	loadingOverlay.finish();
 }
 
 export async function runApp(storageBootstrap: AppStorageBootstrapHandle): Promise<void> {
-	const i18nReady = initI18n();
-	await bootstrapApp(storageBootstrap, i18nReady);
+	const loadingOverlay = mountSyncLoadingOverlay(4, 'Starting SYNC');
+	try {
+		const i18nReady = initI18n();
+		await bootstrapApp(storageBootstrap, i18nReady, loadingOverlay);
+	} catch (error) {
+		loadingOverlay.finish({immediate: true});
+		throw error;
+	}
 }

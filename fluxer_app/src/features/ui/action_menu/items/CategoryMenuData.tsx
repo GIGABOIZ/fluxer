@@ -4,6 +4,7 @@ import {showChannelDeleteFailedModal} from '@app/features/app/components/alerts/
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {ChannelSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
 import * as ChannelCommands from '@app/features/channel/commands/ChannelCommands';
+import {ChannelCreateModal} from '@app/features/channel/components/modals/ChannelCreateModal';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import {DELETE_CATEGORY_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
@@ -12,6 +13,7 @@ import {CHANNEL_RECORD_DESCRIPTOR, RecordDebugModal} from '@app/features/devtool
 import GuildMatureContentAgree from '@app/features/guild/state/GuildMatureContentAgree';
 import {
 	CHANNEL_DEBUG_DESCRIPTOR,
+	CREATE_CHANNEL_DESCRIPTOR,
 	DEBUG_CHANNEL_DESCRIPTOR,
 	MARK_AS_READ_DESCRIPTOR,
 	MUTE_CATEGORY_DESCRIPTOR,
@@ -43,6 +45,7 @@ import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
+import {PlusIcon} from '@phosphor-icons/react';
 import React, {useMemo} from 'react';
 
 const ARE_YOU_SURE_YOU_WANT_TO_DELETE_THE_DESCRIPTOR = msg({
@@ -177,6 +180,18 @@ export function useCategoryMenuData(category: Channel, options: CategoryMenuData
 			handleOpenMuteSheet: () => {
 				onOpenMuteSheet?.();
 			},
+			handleCreateChannelInCategory: () => {
+				ModalCommands.pushAfterBottomSheetClose(
+					onClose,
+					modal(() => (
+						<ChannelCreateModal
+							guildId={category.guildId!}
+							parentId={category.id}
+							data-flx="ui.action-menu.items.category-menu-data.handle-create-channel.channel-create-modal"
+						/>
+					)),
+				);
+			},
 			handleEditCategory: () => {
 				ModalCommands.pushAfterBottomSheetClose(
 					onClose,
@@ -300,6 +315,11 @@ export function useCategoryMenuData(category: Channel, options: CategoryMenuData
 		if (state.canManageChannels) {
 			menuGroups.push({
 				items: [
+					{
+						icon: React.createElement(PlusIcon, {size: 20, weight: 'bold'}),
+						label: i18n._(CREATE_CHANNEL_DESCRIPTOR),
+						onClick: handlers.handleCreateChannelInCategory,
+					},
 					{
 						icon: React.createElement(SettingsIcon, {size: 20}),
 						label: i18n._(EDIT_CATEGORY_DESCRIPTOR),
