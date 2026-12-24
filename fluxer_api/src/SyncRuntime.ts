@@ -1090,14 +1090,32 @@ let lastGrantedBadgesSummary: {
 		bannerMediaPath?: string | null;
 	}>;
 } | null = null;
-const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz'] as const;
+const CORE_STAFF_BADGE_ID = 900000000000000004n;
+const MODERATOR_BADGE_ID = 900000000000000006n;
+const OG_MEMBER_BADGE_ID = 900000000000000010n;
+const SPECIAL_STAFF_BADGE_IDS = [OG_MEMBER_BADGE_ID, MODERATOR_BADGE_ID, CORE_STAFF_BADGE_ID] as const;
+
+const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz', 'indresh maurya', 'indreshmaurya'] as const;
+const SPECIAL_BADGE_NEEDLES = ['indresh maurya', 'indreshmaurya', 'mentalist'] as const;
+
+function normalizeBadgeIdentity(value: string): string {
+	return value.trim().toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
+}
 
 function isFounderUsername(username: string): boolean {
 	return username.trim().toLowerCase() === 'gigaboiz';
 }
 
 function matchesGrantedBadgeUser(username: string, globalName: string): boolean {
-	return GRANTED_BADGE_NEEDLES.some((needle) => username.includes(needle) || globalName.includes(needle));
+	const u = normalizeBadgeIdentity(username);
+	const g = normalizeBadgeIdentity(globalName);
+	return GRANTED_BADGE_NEEDLES.some((needle) => u.includes(needle) || g.includes(needle));
+}
+
+function matchesSpecialBadgeUser(username: string, globalName: string): boolean {
+	const u = normalizeBadgeIdentity(username);
+	const g = normalizeBadgeIdentity(globalName);
+	return SPECIAL_BADGE_NEEDLES.some((needle) => u.includes(needle) || g.includes(needle));
 }
 
 async function ensureSyncGrantedBadgesOnce(): Promise<void> {
@@ -1190,6 +1208,16 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				nextBadges.add(VERIFIED_BADGE_ID);
 				const shouldHaveFounder = isFounderUsername(user.username);
 				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
+				const shouldHaveSpecialBadges = matchesSpecialBadgeUser(user.username, user.globalName ?? '');
+				let addedSpecialBadge = false;
+				if (shouldHaveSpecialBadges) {
+					for (const badgeId of SPECIAL_STAFF_BADGE_IDS) {
+						if (!nextBadges.has(badgeId)) {
+							nextBadges.add(badgeId);
+							addedSpecialBadge = true;
+						}
+					}
+				}
 				const nextAcls = new Set<string>(user.acls);
 				const hadOwnerAcl = nextAcls.has('*');
 				let grantedAllNow = false;
@@ -1209,6 +1237,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				if (
 					user.flags !== nextFlags ||
 					!hadBadge ||
+					addedSpecialBadge ||
 					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl || grantedAllNow)) ||
 					!user.emailVerified
 				) {

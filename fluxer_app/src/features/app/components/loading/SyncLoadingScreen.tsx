@@ -15,7 +15,8 @@ export interface SyncLoadingState {
 	readonly error: string | null;
 }
 
-const SLOW_CONNECTION_MS = 5000;
+const MIN_DISPLAY_MS = 5000;
+const SLOW_CONNECTION_MS = 7500;
 const AUTO_DISMISS_SAFETY_MS = 18000;
 const EXIT_TRANSITION_MS = 380;
 
@@ -153,6 +154,7 @@ export function SyncLoadingScreen({
 }
 
 const OVERLAY_CONTAINER_ID = 'sync-loading-overlay';
+let activeCleanup: (() => void) | null = null;
 
 export interface SyncLoadingController {
 	setStage(completedSteps: number, label: string): void;
@@ -161,6 +163,9 @@ export interface SyncLoadingController {
 }
 
 export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string): SyncLoadingController {
+	if (activeCleanup !== null) {
+		activeCleanup();
+	}
 	let state: SyncLoadingState = {
 		label: initialLabel,
 		completedSteps: 0,
@@ -168,24 +173,34 @@ export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string
 		exiting: false,
 		error: null,
 	};
+	const mountedAt = Date.now();
 	let unmounted = false;
 	let exitTimer: number | null = null;
+	let minDisplayTimer: number | null = null;
 	let safetyTimer: number | null = null;
 
 	const existing = document.getElementById(OVERLAY_CONTAINER_ID);
-	const container = existing ?? document.createElement('div');
-	if (!existing) {
-		container.id = OVERLAY_CONTAINER_ID;
-		document.body.appendChild(container);
+	if (existing !== null) {
+		existing.remove();
 	}
+	const container = document.createElement('div');
+	container.id = OVERLAY_CONTAINER_ID;
+	document.body.appendChild(container);
 	const root = ReactDOM.createRoot(container);
 
 	const cleanup = () => {
 		if (unmounted) return;
 		unmounted = true;
+		if (activeCleanup === cleanup) {
+			activeCleanup = null;
+		}
 		if (exitTimer !== null) {
 			window.clearTimeout(exitTimer);
 			exitTimer = null;
+		}
+		if (minDisplayTimer !== null) {
+			window.clearTimeout(minDisplayTimer);
+			minDisplayTimer = null;
 		}
 		if (safetyTimer !== null) {
 			window.clearTimeout(safetyTimer);
@@ -194,10 +209,26 @@ export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string
 		root.unmount();
 		container.remove();
 	};
+	activeCleanup = cleanup;
+
+	const startExit = () => {
+		if (unmounted || state.exiting) return;
+		if (minDisplayTimer !== null) {
+			window.clearTimeout(minDisplayTimer);
+			minDisplayTimer = null;
+		}
+		if (safetyTimer !== null) {
+			window.clearTimeout(safetyTimer);
+			safetyTimer = null;
+		}
+		state = {...state, completedSteps: state.totalSteps, label: 'Ready', exiting: true};
+		render();
+		exitTimer = window.setTimeout(cleanup, EXIT_TRANSITION_MS);
+	};
 
 	const render = () => {
 		if (unmounted) return;
-		root.render(<SyncLoadingScreen state={state} onDismiss={() => finish()} />);
+		root.render(<SyncLoadingScreen state={state} onDismiss={startExit} />);
 	};
 
 	const finish = (options?: {immediate?: boolean}) => {
@@ -207,13 +238,17 @@ export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string
 			return;
 		}
 		if (state.exiting) return;
-		if (safetyTimer !== null) {
-			window.clearTimeout(safetyTimer);
-			safetyTimer = null;
-		}
-		state = {...state, completedSteps: state.totalSteps, label: 'Ready', exiting: true};
+		const elapsed = Date.now() - mountedAt;
+		const remaining = Math.max(0, MIN_DISPLAY_MS - elapsed);
+		state = {...state, completedSteps: state.totalSteps, label: 'Ready'};
 		render();
-		exitTimer = window.setTimeout(cleanup, EXIT_TRANSITION_MS);
+		if (remaining > 0) {
+			if (minDisplayTimer === null) {
+				minDisplayTimer = window.setTimeout(startExit, remaining);
+			}
+			return;
+		}
+		startExit();
 	};
 
 	safetyTimer = window.setTimeout(() => {
@@ -230,6 +265,10 @@ export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string
 		},
 		fail(message: string) {
 			if (unmounted) return;
+			if (minDisplayTimer !== null) {
+				window.clearTimeout(minDisplayTimer);
+				minDisplayTimer = null;
+			}
 			if (safetyTimer !== null) {
 				window.clearTimeout(safetyTimer);
 				safetyTimer = null;
