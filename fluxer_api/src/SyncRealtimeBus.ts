@@ -92,6 +92,7 @@ export interface SyncVoiceStateRecord {
 	viewerStreamKeys?: Array<string>;
 	member?: unknown;
 	joinedAt: number;
+	aloneDeadlineAt?: number | null;
 }
 
 export interface SyncPresenceRecord {
@@ -138,6 +139,7 @@ interface SyncRealtimeSnapshot {
 
 type PendingVoiceOp =
 	| {kind: 'set'; key: string; record: SyncVoiceStateRecord}
+	| {kind: 'set_deadline'; key: string; channelId: string; connectionId: string; aloneDeadlineAt: number | null}
 	| {kind: 'delete'; key: string; channelId: string};
 
 type PendingCallOp =
@@ -809,11 +811,27 @@ export class SyncRealtimeBus {
 		await run;
 	}
 
+	private onVoiceStatesChanged: ((channelIds: ReadonlyArray<string>) => void) | null = null;
+
+	setVoiceStateChangeListener(listener: ((channelIds: ReadonlyArray<string>) => void) | null): void {
+		this.onVoiceStatesChanged = listener;
+	}
+
+	private notifyVoiceStatesChanged(channelIds: ReadonlyArray<string>): void {
+		if (!this.onVoiceStatesChanged || channelIds.length === 0) return;
+		this.onVoiceStatesChanged(channelIds);
+	}
+
 	private applyStateMapsFromSnapshot(snapshot: Partial<SyncRealtimeSnapshot>, now: number): void {
+		const prevChannelIds = new Set<string>();
+		for (const vs of this.voiceStates.values()) {
+			prevChannelIds.add(vs.channelId);
+		}
 		this.voiceStates.clear();
 		for (const [k, record] of Object.entries(snapshot.voiceStates ?? {})) {
 			if (now - record.joinedAt <= VOICE_STALE_MS) {
 				this.voiceStates.set(k, record);
+				prevChannelIds.add(record.channelId);
 			}
 		}
 		this.calls.clear();
@@ -826,6 +844,7 @@ export class SyncRealtimeBus {
 				this.presences.set(userId, presence);
 			}
 		}
+		this.notifyVoiceStatesChanged([...prevChannelIds]);
 	}
 
 	private hasLocalMutations(): boolean {
@@ -865,6 +884,11 @@ export class SyncRealtimeBus {
 				if (op.kind === 'set') {
 					if (now - op.record.joinedAt <= VOICE_STALE_MS) {
 						this.voiceStates.set(op.key, op.record);
+					}
+				} else if (op.kind === 'set_deadline') {
+					const existing = this.voiceStates.get(op.key);
+					if (existing && existing.connectionId === op.connectionId) {
+						this.voiceStates.set(op.key, {...existing, aloneDeadlineAt: op.aloneDeadlineAt});
 					}
 				} else {
 					this.voiceStates.delete(op.key);
@@ -966,12 +990,33 @@ export class SyncRealtimeBus {
 		return evt;
 	}
 
-	setVoiceState(record: SyncVoiceStateRecord): void {
+	setVoiceState(record: SyncVoiceStateRecord, options?: {silent?: boolean}): void {
 		const key = voiceStateKey(record.channelId, record.userId);
 		this.voiceStates.set(key, record);
 		this.touchActivity();
 		if (this.isRemoteSyncEnabled()) {
 			this.pendingVoiceOps.push({kind: 'set', key, record});
+			this.scheduleBackgroundFlush();
+		}
+		if (!options?.silent) {
+			this.notifyVoiceStatesChanged([record.channelId]);
+		}
+	}
+
+	setVoiceStateDeadline(
+		channelId: string,
+		userId: string,
+		connectionId: string,
+		aloneDeadlineAt: number | null,
+	): void {
+		const key = voiceStateKey(channelId, userId);
+		const existing = this.voiceStates.get(key);
+		if (!existing || existing.connectionId !== connectionId) {
+			return;
+		}
+		this.voiceStates.set(key, {...existing, aloneDeadlineAt});
+		if (this.isRemoteSyncEnabled()) {
+			this.pendingVoiceOps.push({kind: 'set_deadline', key, channelId, connectionId, aloneDeadlineAt});
 			this.scheduleBackgroundFlush();
 		}
 	}
@@ -984,14 +1029,19 @@ export class SyncRealtimeBus {
 			this.pendingVoiceOps.push({kind: 'delete', key, channelId});
 			this.scheduleBackgroundFlush();
 		}
+		if (existing) {
+			this.notifyVoiceStatesChanged([channelId]);
+		}
 		return existing;
 	}
 
 	deleteUserVoiceStates(userId: string): Array<SyncVoiceStateRecord> {
 		const removed: Array<SyncVoiceStateRecord> = [];
+		const affectedChannels = new Set<string>();
 		for (const [key, record] of this.voiceStates.entries()) {
 			if (record.userId === userId) {
 				removed.push(record);
+				affectedChannels.add(record.channelId);
 				this.voiceStates.delete(key);
 				if (this.isRemoteSyncEnabled()) {
 					this.pendingVoiceOps.push({kind: 'delete', key, channelId: record.channelId});
@@ -1000,6 +1050,9 @@ export class SyncRealtimeBus {
 		}
 		if (removed.length > 0 && this.isRemoteSyncEnabled()) {
 			this.scheduleBackgroundFlush();
+		}
+		if (affectedChannels.size > 0) {
+			this.notifyVoiceStatesChanged([...affectedChannels]);
 		}
 		return removed;
 	}
@@ -1171,6 +1224,11 @@ export class SyncRealtimeBus {
 		for (const op of voiceOps) {
 			if (op.kind === 'set') {
 				baseSnapshot.voiceStates[op.key] = op.record;
+			} else if (op.kind === 'set_deadline') {
+				const existing = baseSnapshot.voiceStates[op.key];
+				if (existing && existing.connectionId === op.connectionId) {
+					baseSnapshot.voiceStates[op.key] = {...existing, aloneDeadlineAt: op.aloneDeadlineAt};
+				}
 			} else {
 				delete baseSnapshot.voiceStates[op.key];
 				voiceDeletedChannels.add(op.channelId);

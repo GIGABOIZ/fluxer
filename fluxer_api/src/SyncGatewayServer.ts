@@ -273,6 +273,7 @@ async function establishSessionBinding(
 			socketToken: state.socketToken,
 			joinedAt: Date.now(),
 		});
+		runtime.gatewayService.reconcileEmptyVoiceChannel(existingVoice.channelId);
 	}
 
 	const rawGuilds = (sessionData.guilds as Array<{id: string}> | undefined) ?? [];
@@ -335,6 +336,13 @@ async function establishSessionBinding(
 		addGuild: (guildId: string) => state.guildIds.add(guildId),
 		removeGuild: (guildId: string) => state.guildIds.delete(guildId),
 		onRealtimeEvent: (evt: SyncRealtimeEvent) => {
+			if (evt.event === '__SYNC_GATEWAY_ERROR__') {
+				const err = evt.data as {code?: string; message?: string} | null;
+				if (err?.code && err?.message) {
+					sendGatewayError(state, err.code, err.message);
+				}
+				return;
+			}
 			sendDispatch(state, evt.event, evt.data);
 		},
 		terminateIfMatches: (sessionIdHashes?: ReadonlyArray<string>) => {
@@ -589,6 +597,13 @@ async function handleVoiceStateUpdate(
 		liveKitConfig !== null &&
 		(preferSfu || d.p2p === false || uniqueUsers.size > maxP2pParticipants);
 
+	const existingAloneDeadline =
+		uniqueUsers.size === 1 &&
+		existingState?.aloneDeadlineAt != null &&
+		Number.isFinite(existingState.aloneDeadlineAt)
+			? existingState.aloneDeadlineAt
+			: null;
+
 	const record: SyncVoiceStateRecord = {
 		guildId: resolvedGuildId,
 		channelId: rawChannelId,
@@ -609,8 +624,10 @@ async function handleVoiceStateUpdate(
 			: undefined,
 		member: memberData,
 		joinedAt: existingState?.joinedAt ?? Date.now(),
+		aloneDeadlineAt: uniqueUsers.size === 1 ? existingAloneDeadline : null,
 	};
 	runtime.bus.setVoiceState(record);
+	runtime.gatewayService.reconcileEmptyVoiceChannel(rawChannelId);
 
 	const wireVoiceState = serializeVoiceStateWire(record);
 	if (resolvedGuildId) {
@@ -1219,6 +1236,16 @@ export async function handleSyncGatewayHttpRequest(
 						guildChanged = true;
 					}
 				}
+				if (evt.event === '__SYNC_GATEWAY_ERROR__') {
+					const err = evt.data as {code?: string; message?: string} | null;
+					if (err?.code && err?.message) {
+						frames.push({
+							op: GatewayOpcodes.GATEWAY_ERROR,
+							d: {code: err.code, message: err.message},
+						});
+					}
+					continue;
+				}
 				nextSeq += 1;
 				frames.push({
 					op: GatewayOpcodes.DISPATCH,
@@ -1598,6 +1625,10 @@ export function attachSyncGatewayServer(params: {
 				}
 			}
 		});
+	});
+
+	wss.on('close', () => {
+		runtime.gatewayService.disposeEmptyVoiceTimeouts();
 	});
 
 	return wss;

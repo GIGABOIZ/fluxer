@@ -186,6 +186,7 @@ import {AccountTiers, type TierGatedAction, TierGatedActions} from '@fluxer/cons
 import {resolveVerificationNeed} from '@fluxer/constants/src/AccountTierRules';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {GatewayErrorCodes} from '@fluxer/constants/src/GatewayConstants';
 import {shouldApplyGatewayVoiceStateEcho} from '@fluxer/voice_engine_v2/src/core/reducers/gateway';
 import type {VoiceEngineV2Snapshot} from '@fluxer/voice_engine_v2/src/core/state';
 import type {VoiceEngineV2Command} from '@fluxer/voice_engine_v2/src/protocol/commands';
@@ -2684,6 +2685,18 @@ class MediaEngineFacade extends Store {
 	}
 
 	handleGatewayError(error: GatewayErrorData): void {
+		if (error.code === GatewayErrorCodes.VOICE_EMPTY_TIMEOUT) {
+			logger.info(`Empty voice call timeout: ${error.message}`);
+			ToastCommands.createToast({
+				type: 'info',
+				children: error.message || 'You were disconnected from the voice channel after 60 seconds alone.',
+			});
+			this.cancelPendingServerDisconnect();
+			if (voiceEngineV2AppConnectionHostAdapter.connected || voiceEngineV2AppConnectionHostAdapter.connecting) {
+				void this.disconnectFromVoiceChannel('server');
+			}
+			return;
+		}
 		const {guildId, channelId} = voiceEngineV2AppConnectionHostAdapter;
 		const decision = selectMediaEngineGatewayErrorDecision(this.facadeSnapshot, {
 			code: error.code,
