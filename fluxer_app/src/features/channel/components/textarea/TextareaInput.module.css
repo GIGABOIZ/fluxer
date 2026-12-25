@@ -3,11 +3,10 @@
 .textareaContainer {
 	position: relative;
 	margin-top: 0.5rem;
-	background: rgb(6 7 11 / 0.78);
-	border: 0.0625rem solid rgb(255 255 255 / 0.07);
+	background: rgb(10 11 16 / 0.94);
+	border: 0.0625rem solid rgb(255 255 255 / 0.08);
 	border-radius: var(--radius-xl);
 	font-size: var(--textarea-font-size);
-	backdrop-filter: blur(16px) saturate(135%);
 }
 
 :global(.theme-light) .textareaContainer {
@@ -153,12 +152,10 @@
 	margin-block-start: 0;
 	margin-block-end: var(--composer-box-inset);
 	margin-inline: var(--composer-box-inset-inline);
-	background: linear-gradient(135deg, rgb(6 7 11 / 0.92), rgb(13 15 26 / 0.86));
-	backdrop-filter: blur(18px) saturate(140%);
-	box-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.72), 0 0 0 0.0625rem rgb(139 92 246 / 0.16) inset;
+	background: linear-gradient(135deg, rgb(8 9 14 / 0.96), rgb(14 16 26 / 0.94));
+	box-shadow: 0 8px 22px -12px rgb(0 0 0 / 0.65), 0 0 0 0.0625rem rgb(255 255 255 / 0.09) inset;
 	transition:
-		box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-		background-color 0.18s ease;
+		background-color 0.16s ease;
 	--composer-box-radius: var(--footer-box-radius);
 	--composer-box-ring-color: rgb(139 92 246 / 0.22);
 	--scrollbar-track-bg: #07080d;

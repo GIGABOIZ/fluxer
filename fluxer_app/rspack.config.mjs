@@ -28,7 +28,7 @@ const PKGS_DIR = path.join(ROOT_DIR, 'pkgs');
 const PUBLIC_DIR = path.join(ROOT_DIR, 'assets');
 const BROWSER_ASSERT_STRICT_MODULE = path.join(SRC_DIR, 'features', 'platform', 'utils', 'BrowserAssertStrict.ts');
 const DEFAULT_DEV_SERVER_PORT = 3000;
-const BOOT_PRELOAD_CHUNK_GROUPS = ['app-bootstrap', 'boot-app'];
+const BOOT_PRELOAD_CHUNK_GROUPS = ['app-bootstrap'];
 const BOOT_PRELOAD_FONT_FILES = [
 	'FluxerSans/FluxerSans-Regular.woff2',
 	'FluxerSans/FluxerSans-SemiBold.woff2',
@@ -452,8 +452,10 @@ function resolveBuildChannel() {
 
 function resolveBuildInfo() {
 	rejectRenamedBuildEnv();
+	const vercelSha = envString('VERCEL_GIT_COMMIT_SHA');
+	const defaultVersion = vercelSha ? vercelSha.slice(0, 12) : 'dev';
 	return {
-		version: envString('BUILD_VERSION', 'dev'),
+		version: envString('BUILD_VERSION', defaultVersion),
 		channel: resolveBuildChannel(),
 	};
 }
@@ -545,7 +547,7 @@ export default () => {
 			webAssemblyModuleFilename: isProduction ? 'assets/[contenthash:16].wasm' : 'assets/[name].[hash].wasm',
 			clean: true,
 		},
-		devtool: 'source-map',
+		devtool: isProduction ? false : 'source-map',
 		target: ['web', 'browserslist'],
 		lazyCompilation: false,
 		performance: false,
@@ -633,7 +635,7 @@ export default () => {
 								experimental: {
 									plugins: [linguiSwcPlugin],
 								},
-								target: 'es2015',
+								target: 'es2020',
 							},
 						},
 					},
@@ -671,7 +673,7 @@ export default () => {
 								jsc: {
 									parser: {syntax: 'typescript', tsx: true},
 									transform: {react: {runtime: 'automatic', development: isDevelopment}},
-									target: 'es2015',
+									target: 'es2020',
 								},
 							},
 						},

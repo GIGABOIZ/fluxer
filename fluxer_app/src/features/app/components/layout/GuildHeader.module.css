@@ -64,10 +64,8 @@
 	position: absolute;
 	inset: 0;
 	box-sizing: border-box;
-	background-color: var(--background-secondary);
+	background-color: color-mix(in srgb, var(--background-secondary) 94%, transparent);
 	border-bottom: 0.0625rem solid var(--user-area-divider-color);
-	backdrop-filter: blur(1.25rem);
-	-webkit-backdrop-filter: blur(1.25rem);
 	pointer-events: none;
 }
 

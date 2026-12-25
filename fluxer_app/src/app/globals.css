@@ -755,12 +755,15 @@ img::before {
 	:root {
 		--user-select: none;
 	}
-	*,
-	.select-text {
-		user-select: none !important;
-		-webkit-user-select: none !important;
-		-moz-user-select: none !important;
-		-ms-user-select: none !important;
+	* {
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.select-text,
+	[class*='messageContent'],
+	[class*='markup'] {
+		user-select: text !important;
+		-webkit-user-select: text !important;
 	}
 	input,
 	textarea {
@@ -816,26 +819,23 @@ html.reduced-motion *::after {
 	color: transparent !important;
 	-webkit-text-fill-color: transparent !important;
 	animation: syncRgbFlow 4.5s linear infinite;
-	filter: drop-shadow(0 0 8px rgba(155, 92, 255, 0.38));
 	font-weight: 700;
 }
 
 @keyframes syncRgbAvatarPulse {
-	0% {
-		filter: drop-shadow(0 0 6px rgba(255, 59, 141, 0.55));
-	}
-	33% {
-		filter: drop-shadow(0 0 8px rgba(59, 255, 156, 0.55));
-	}
-	66% {
-		filter: drop-shadow(0 0 8px rgba(59, 209, 255, 0.6));
-	}
+	0%,
 	100% {
-		filter: drop-shadow(0 0 6px rgba(255, 59, 141, 0.55));
+		opacity: 0.92;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.015);
 	}
 }
 
 .syncRgbAvatarGlow {
+	box-shadow: 0 0 8px rgba(155, 92, 255, 0.48);
 	animation: syncRgbAvatarPulse 5s ease-in-out infinite;
 }
 
@@ -877,29 +877,24 @@ html.reduced-motion *::after {
 }
 
 @keyframes syncFounderPulseGlow {
-	0% {
-		filter: drop-shadow(0 0 7px rgba(255, 224, 51, 0.9)) drop-shadow(0 0 14px rgba(255, 90, 0, 0.65));
-	}
-	33% {
-		filter: drop-shadow(0 0 9px rgba(255, 110, 0, 0.95)) drop-shadow(0 0 18px rgba(255, 0, 140, 0.65));
-	}
-	66% {
-		filter: drop-shadow(0 0 9px rgba(0, 229, 255, 0.95)) drop-shadow(0 0 16px rgba(168, 255, 0, 0.7));
-	}
+	0%,
 	100% {
-		filter: drop-shadow(0 0 7px rgba(255, 224, 51, 0.9)) drop-shadow(0 0 14px rgba(255, 90, 0, 0.65));
+		opacity: 0.92;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.02);
 	}
 }
 
 @keyframes syncFounderBadgeEnergy {
 	0%,
 	100% {
-		transform: translateY(0) scale(1);
-		filter: drop-shadow(0 0 6px rgba(255, 208, 0, 0.85)) drop-shadow(0 0 12px rgba(255, 81, 0, 0.55));
+		transform: translate3d(0, 0, 0) scale(1);
 	}
 	50% {
-		transform: translateY(-1px) scale(1.1);
-		filter: drop-shadow(0 0 10px rgba(255, 240, 102, 1)) drop-shadow(0 0 16px rgba(255, 68, 0, 0.85));
+		transform: translate3d(0, -1px, 0) scale(1.08);
 	}
 }
 
@@ -921,12 +916,12 @@ html.reduced-motion *::after {
 	color: transparent !important;
 	-webkit-text-fill-color: transparent !important;
 	animation: syncFounderFlow 2.6s linear infinite;
-	filter: drop-shadow(0 0 9px rgba(255, 184, 0, 0.65)) drop-shadow(0 0 3px rgba(255, 81, 0, 0.5));
 	font-weight: 800;
 	letter-spacing: 0.01em;
 }
 
 .syncFounderAvatarGlow {
+	box-shadow: 0 0 10px rgba(255, 184, 0, 0.65);
 	animation: syncFounderPulseGlow 2.8s ease-in-out infinite;
 }
 
@@ -937,13 +932,13 @@ html.reduced-motion *::after {
 	flex-shrink: 0;
 	line-height: 0;
 	vertical-align: middle;
+	filter: drop-shadow(0 0 6px rgba(255, 208, 0, 0.72));
 	animation: syncFounderBadgeEnergy 2s ease-in-out infinite;
-	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 180ms ease;
+	transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .syncFounderBadge:hover {
-	transform: scale(1.32) rotate(-8deg);
-	filter: drop-shadow(0 0 12px rgba(255, 240, 102, 1)) drop-shadow(0 0 20px rgba(255, 77, 0, 0.95));
+	transform: scale(1.24) rotate(-8deg);
 }
 
 /* ===== SYNC Custom Hardware-Accelerated Cursor ===== */
@@ -987,15 +982,19 @@ html.reduced-motion *::after {
 }
 
 /* ===== SYNC Smooth GPU Micro-Animations ===== */
+@media (max-width: 420px) {
+	:root {
+		--layout-guild-list-width: 3.75rem;
+	}
+}
+
 html:not(.reduced-motion) button:not(:disabled),
 html:not(.reduced-motion) [role='button']:not([aria-disabled='true']),
 html:not(.reduced-motion) .syncMediaBtn {
 	transition:
-		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-		background-color 150ms ease,
-		border-color 150ms ease,
-		box-shadow 150ms ease,
-		opacity 150ms ease;
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 140ms ease,
+		opacity 140ms ease;
 }
 
 html:not(.reduced-motion) button:not(:disabled):active,

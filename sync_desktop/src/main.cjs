@@ -8,6 +8,7 @@ const {
 	Menu,
 	Notification,
 	Tray,
+	desktopCapturer,
 	globalShortcut,
 	ipcMain,
 	nativeImage,
@@ -15,12 +16,27 @@ const {
 	shell,
 } = require('electron');
 
+// Hardware-accelerated GPU compositing & persistent disk cache (syncs naturally to 60/120/144/165/240Hz VSync)
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('enable-smooth-scrolling');
+app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization,HardwareMediaKeyHandling');
+app.commandLine.appendSwitch('disk-cache-size', String(256 * 1024 * 1024));
+
 const APP_NAME = 'SYNC';
 const DEFAULT_APP_URL = process.env.SYNC_DESKTOP_URL || 'https://app.synchat.cv/channels/@me';
+const APP_ORIGIN = (() => {
+	try {
+		return new URL(DEFAULT_APP_URL).origin;
+	} catch {
+		return 'https://app.synchat.cv';
+	}
+})();
 const ALLOWED_HOSTS = new Set(['app.synchat.cv', 'synchat.cv', 'localhost', '127.0.0.1']);
 const PROTOCOL = 'sync';
 const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'sync-desktop-settings.json');
 const ICON_PATH = path.join(__dirname, '..', 'build', 'icon.ico');
+const ICON_PNG_PATH = path.join(__dirname, '..', 'build', 'icon.png');
 const TRAY_ICON_PATH = path.join(__dirname, '..', 'build', 'tray.png');
 
 const DEFAULT_SETTINGS = {
@@ -33,11 +49,26 @@ const DEFAULT_SETTINGS = {
 };
 
 let mainWindow = null;
+let splashWindow = null;
 let incomingCallWindow = null;
 let tray = null;
 let isQuitting = false;
+let splashSafetyTimer = null;
+let didAttemptRenderRecovery = false;
 let settings = {...DEFAULT_SETTINGS};
 const recentNotificationIds = new Map();
+
+function loadLogoDataUrl() {
+	try {
+		if (fs.existsSync(ICON_PNG_PATH)) {
+			const b64 = fs.readFileSync(ICON_PNG_PATH).toString('base64');
+			return `data:image/png;base64,${b64}`;
+		}
+	} catch {
+		// Fall back to text mark
+	}
+	return '';
+}
 
 function loadSettings() {
 	try {
@@ -67,10 +98,128 @@ function saveSettings() {
 function isAllowedAppUrl(rawUrl) {
 	try {
 		const parsed = new URL(rawUrl);
-		return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && ALLOWED_HOSTS.has(parsed.hostname.toLowerCase());
+		return (
+			(parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+			ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())
+		);
 	} catch {
 		return false;
 	}
+}
+
+function closeSplashAndRevealMain() {
+	if (splashSafetyTimer) {
+		clearTimeout(splashSafetyTimer);
+		splashSafetyTimer = null;
+	}
+	if (mainWindow && !mainWindow.isDestroyed()) {
+		if (settings.maximized && !mainWindow.isMaximized()) {
+			mainWindow.maximize();
+		}
+		if (!mainWindow.isVisible()) {
+			mainWindow.show();
+		}
+		mainWindow.focus();
+	}
+	if (splashWindow && !splashWindow.isDestroyed()) {
+		splashWindow.close();
+	}
+	splashWindow = null;
+}
+
+function createSplashWindow() {
+	if (splashWindow && !splashWindow.isDestroyed()) return;
+	const logoData = loadLogoDataUrl();
+	const logoHtml = logoData
+		? `<img src="${logoData}" alt="SYNC" />`
+		: `<span class="fallback">S</span>`;
+
+	splashWindow = new BrowserWindow({
+		width: 340,
+		height: 360,
+		frame: false,
+		transparent: false,
+		resizable: false,
+		maximizable: false,
+		minimizable: false,
+		center: true,
+		show: false,
+		backgroundColor: '#050507',
+		icon: ICON_PATH,
+		skipTaskbar: false,
+		title: 'Starting SYNC',
+		webPreferences: {
+			contextIsolation: true,
+			nodeIntegration: false,
+			sandbox: true,
+		},
+	});
+
+	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-app-region:drag}
+.card{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;border:1.5px solid rgba(255,230,0,.45);background:radial-gradient(circle at 50% 24%,rgba(255,230,0,.12),transparent 58%),#050507}
+.logoWrap{width:88px;height:88px;border-radius:22px;background:#000;border:2px solid #FFE600;display:flex;align-items:center;justify-content:center;padding:10px;animation:pulse 1.9s ease-in-out infinite}
+.logoWrap img{width:100%;height:100%;object-fit:contain;display:block}
+.fallback{font-size:40px;font-weight:900;color:#FFE600}
+h1{margin:20px 0 6px;font-size:24px;font-weight:900;letter-spacing:.26em;padding-left:.26em}
+.status{margin:0 0 22px;font-size:12.5px;color:#a1a1aa;letter-spacing:.02em}
+.track{width:180px;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar{width:42%;height:100%;border-radius:99px;background:#FFE600;animation:slide 1.15s cubic-bezier(.4,0,.2,1) infinite}
+.ver{position:absolute;bottom:14px;font-size:10px;color:#52525b;letter-spacing:.12em;text-transform:uppercase}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+</style></head><body><div class="card">
+<div class="logoWrap">${logoHtml}</div>
+<h1>SYNC</h1>
+<p class="status" id="st">Starting SYNC…</p>
+<div class="track"><div class="bar"></div></div>
+<div class="ver">Desktop v${app.getVersion()}</div>
+</div></body></html>`;
+
+	void splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+	splashWindow.once('ready-to-show', () => {
+		if (splashWindow && !splashWindow.isDestroyed()) {
+			splashWindow.show();
+		}
+	});
+	splashWindow.on('closed', () => {
+		splashWindow = null;
+	});
+
+	splashSafetyTimer = setTimeout(() => {
+		closeSplashAndRevealMain();
+	}, 10_000);
+}
+
+function updateSplashStatus(text) {
+	if (!splashWindow || splashWindow.isDestroyed()) return;
+	const safe = JSON.stringify(String(text));
+	void splashWindow.webContents
+		.executeJavaScript(`var el=document.getElementById('st');if(el)el.textContent=${safe};`)
+		.catch(() => {});
+}
+
+function showOfflineErrorPage(errorDesc) {
+	if (!mainWindow || mainWindow.isDestroyed()) return;
+	const safeDesc = String(errorDesc || 'Could not reach app.synchat.cv').replace(
+		/[<>&"']/g,
+		(c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'})[c],
+	);
+	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;height:100vh;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+.box{max-width:420px;padding:32px;border:1px solid rgba(255,230,0,.35);border-radius:18px;background:#0b0b0e}
+h1{margin:0 0 10px;font-size:22px;color:#FFE600;letter-spacing:.08em}
+p{margin:0 0 22px;color:#a1a1aa;font-size:14px;line-height:1.5}
+button{border:none;border-radius:10px;padding:12px 24px;font-size:14px;font-weight:800;background:#FFE600;color:#000;cursor:pointer}
+button:hover{background:#ffef4d}
+</style></head><body><div class="box">
+<h1>Connection Issue</h1>
+<p>${safeDesc}</p>
+<button onclick="location.href='${DEFAULT_APP_URL}'">Retry SYNC</button>
+</div></body></html>`;
+	void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+	closeSplashAndRevealMain();
 }
 
 function focusMainWindow(navigatePath) {
@@ -133,7 +282,11 @@ function showIncomingCallAlert(payload) {
 		},
 	});
 
-	const safeName = callerName.replace(/[<>&"']/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'})[c]);
+	const safeName = callerName.replace(
+		/[<>&"']/g,
+		(c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'})[c],
+	);
+	const safeChannelId = encodeURIComponent(channelId);
 	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;border:2px solid #FFE600;border-radius:12px;height:100vh;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:16px;-webkit-app-region:drag;user-select:none}
 .top{display:flex;align-items:center;gap:12px}.tag{font-size:10px;font-weight:800;letter-spacing:.1em;color:#FFE600;text-transform:uppercase}.name{font-size:18px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
@@ -142,7 +295,7 @@ button{border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:800
 .accept{background:#FFE600;color:#000}.decline{background:#2a1518;color:#ff8f99;border:1px solid #ff4d5a}
 </style></head><body>
 <div class="top"><div><div class="tag">Incoming SYNC Call</div><div class="name">${safeName}</div></div></div>
-<div class="btns"><button class="decline" onclick="window.syncDesktop.respondCall('${channelId}','decline')">Decline</button><button class="accept" onclick="window.syncDesktop.respondCall('${channelId}','accept')">Accept</button></div>
+<div class="btns"><button class="decline" onclick="window.syncDesktop.respondCall(decodeURIComponent('${safeChannelId}'),'decline')">Decline</button><button class="accept" onclick="window.syncDesktop.respondCall(decodeURIComponent('${safeChannelId}'),'accept')">Accept</button></div>
 </body></html>`;
 	void incomingCallWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 	incomingCallWindow.on('closed', () => {
@@ -211,6 +364,13 @@ function createTray() {
 function createMainWindow() {
 	const syncSession = session.fromPartition('persist:sync');
 
+	// Preconnect TLS sockets so app.synchat.cv starts streaming immediately
+	try {
+		syncSession.preconnect({url: APP_ORIGIN, numSockets: 6});
+	} catch {
+		// Older Electron versions may ignore
+	}
+
 	// Scoped permission handling for mic, camera, screen share, and notifications on SYNC origins only
 	syncSession.setPermissionRequestHandler((webContents, permission, callback) => {
 		const url = webContents.getURL();
@@ -225,13 +385,29 @@ function createMainWindow() {
 		callback(allowed);
 	});
 
+	// Wire screen capture source selection for Windows desktop screen sharing
+	if (typeof syncSession.setDisplayMediaRequestHandler === 'function') {
+		syncSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+			try {
+				const sources = await desktopCapturer.getSources({types: ['screen', 'window']});
+				if (sources.length === 0) {
+					callback({});
+					return;
+				}
+				callback({video: sources[0]});
+			} catch {
+				callback({});
+			}
+		});
+	}
+
 	mainWindow = new BrowserWindow({
 		title: APP_NAME,
 		width: Math.max(800, settings.windowBounds.width || 1280),
 		height: Math.max(600, settings.windowBounds.height || 800),
 		minWidth: 800,
 		minHeight: 600,
-		backgroundColor: '#000000',
+		backgroundColor: '#050507',
 		icon: ICON_PATH,
 		autoHideMenuBar: true,
 		show: false,
@@ -243,16 +419,37 @@ function createMainWindow() {
 			nodeIntegration: false,
 			sandbox: true,
 			spellcheck: true,
+			backgroundThrottling: true,
 		},
 	});
 
-	if (settings.maximized) {
-		mainWindow.maximize();
-	}
+	mainWindow.webContents.on('dom-ready', () => {
+		updateSplashStatus('Loading interface…');
+	});
+
+	mainWindow.webContents.once('did-finish-load', () => {
+		updateSplashStatus('Ready!');
+		didAttemptRenderRecovery = false;
+		setTimeout(closeSplashAndRevealMain, 120);
+	});
 
 	mainWindow.once('ready-to-show', () => {
-		if (mainWindow && !mainWindow.isDestroyed()) {
-			mainWindow.show();
+		updateSplashStatus('Opening SYNC…');
+	});
+
+	mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+		if (!isMainFrame || errorCode === -3) return;
+		if (validatedURL && validatedURL.startsWith('data:')) return;
+		showOfflineErrorPage(`${errorDescription} (code ${errorCode})`);
+	});
+
+	mainWindow.webContents.on('render-process-gone', (_event, details) => {
+		if (details.reason === 'clean-exit' || isQuitting) return;
+		if (!didAttemptRenderRecovery && mainWindow && !mainWindow.isDestroyed()) {
+			didAttemptRenderRecovery = true;
+			void mainWindow.loadURL(DEFAULT_APP_URL);
+		} else {
+			showOfflineErrorPage(`Renderer stopped (${details.reason}). Click Retry to restart SYNC.`);
 		}
 	});
 
@@ -293,6 +490,7 @@ function createMainWindow() {
 		}
 	});
 
+	updateSplashStatus('Connecting to SYNC…');
 	void mainWindow.loadURL(DEFAULT_APP_URL);
 }
 
@@ -323,6 +521,7 @@ if (!gotLock) {
 	app.whenReady().then(() => {
 		loadSettings();
 		app.setLoginItemSettings({openAtLogin: settings.launchOnStartup});
+		createSplashWindow();
 		createMainWindow();
 		createTray();
 
@@ -393,6 +592,10 @@ if (!gotLock) {
 	app.on('before-quit', () => {
 		isQuitting = true;
 		globalShortcut.unregisterAll();
+		if (splashSafetyTimer) {
+			clearTimeout(splashSafetyTimer);
+			splashSafetyTimer = null;
+		}
 		dismissIncomingCallWindow();
 	});
 

@@ -433,8 +433,8 @@
 	background-color: var(--media-hud-surface-bg);
 	border: 0.0625rem solid var(--media-hud-surface-border);
 	box-shadow: var(--media-hud-shadow);
-	backdrop-filter: blur(2.25rem);
-	-webkit-backdrop-filter: blur(2.25rem);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
 	pointer-events: auto;
 }
 
@@ -585,8 +585,8 @@
 	background-color: var(--media-hud-surface-bg);
 	border: 0.0625rem solid var(--media-hud-surface-border);
 	box-shadow: var(--media-hud-shadow);
-	backdrop-filter: blur(2.25rem);
-	-webkit-backdrop-filter: blur(2.25rem);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
 	color: var(--media-hud-color-muted, rgb(255 255 255 / 0.72));
 	cursor: pointer;
 	transition:

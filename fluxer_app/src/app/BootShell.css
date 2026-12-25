@@ -15,7 +15,12 @@ html.allow-transparency #fluxer-boot-shell {
 	background: transparent;
 }
 html.is-standalone #fluxer-boot-shell {
-	padding-top: env(safe-area-inset-top);
+	padding-top: env(safe-area-inset-top, 0px);
+}
+@media (hover: none) and (pointer: coarse) {
+	#fluxer-boot-shell {
+		padding-top: env(safe-area-inset-top, 0px);
+	}
 }
 .fluxer-boot-app {
 	--layout-user-area-overlay-height: 0px;
@@ -46,7 +51,7 @@ html.platform-native .fluxer-boot-app {
 	);
 }
 #fluxer-boot-shell[data-bottom-nav='1'] .fluxer-boot-app {
-	--layout-mobile-bottom-nav-reserved-height: var(--mobile-bottom-nav-height);
+	--layout-mobile-bottom-nav-reserved-height: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
 }
 .fluxer-boot-block {
 	background-color: var(--background-modifier-accent);

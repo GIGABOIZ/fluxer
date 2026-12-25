@@ -17,7 +17,13 @@
 }
 
 :global(html.is-standalone:not(.auth-page)) :local(.appContainer) {
-	padding-top: env(safe-area-inset-top);
+	padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (hover: none) and (pointer: coarse) {
+	:global(html:not(.auth-page)) :local(.appContainer) {
+		padding-top: env(safe-area-inset-top, 0px);
+	}
 }
 
 :global(html) :local(.overlayScope) {

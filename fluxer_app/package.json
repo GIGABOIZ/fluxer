@@ -40,15 +40,13 @@
 		"wasm:codegen": "node scripts/ensure-wasm.mjs"
 	},
 	"browserslist": [
-		"chrome >= 47",
-		"edge >= 12",
-		"firefox >= 44",
-		"safari >= 9",
-		"ios >= 9",
+		"chrome >= 90",
+		"edge >= 90",
+		"firefox >= 90",
+		"safari >= 15",
+		"ios >= 15",
 		"last 2 versions",
-		"not dead",
-		"> 0.2%",
-		"not op_mini all"
+		"not dead"
 	],
 	"dependencies": {
 		"@arborium/ada": "2.18.2",

@@ -16,8 +16,7 @@
 	height: var(--layout-header-height);
 	min-height: var(--layout-header-height);
 	border-bottom: 0.0625rem solid var(--user-area-divider-color);
-	background-color: color-mix(in srgb, var(--background-secondary) 84%, transparent);
-	backdrop-filter: blur(16px) saturate(135%);
+	background-color: color-mix(in srgb, var(--background-secondary) 94%, transparent);
 	padding: 0 var(--channel-header-padding-inline);
 	color: var(--channel-header-text-primary);
 }

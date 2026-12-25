@@ -15,10 +15,10 @@ export interface SyncLoadingState {
 	readonly error: string | null;
 }
 
-const MIN_DISPLAY_MS = 1800;
-const SLOW_CONNECTION_MS = 6500;
-const AUTO_DISMISS_SAFETY_MS = 18000;
-const EXIT_TRANSITION_MS = 340;
+const MIN_DISPLAY_MS = 0;
+const SLOW_CONNECTION_MS = 4500;
+const AUTO_DISMISS_SAFETY_MS = 10000;
+const EXIT_TRANSITION_MS = 160;
 
 export function SyncLoadingScreen({
 	state,

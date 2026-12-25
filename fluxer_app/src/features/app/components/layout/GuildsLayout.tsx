@@ -2192,7 +2192,6 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 		mobileLayout.enabled &&
 		(location.pathname === Routes.ME ||
 			location.pathname === Routes.FAVORITES ||
-			Routes.isDiscoverRoute(location.pathname) ||
 			location.pathname === Routes.NOTIFICATIONS ||
 			location.pathname === Routes.YOU ||
 			(Routes.isGuildChannelRoute(location.pathname) && location.pathname.split('/').length === 3));
