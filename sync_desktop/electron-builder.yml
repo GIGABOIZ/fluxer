@@ -1,0 +1,40 @@
+appId: cv.synchat.desktop
+productName: SYNC
+copyright: Copyright © 2026 GIGABOIZ
+directories:
+  output: ../release/windows
+  buildResources: build
+files:
+  - src/**/*
+  - build/icon.ico
+  - build/icon.png
+  - build/tray.png
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SYNC
+  runAfterFinish: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
+  include: build/installer.nsh
+  artifactName: SYNC-Setup-${version}.exe
+portable:
+  artifactName: SYNC-Portable-${version}.exe

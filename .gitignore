@@ -46,6 +46,10 @@
 /desktop-modules/
 /upload_staging/
 **/.sync_data/
+/release/windows/*.exe
+/release/windows/*.blockmap
+/release/windows/win-unpacked/
+/release/android/*.apk
 
 
 **/.idea/

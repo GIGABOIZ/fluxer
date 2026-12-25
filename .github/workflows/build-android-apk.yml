@@ -1,0 +1,65 @@
+name: Build SYNC Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'sync_android/**'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Capacitor dependencies
+        working-directory: sync_android
+        run: npm install
+
+      - name: Generate Android project and apply SYNC overlays
+        working-directory: sync_android
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          npx cap add android
+          cp android-overlays/MainActivity.java android/app/src/main/java/cv/synchat/app/MainActivity.java
+          cp android-overlays/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            cp icon-512.png "android/app/src/main/res/$dir/ic_launcher.png"
+            cp icon-512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            cp icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+          done
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: sync_android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
+
+      - name: Upload SYNC Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-android-debug-apk
+          path: |
+            sync_android/android/app/build/outputs/apk/debug/app-debug.apk
+            sync_android/android/app/build/outputs/apk/debug/SHA256SUMS.txt

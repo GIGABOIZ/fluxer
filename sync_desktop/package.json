@@ -1,0 +1,14 @@
+{
+  "name": "sync-desktop",
+  "version": "1.0.0",
+  "description": "SYNC Desktop — Fast, private communication for communities, friends, and gamers.",
+  "author": "GIGABOIZ <teamgigaboiz@gmail.com>",
+  "homepage": "https://app.synchat.cv",
+  "license": "AGPL-3.0-or-later",
+  "main": "src/main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --config electron-builder.yml"
+  }
+}
