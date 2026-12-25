@@ -885,6 +885,10 @@ export class SyncRuntime {
 					return json(
 						await service.updateConfig(
 							{
+								adsEnabled:
+									typeof (body.ads_enabled ?? body.adsEnabled) === 'boolean'
+										? Boolean(body.ads_enabled ?? body.adsEnabled)
+										: undefined,
 								adRewardAmount: Number(body.ad_reward_amount ?? body.adRewardAmount),
 								dailyEarnLimit: Number(body.daily_earn_limit ?? body.dailyEarnLimit),
 								hourlyAdLimit: Number(body.hourly_ad_limit ?? body.hourlyAdLimit),

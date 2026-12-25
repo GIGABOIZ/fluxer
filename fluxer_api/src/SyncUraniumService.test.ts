@@ -20,6 +20,7 @@ function createMemoryPersistence(): SyncUraniumPersistence {
 					state: {
 						version: 1,
 						config: {
+							adsEnabled: true,
 							adRewardAmount: 25,
 							dailyEarnLimit: 100,
 							hourlyAdLimit: 2,
@@ -176,6 +177,12 @@ describe('SyncUraniumService', () => {
 
 		// Admin negative balance protection
 		await expect(service.adminAdjustBalance('1001', -100, 'Too large debit', 'owner')).rejects.toThrow(UraniumError);
+	});
+
+	it('blocks rewarded ads immediately when disabled by admin', async () => {
+		const service = new SyncUraniumService(createMemoryPersistence());
+		await service.updateConfig({adsEnabled: false}, 'admin');
+		await expect(service.startAdSession('1001')).rejects.toThrow(UraniumError);
 	});
 
 	it('verifies HMAC-SHA256 webhook signatures securely', () => {

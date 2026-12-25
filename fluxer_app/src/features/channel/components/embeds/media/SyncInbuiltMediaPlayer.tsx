@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as Modal from '@app/features/app/components/dialogs/Modal';
+import ActiveMediaCoordinator from '@app/features/channel/components/embeds/media/ActiveMediaCoordinator';
 import styles from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer.module.css';
 import {
+	checkBrowserVideoSupport,
 	detectAspectRatioPreset,
 	extractYouTubeVideoInfo,
 	formatVideoTime,
 	getAspectRatioCssValue,
 	getVideoFormatLabel,
+	type SocialVideoEmbedInfo,
 	type VideoAspectPreset,
 	type YouTubeVideoInfo,
 } from '@app/features/channel/components/embeds/media/SyncMediaUrlUtils';
@@ -19,6 +22,7 @@ import {
 	ArrowsOutIcon,
 	ArrowsOutSimpleIcon,
 	ArrowSquareOutIcon,
+	ClosedCaptioningIcon,
 	DownloadSimpleIcon,
 	PauseIcon,
 	PictureInPictureIcon,
@@ -28,9 +32,10 @@ import {
 	WarningCircleIcon,
 	XIcon,
 } from '@phosphor-icons/react';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 
 const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2] as const;
+const STALL_TIMEOUT_MS = 12_000;
 const ASPECT_PRESETS: ReadonlyArray<{id: VideoAspectPreset; label: string; title: string}> = [
 	{id: 'auto', label: 'Auto', title: 'Match video natural ratio'},
 	{id: '9:16', label: '9:16', title: 'Vertical portrait (9:16)'},
@@ -50,20 +55,58 @@ function safeFilenameFromSrc(src: string, fallback?: string): string {
 	return 'video';
 }
 
-function getSafeVideoErrorMessage(video: HTMLVideoElement | null, formatLabel: string): string {
+function isSafeHttpUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url, 'https://placeholder.local');
+		return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+	} catch {
+		return false;
+	}
+}
+
+function getSafeVideoErrorMessage(video: HTMLVideoElement | null, formatLabel: string, contentType?: string): string {
 	const code = video?.error?.code;
+	const support = checkBrowserVideoSupport(formatLabel, contentType);
 	if (code === 4) {
-		return formatLabel === 'MKV' || formatLabel === 'MOV'
-			? `This browser can't natively decode this ${formatLabel} codec (common with HEVC, AC3, or DTS). Download or open it externally to play.`
-			: `This video format or source isn't supported by your browser.`;
+		if (support.hint) return support.hint;
+		return `This browser can't natively decode this ${formatLabel} video (common with HEVC, AC3, or DTS). Convert to H.264 MP4/WebM or download to open externally.`;
 	}
 	if (code === 3) {
-		return `Playback ran into a decoding error for this ${formatLabel} file.`;
+		return `Playback hit a decoding error for this ${formatLabel} file.`;
 	}
 	if (code === 2) {
-		return 'Network error while loading the video. Check your connection and retry.';
+		return 'Network interrupted while loading the video. Check your connection and click Retry.';
 	}
 	return `Unable to play this ${formatLabel} video inline.`;
+}
+
+function computeBufferedPercentAtTime(video: HTMLVideoElement, currentTime: number): number {
+	const {buffered, duration} = video;
+	if (!Number.isFinite(duration) || duration <= 0 || buffered.length === 0) return 0;
+	try {
+		for (let i = 0; i < buffered.length; i += 1) {
+			const start = buffered.start(i);
+			const end = buffered.end(i);
+			if (currentTime >= start - 0.25 && currentTime <= end + 0.25) {
+				return Math.max(0, Math.min(100, (end / duration) * 100));
+			}
+		}
+		const fallbackEnd = buffered.end(buffered.length - 1);
+		return Number.isFinite(fallbackEnd) ? Math.max(0, Math.min(100, (fallbackEnd / duration) * 100)) : 0;
+	} catch {
+		return 0;
+	}
+}
+
+function releaseVideoElement(video: HTMLVideoElement | null): void {
+	if (!video) return;
+	try {
+		video.pause();
+		video.removeAttribute('src');
+		video.load();
+	} catch {
+		// Ignore cleanup error
+	}
 }
 
 interface PlayerErrorBoundaryState {
@@ -74,7 +117,7 @@ class VideoPlayerErrorBoundary extends React.Component<
 	{src: string; title: string; children: React.ReactNode},
 	PlayerErrorBoundaryState
 > {
-	state: PlayerErrorBoundaryState = {hasError: false};
+	override state: PlayerErrorBoundaryState = {hasError: false};
 
 	static getDerivedStateFromError(): PlayerErrorBoundaryState {
 		return {hasError: true};
@@ -92,20 +135,11 @@ class VideoPlayerErrorBoundary extends React.Component<
 					<div className={styles.errorTitle}>Video player hit an error</div>
 					<p className={styles.errorText}>Try reloading the player or open {this.props.title} in a new tab.</p>
 					<div className={styles.errorActions}>
-						<button
-							type="button"
-							className={styles.iconBtn}
-							onClick={() => this.setState({hasError: false})}
-						>
+						<button type="button" className={styles.iconBtn} onClick={() => this.setState({hasError: false})}>
 							<ArrowClockwiseIcon size={14} weight="bold" />
 							<span>Retry</span>
 						</button>
-						<a
-							href={this.props.src}
-							target="_blank"
-							rel="noopener noreferrer"
-							className={styles.iconBtn}
-						>
+						<a href={this.props.src} target="_blank" rel="noopener noreferrer" className={styles.iconBtn}>
 							<ArrowSquareOutIcon size={14} weight="bold" />
 							<span>Open</span>
 						</a>
@@ -140,13 +174,20 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	isModal = false,
 	onClose,
 }) => {
+	const playerId = useId();
+	const cardRef = useRef<HTMLDivElement | null>(null);
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
+	const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	const displayTitle = useMemo(() => safeFilenameFromSrc(src, title || filename), [src, title, filename]);
 	const formatLabel = useMemo(
 		() => getVideoFormatLabel(src, filename || title, contentType),
 		[src, filename, title, contentType],
+	);
+	const formatSupport = useMemo(
+		() => checkBrowserVideoSupport(formatLabel, contentType),
+		[formatLabel, contentType],
 	);
 
 	const [aspectPreset, setAspectPreset] = useState<VideoAspectPreset>('auto');
@@ -158,6 +199,8 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [isBuffering, setIsBuffering] = useState(false);
 	const [hasLoadedMetadata, setHasLoadedMetadata] = useState(false);
+	const [hasCaptions, setHasCaptions] = useState(false);
+	const [captionsEnabled, setCaptionsEnabled] = useState(false);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [duration, setDuration] = useState(0);
 	const [bufferedPct, setBufferedPct] = useState(0);
@@ -168,8 +211,30 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [reloadKey, setReloadKey] = useState(0);
 
+	const clearStallTimer = useCallback(() => {
+		if (stallTimerRef.current) {
+			clearTimeout(stallTimerRef.current);
+			stallTimerRef.current = null;
+		}
+	}, []);
+
+	// Register with single-active media coordinator
+	useEffect(() => {
+		return ActiveMediaCoordinator.register(playerId, () => {
+			const el = videoRef.current;
+			if (el && !el.paused) {
+				try {
+					el.pause();
+				} catch {
+					// Ignore
+				}
+			}
+		});
+	}, [playerId]);
+
 	// Reset playback state when source changes
 	useEffect(() => {
+		clearStallTimer();
 		setErrorMessage(null);
 		setCurrentTime(0);
 		setDuration(0);
@@ -177,25 +242,22 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		setIsPlaying(false);
 		setIsBuffering(false);
 		setHasLoadedMetadata(false);
+		setHasCaptions(false);
+		setCaptionsEnabled(false);
 		setNaturalSize({
 			width: Number.isFinite(initialWidth) && initialWidth > 0 ? initialWidth : 0,
 			height: Number.isFinite(initialHeight) && initialHeight > 0 ? initialHeight : 0,
 		});
-	}, [src, initialWidth, initialHeight]);
+	}, [src, initialWidth, initialHeight, clearStallTimer]);
 
-	// Pause video cleanly on unmount to avoid leaking audio in background
+	// Release media buffers and stop network streams cleanly on unmount
 	useEffect(() => {
 		return () => {
-			const el = videoRef.current;
-			if (el) {
-				try {
-					el.pause();
-				} catch {
-					// Ignore media cleanup error
-				}
-			}
+			clearStallTimer();
+			ActiveMediaCoordinator.release(playerId);
+			releaseVideoElement(videoRef.current);
 		};
-	}, []);
+	}, [clearStallTimer, playerId]);
 
 	// Sync fullscreen indicator safely
 	useEffect(() => {
@@ -228,13 +290,30 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		const el = videoRef.current;
 		if (!el || errorMessage) return;
 		if (el.paused || el.ended) {
+			ActiveMediaCoordinator.claim(playerId);
 			void el.play().catch(() => {
-				// Autoplay or codec rejection handled by onError / user gesture retry
+				// Autoplay or codec rejection handled cleanly
 			});
 		} else {
 			el.pause();
 		}
-	}, [errorMessage]);
+	}, [errorMessage, playerId]);
+
+	const seekBy = useCallback(
+		(deltaSeconds: number) => {
+			const el = videoRef.current;
+			if (!el || !Number.isFinite(duration) || duration <= 0) return;
+			const next = Math.max(0, Math.min(duration, el.currentTime + deltaSeconds));
+			try {
+				el.currentTime = next;
+				setCurrentTime(next);
+				setBufferedPct(computeBufferedPercentAtTime(el, next));
+			} catch {
+				// Ignore unseekable stream
+			}
+		},
+		[duration],
+	);
 
 	const handleSeek = useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>) => {
@@ -245,6 +324,7 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 			try {
 				el.currentTime = clamped;
 				setCurrentTime(clamped);
+				setBufferedPct(computeBufferedPercentAtTime(el, clamped));
 			} catch {
 				// Ignore unseekable streams
 			}
@@ -277,6 +357,18 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		setIsMuted(clamped === 0);
 	}, []);
 
+	const adjustVolume = useCallback((delta: number) => {
+		const el = videoRef.current;
+		const current = el ? (el.muted ? 0 : el.volume) : volume;
+		const next = Math.max(0, Math.min(1, Number((current + delta).toFixed(2))));
+		setVolume(next);
+		setIsMuted(next === 0);
+		if (el) {
+			el.volume = next;
+			el.muted = next === 0;
+		}
+	}, [volume]);
+
 	const cycleSpeed = useCallback(() => {
 		const nextIdx = (rateIndex + 1) % PLAYBACK_RATES.length;
 		setRateIndex(nextIdx);
@@ -289,6 +381,16 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		}
 	}, [rateIndex]);
 
+	const toggleCaptions = useCallback(() => {
+		const el = videoRef.current;
+		if (!el || el.textTracks.length === 0) return;
+		const next = !captionsEnabled;
+		for (let i = 0; i < el.textTracks.length; i += 1) {
+			el.textTracks[i]!.mode = next ? 'showing' : 'hidden';
+		}
+		setCaptionsEnabled(next);
+	}, [captionsEnabled]);
+
 	const togglePip = useCallback(async () => {
 		const el = videoRef.current;
 		if (!el || typeof document === 'undefined') return;
@@ -299,7 +401,7 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 				await el.requestPictureInPicture();
 			}
 		} catch {
-			// PiP unsupported or blocked — silently skip
+			// PiP unsupported or blocked
 		}
 	}, []);
 
@@ -320,9 +422,60 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		}
 	}, []);
 
+	const handleKeyDown = useCallback(
+		(event: React.KeyboardEvent<HTMLDivElement>) => {
+			const tag = (event.target as HTMLElement | null)?.tagName;
+			if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+			const key = event.key.toLowerCase();
+			if (key === ' ' || key === 'k') {
+				event.preventDefault();
+				togglePlay();
+			} else if (key === 'arrowleft') {
+				event.preventDefault();
+				seekBy(-5);
+			} else if (key === 'arrowright') {
+				event.preventDefault();
+				seekBy(5);
+			} else if (key === 'j') {
+				event.preventDefault();
+				seekBy(-10);
+			} else if (key === 'l') {
+				event.preventDefault();
+				seekBy(10);
+			} else if (key === 'arrowup') {
+				event.preventDefault();
+				adjustVolume(0.1);
+			} else if (key === 'arrowdown') {
+				event.preventDefault();
+				adjustVolume(-0.1);
+			} else if (key === 'm') {
+				event.preventDefault();
+				toggleMute();
+			} else if (key === 'f') {
+				event.preventDefault();
+				void toggleFullscreen();
+			} else if (key === 'home' && videoRef.current) {
+				event.preventDefault();
+				videoRef.current.currentTime = 0;
+				setCurrentTime(0);
+			} else if (key === 'end' && videoRef.current && duration > 0) {
+				event.preventDefault();
+				videoRef.current.currentTime = duration;
+				setCurrentTime(duration);
+			} else if (/^[0-9]$/.test(key) && videoRef.current && duration > 0) {
+				event.preventDefault();
+				const pct = Number.parseInt(key, 10) / 10;
+				videoRef.current.currentTime = duration * pct;
+				setCurrentTime(duration * pct);
+			}
+		},
+		[adjustVolume, duration, seekBy, toggleFullscreen, toggleMute, togglePlay],
+	);
+
 	const handleLoadedMetadata = useCallback(() => {
 		const el = videoRef.current;
 		if (!el) return;
+		clearStallTimer();
 		setHasLoadedMetadata(true);
 		setErrorMessage(null);
 		if (Number.isFinite(el.duration) && el.duration > 0) {
@@ -331,29 +484,36 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 		if (Number.isFinite(el.videoWidth) && el.videoWidth > 0 && Number.isFinite(el.videoHeight) && el.videoHeight > 0) {
 			setNaturalSize({width: el.videoWidth, height: el.videoHeight});
 		}
+		setHasCaptions(el.textTracks.length > 0);
 		el.volume = volume;
 		el.muted = isMuted;
 		el.playbackRate = PLAYBACK_RATES[rateIndex];
-	}, [volume, isMuted, rateIndex]);
+	}, [clearStallTimer, volume, isMuted, rateIndex]);
 
 	const handleProgress = useCallback(() => {
 		const el = videoRef.current;
-		if (!el || !Number.isFinite(el.duration) || el.duration <= 0 || el.buffered.length === 0) return;
-		try {
-			const end = el.buffered.end(el.buffered.length - 1);
-			if (Number.isFinite(end)) {
-				setBufferedPct(Math.max(0, Math.min(100, (end / el.duration) * 100)));
-			}
-		} catch {
-			// Ignore transient TimeRanges error
-		}
+		if (!el) return;
+		setBufferedPct(computeBufferedPercentAtTime(el, el.currentTime));
 	}, []);
 
+	const armStallWatchdog = useCallback(() => {
+		clearStallTimer();
+		setIsBuffering(true);
+		stallTimerRef.current = setTimeout(() => {
+			if (videoRef.current && !videoRef.current.paused && videoRef.current.readyState < 3) {
+				setErrorMessage('Stream stalled due to a slow or interrupted network connection. Click Retry to recover.');
+				setIsBuffering(false);
+				setIsPlaying(false);
+			}
+		}, STALL_TIMEOUT_MS);
+	}, [clearStallTimer]);
+
 	const handleRetry = useCallback(() => {
+		clearStallTimer();
 		setErrorMessage(null);
 		setIsBuffering(true);
 		setReloadKey((k) => k + 1);
-	}, []);
+	}, [clearStallTimer]);
 
 	const canPip =
 		typeof document !== 'undefined' && Boolean((document as Document & {pictureInPictureEnabled?: boolean}).pictureInPictureEnabled);
@@ -378,7 +538,13 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	].join(' ');
 
 	return (
-		<div className={cardClassName} data-flx={isModal ? 'channel.embeds.sync-video-modal' : 'channel.embeds.sync-video-player'}>
+		<div
+			ref={cardRef}
+			className={cardClassName}
+			tabIndex={0}
+			onKeyDown={handleKeyDown}
+			data-flx={isModal ? 'channel.embeds.sync-video-modal' : 'channel.embeds.sync-video-player'}
+		>
 			<div className={isModal ? 'syncMediaModalHeader' : 'syncInlineMediaTopBar'}>
 				<div className="syncMediaModalTitle">
 					<span className="syncMediaVideoPill">{formatLabel}</span>
@@ -391,22 +557,21 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 						<button
 							type="button"
 							className="syncMediaBtn"
-							onClick={() => openSyncVideoModal(src, displayTitle, filename, contentType, naturalSize.width, naturalSize.height)}
+							onClick={() => {
+								ActiveMediaCoordinator.pauseAll();
+								openSyncVideoModal(src, displayTitle, filename, contentType, naturalSize.width, naturalSize.height);
+							}}
 							title="Open in SYNC Theater Player"
 						>
 							<ArrowsOutSimpleIcon size={14} />
 							<span>Theater</span>
 						</button>
 					) : null}
-					<a
-						href={src}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="syncMediaBtn"
-						title="Open video in new tab"
-					>
-						<ArrowSquareOutIcon size={14} />
-					</a>
+					{isSafeHttpUrl(src) ? (
+						<a href={src} target="_blank" rel="noopener noreferrer" className="syncMediaBtn" title="Open video in new tab">
+							<ArrowSquareOutIcon size={14} />
+						</a>
+					) : null}
 					{isModal && onClose ? (
 						<button type="button" className="syncMediaBtn" onClick={onClose} aria-label="Close video player">
 							<XIcon size={16} />
@@ -414,6 +579,12 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 					) : null}
 				</div>
 			</div>
+
+			{!formatSupport.likelySupported && !errorMessage ? (
+				<div className={styles.errorText} style={{padding: '0.35rem 0.75rem', fontSize: '0.72rem', color: '#ffe07d'}}>
+					{formatSupport.hint}
+				</div>
+			) : null}
 
 			<div className={styles.ratioBar} role="group" aria-label="Video aspect ratio">
 				{ASPECT_PRESETS.map((preset) => (
@@ -439,17 +610,11 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 				</button>
 				<span className={styles.ratioSpacer} />
 				<span className={styles.metaTag}>
-					{naturalSize.width > 0 && naturalSize.height > 0
-						? `${naturalSize.width}x${naturalSize.height}`
-						: resolvedPreset}
+					{naturalSize.width > 0 && naturalSize.height > 0 ? `${naturalSize.width}x${naturalSize.height}` : resolvedPreset}
 				</span>
 			</div>
 
-			<div
-				ref={stageRef}
-				className={stageClassName}
-				style={{aspectRatio: stageAspectRatio}}
-			>
+			<div ref={stageRef} className={stageClassName} style={{aspectRatio: stageAspectRatio}}>
 				{errorMessage ? (
 					<div className={styles.errorBox}>
 						<WarningCircleIcon size={28} weight="duotone" color="#fb7185" />
@@ -488,22 +653,42 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 								if (typeof d === 'number' && Number.isFinite(d) && d > 0) setDuration(d);
 							}}
 							onTimeUpdate={() => {
-								const t = videoRef.current?.currentTime;
-								if (typeof t === 'number' && Number.isFinite(t) && t >= 0) setCurrentTime(t);
+								const el = videoRef.current;
+								if (!el) return;
+								if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
+									setCurrentTime(el.currentTime);
+									setBufferedPct(computeBufferedPercentAtTime(el, el.currentTime));
+								}
 							}}
 							onProgress={handleProgress}
 							onPlay={() => {
+								ActiveMediaCoordinator.claim(playerId);
 								setIsPlaying(true);
 								setIsBuffering(false);
+								clearStallTimer();
 							}}
-							onPause={() => setIsPlaying(false)}
-							onEnded={() => setIsPlaying(false)}
-							onWaiting={() => setIsBuffering(true)}
-							onCanPlay={() => setIsBuffering(false)}
+							onPause={() => {
+								setIsPlaying(false);
+								clearStallTimer();
+								ActiveMediaCoordinator.release(playerId);
+							}}
+							onEnded={() => {
+								setIsPlaying(false);
+								clearStallTimer();
+								ActiveMediaCoordinator.release(playerId);
+							}}
+							onWaiting={armStallWatchdog}
+							onStalled={armStallWatchdog}
+							onCanPlay={() => {
+								setIsBuffering(false);
+								clearStallTimer();
+							}}
 							onError={() => {
+								clearStallTimer();
 								setIsBuffering(false);
 								setIsPlaying(false);
-								setErrorMessage(getSafeVideoErrorMessage(videoRef.current, formatLabel));
+								ActiveMediaCoordinator.release(playerId);
+								setErrorMessage(getSafeVideoErrorMessage(videoRef.current, formatLabel, contentType));
 							}}
 						/>
 						{!isPlaying && !isBuffering ? (
@@ -547,7 +732,7 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 								className={styles.iconBtn}
 								onClick={togglePlay}
 								aria-label={isPlaying ? 'Pause' : 'Play'}
-								title={isPlaying ? 'Pause' : 'Play'}
+								title={isPlaying ? 'Pause (Space/K)' : 'Play (Space/K)'}
 							>
 								{isPlaying ? <PauseIcon size={14} weight="fill" /> : <PlayIcon size={14} weight="fill" />}
 							</button>
@@ -556,13 +741,9 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 								className={styles.iconBtn}
 								onClick={toggleMute}
 								aria-label={isMuted ? 'Unmute' : 'Mute'}
-								title={isMuted ? 'Unmute' : 'Mute'}
+								title={isMuted ? 'Unmute (M)' : 'Mute (M)'}
 							>
-								{isMuted || volume === 0 ? (
-									<SpeakerXIcon size={14} weight="fill" />
-								) : (
-									<SpeakerHighIcon size={14} weight="fill" />
-								)}
+								{isMuted || volume === 0 ? <SpeakerXIcon size={14} weight="fill" /> : <SpeakerHighIcon size={14} weight="fill" />}
 							</button>
 							<input
 								type="range"
@@ -583,6 +764,18 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 							<button type="button" className={styles.iconBtn} onClick={cycleSpeed} title="Playback speed">
 								{PLAYBACK_RATES[rateIndex]}x
 							</button>
+							{hasCaptions ? (
+								<button
+									type="button"
+									className={styles.iconBtn}
+									onClick={toggleCaptions}
+									aria-label="Toggle captions"
+									aria-pressed={captionsEnabled}
+									title="Captions"
+								>
+									<ClosedCaptioningIcon size={14} weight={captionsEnabled ? 'fill' : 'bold'} />
+								</button>
+							) : null}
 							{canPip ? (
 								<button
 									type="button"
@@ -594,13 +787,7 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 									<PictureInPictureIcon size={14} weight="bold" />
 								</button>
 							) : null}
-							<a
-								href={src}
-								download={displayTitle}
-								className={styles.iconBtn}
-								aria-label="Download video"
-								title="Download video"
-							>
+							<a href={src} download={displayTitle} className={styles.iconBtn} aria-label="Download video" title="Download video">
 								<DownloadSimpleIcon size={14} weight="bold" />
 							</a>
 							<button
@@ -608,13 +795,9 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 								className={styles.iconBtn}
 								onClick={() => void toggleFullscreen()}
 								aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-								title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+								title={isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
 							>
-								{isFullscreen ? (
-									<ArrowsInSimpleIcon size={14} weight="bold" />
-								) : (
-									<ArrowsOutIcon size={14} weight="bold" />
-								)}
+								{isFullscreen ? <ArrowsInSimpleIcon size={14} weight="bold" /> : <ArrowsOutIcon size={14} weight="bold" />}
 							</button>
 						</div>
 					</div>
@@ -624,9 +807,9 @@ const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	);
 };
 
-export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): boolean {
-	const info = typeof urlOrInfo === 'string' ? extractYouTubeVideoInfo(urlOrInfo) : urlOrInfo;
-	if (!info) return false;
+export function openSyncSocialVideoModal(info: SocialVideoEmbedInfo): boolean {
+	if (!isSafeHttpUrl(info.embedUrl) || !isSafeHttpUrl(info.canonicalUrl)) return false;
+	ActiveMediaCoordinator.pauseAll();
 	const handleClose = () => {
 		ModalCommands.pop();
 	};
@@ -636,8 +819,10 @@ export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): bool
 				<div className="syncMediaModalCard">
 					<div className="syncMediaModalHeader">
 						<div className="syncMediaModalTitle">
-							<span className="syncMediaYouTubePill">YouTube</span>
-							<span>SYNC Inbuilt Player</span>
+							<span className="syncMediaYouTubePill" style={{background: info.accentColor, color: info.accentColor === '#ffffff' ? '#000' : '#fff'}}>
+								{info.platformLabel}
+							</span>
+							<span>SYNC Official Embed</span>
 						</div>
 						<div className="syncMediaModalActions">
 							<a
@@ -645,10 +830,10 @@ export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): bool
 								target="_blank"
 								rel="noopener noreferrer"
 								className="syncMediaBtn"
-								title="Open on YouTube"
+								title={`Open on ${info.platformLabel}`}
 							>
 								<ArrowSquareOutIcon size={16} />
-								<span>Open</span>
+								<span>Open Original</span>
 							</a>
 							<button type="button" className="syncMediaBtn" onClick={handleClose} aria-label="Close player">
 								<XIcon size={16} />
@@ -656,11 +841,12 @@ export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): bool
 						</div>
 					</div>
 					<div className="syncMediaModalBody">
-						<div className="syncMediaAspect16x9">
+						<div className="syncMediaAspect16x9" style={{aspectRatio: info.aspectRatio}}>
 							<iframe
 								src={info.embedUrl}
-								title="SYNC YouTube Player"
+								title={`${info.platformLabel} Player`}
 								allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+								sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
 								allowFullScreen
 								referrerPolicy="strict-origin-when-cross-origin"
 								className="syncMediaIframe"
@@ -674,6 +860,21 @@ export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): bool
 	return true;
 }
 
+export function openSyncYouTubeModal(urlOrInfo: string | YouTubeVideoInfo): boolean {
+	const info = typeof urlOrInfo === 'string' ? extractYouTubeVideoInfo(urlOrInfo) : urlOrInfo;
+	if (!info) return false;
+	return openSyncSocialVideoModal({
+		platform: 'youtube',
+		platformLabel: 'YouTube',
+		accentColor: '#ff0033',
+		id: info.videoId,
+		canonicalUrl: info.canonicalUrl,
+		embedUrl: info.embedUrl,
+		thumbnailUrl: info.thumbnailUrl,
+		aspectRatio: '16 / 9',
+	});
+}
+
 export function openSyncVideoModal(
 	src: string,
 	title?: string,
@@ -682,7 +883,8 @@ export function openSyncVideoModal(
 	initialWidth?: number,
 	initialHeight?: number,
 ): void {
-	if (!src) return;
+	if (!src || !isSafeHttpUrl(src)) return;
+	ActiveMediaCoordinator.pauseAll();
 	const handleClose = () => {
 		ModalCommands.pop();
 	};
@@ -707,21 +909,40 @@ export function openSyncVideoModal(
 	);
 }
 
-export const SyncInbuiltYouTubeEmbed: React.FC<{info: YouTubeVideoInfo}> = ({info}) => {
+export const SyncSocialVideoEmbed: React.FC<{info: SocialVideoEmbedInfo}> = ({info}) => {
+	const embedId = useId();
 	const [playingInline, setPlayingInline] = useState(false);
 
+	useEffect(() => {
+		return ActiveMediaCoordinator.register(embedId, () => {
+			setPlayingInline(false);
+		});
+	}, [embedId]);
+
+	const handlePlayInline = () => {
+		ActiveMediaCoordinator.claim(embedId);
+		setPlayingInline(true);
+	};
+
+	if (!isSafeHttpUrl(info.embedUrl) || !isSafeHttpUrl(info.canonicalUrl)) return null;
+
 	return (
-		<div className="syncInlineMediaCard" data-flx="channel.embeds.sync-youtube-player">
+		<div className="syncInlineMediaCard" data-flx={`channel.embeds.sync-${info.platform}-player`}>
 			<div className="syncInlineMediaTopBar">
 				<div className="syncMediaModalTitle">
-					<span className="syncMediaYouTubePill">YouTube</span>
-					<span className="syncMediaTitleText">SYNC Player</span>
+					<span
+						className="syncMediaYouTubePill"
+						style={{background: info.accentColor, color: info.accentColor === '#ffffff' ? '#000' : '#fff'}}
+					>
+						{info.platformLabel}
+					</span>
+					<span className="syncMediaTitleText">Official Embed</span>
 				</div>
 				<div className="syncMediaModalActions">
 					<button
 						type="button"
 						className="syncMediaBtn"
-						onClick={() => openSyncYouTubeModal(info)}
+						onClick={() => openSyncSocialVideoModal(info)}
 						title="Open in SYNC Theater Player"
 					>
 						<ArrowsOutSimpleIcon size={14} />
@@ -732,18 +953,20 @@ export const SyncInbuiltYouTubeEmbed: React.FC<{info: YouTubeVideoInfo}> = ({inf
 						target="_blank"
 						rel="noopener noreferrer"
 						className="syncMediaBtn"
-						title="Open on YouTube"
+						title={`Open original on ${info.platformLabel}`}
 					>
 						<ArrowSquareOutIcon size={14} />
 					</a>
 				</div>
 			</div>
-			<div className="syncMediaAspect16x9">
+			<div className="syncMediaAspect16x9" style={{aspectRatio: info.aspectRatio, maxWidth: info.isVertical ? '340px' : undefined}}>
 				{playingInline ? (
 					<iframe
 						src={info.embedUrl}
-						title="SYNC YouTube Player"
+						title={`${info.platformLabel} Player`}
+						loading="lazy"
 						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+						sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
 						allowFullScreen
 						referrerPolicy="strict-origin-when-cross-origin"
 						className="syncMediaIframe"
@@ -752,19 +975,69 @@ export const SyncInbuiltYouTubeEmbed: React.FC<{info: YouTubeVideoInfo}> = ({inf
 					<button
 						type="button"
 						className="syncMediaPosterBtn"
-						onClick={() => setPlayingInline(true)}
-						aria-label="Play YouTube video in SYNC"
+						onClick={handlePlayInline}
+						aria-label={`Load ${info.platformLabel} embed`}
 					>
-						<img src={info.thumbnailUrl} alt="YouTube thumbnail" className="syncMediaPosterImg" loading="lazy" />
+						{info.thumbnailUrl ? (
+							<img
+								src={info.thumbnailUrl}
+								alt={`${info.platformLabel} preview`}
+								className="syncMediaPosterImg"
+								loading="lazy"
+							/>
+						) : (
+							<div
+								style={{
+									position: 'absolute',
+									inset: 0,
+									display: 'flex',
+									flexDirection: 'column',
+									alignItems: 'center',
+									justifyContent: 'center',
+									gap: '0.5rem',
+									background: 'linear-gradient(135deg, #0b0b0e 0%, #19191f 100%)',
+									color: 'rgba(255,255,255,0.82)',
+									padding: '1rem',
+									textAlign: 'center',
+									fontSize: '0.78rem',
+								}}
+							>
+								<strong style={{color: info.accentColor}}>{info.platformLabel}</strong>
+								<span>Click to load official embed</span>
+							</div>
+						)}
 						<span className="syncMediaPlayCircle">
 							<PlayIcon size={26} weight="fill" />
 						</span>
 					</button>
 				)}
 			</div>
+			{info.note ? (
+				<div style={{padding: '0.35rem 0.65rem', fontSize: '0.68rem', color: 'rgba(255,255,255,0.58)'}}>
+					{info.note}{' '}
+					<a href={info.canonicalUrl} target="_blank" rel="noopener noreferrer" style={{color: '#ffe600'}}>
+						Open original
+					</a>
+				</div>
+			) : null}
 		</div>
 	);
 };
+
+export const SyncInbuiltYouTubeEmbed: React.FC<{info: YouTubeVideoInfo}> = ({info}) => (
+	<SyncSocialVideoEmbed
+		info={{
+			platform: 'youtube',
+			platformLabel: 'YouTube',
+			accentColor: '#ff0033',
+			id: info.videoId,
+			canonicalUrl: info.canonicalUrl,
+			embedUrl: info.embedUrl,
+			thumbnailUrl: info.thumbnailUrl,
+			aspectRatio: '16 / 9',
+		}}
+	/>
+);
 
 export interface SyncInbuiltVideoEmbedProps {
 	src: string;
@@ -783,7 +1056,7 @@ export const SyncInbuiltVideoEmbed: React.FC<SyncInbuiltVideoEmbedProps> = ({
 	initialWidth,
 	initialHeight,
 }) => {
-	if (!src) return null;
+	if (!src || !isSafeHttpUrl(src)) return null;
 	return (
 		<VideoPlayerErrorBoundary src={src} title={safeFilenameFromSrc(src, title || filename)}>
 			<AdaptiveVideoCore

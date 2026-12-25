@@ -7,11 +7,11 @@ import {AttachmentMosaic} from '@app/features/channel/components/embeds/attachme
 import {Embed} from '@app/features/channel/components/embeds/ChannelEmbed';
 import {
 	SyncInbuiltVideoEmbed,
-	SyncInbuiltYouTubeEmbed,
+	SyncSocialVideoEmbed,
 } from '@app/features/channel/components/embeds/media/SyncInbuiltMediaPlayer';
 import {
 	extractDirectVideoUrlsFromText,
-	extractYouTubeUrlsFromText,
+	extractSocialVideoEmbedsFromText,
 } from '@app/features/channel/components/embeds/media/SyncMediaUrlUtils';
 import {GiftEmbed} from '@app/features/channel/components/GiftEmbed';
 import {InviteEmbed} from '@app/features/channel/components/InviteEmbed';
@@ -732,7 +732,9 @@ export const MessageAttachments = observer(() => {
 							embed.provider?.url &&
 							embed.provider.url.toLowerCase().includes('youtube.com'),
 					);
-					const ytItems = hasYouTubeEmbed ? [] : extractYouTubeUrlsFromText(message.content);
+					const socialItems = extractSocialVideoEmbedsFromText(message.content).filter(
+						(item) => !(hasYouTubeEmbed && item.platform === 'youtube'),
+					);
 					const embeddedVideoUrls = new Set(
 						message.embeds
 							.map((embed) => embed.video?.url ?? embed.url)
@@ -746,8 +748,8 @@ export const MessageAttachments = observer(() => {
 					);
 					return (
 						<>
-							{ytItems.map((yt) => (
-								<SyncInbuiltYouTubeEmbed key={`yt-${yt.videoId}`} info={yt} />
+							{socialItems.map((item) => (
+								<SyncSocialVideoEmbed key={`${item.platform}-${item.id}`} info={item} />
 							))}
 							{directVideos.map((videoUrl) => (
 								<SyncInbuiltVideoEmbed key={`vid-${videoUrl}`} src={videoUrl} />

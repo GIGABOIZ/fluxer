@@ -129,6 +129,7 @@ export interface SyncSuspiciousFlag {
 }
 
 export interface SyncUraniumConfig {
+	adsEnabled: boolean;
 	adRewardAmount: number;
 	dailyEarnLimit: number;
 	hourlyAdLimit: number;
@@ -163,6 +164,7 @@ export class UraniumError extends Error {
 }
 
 export const DEFAULT_URANIUM_CONFIG: SyncUraniumConfig = {
+	adsEnabled: true,
 	adRewardAmount: 25,
 	dailyEarnLimit: 250,
 	hourlyAdLimit: 4,
@@ -231,6 +233,7 @@ function normalizeState(raw: Partial<SyncUraniumState> | null | undefined): Sync
 	return {
 		version: typeof raw.version === 'number' ? raw.version : 1,
 		config: {
+			adsEnabled: typeof raw.config?.adsEnabled === 'boolean' ? raw.config.adsEnabled : DEFAULT_URANIUM_CONFIG.adsEnabled,
 			adRewardAmount: ensurePositiveInt(
 				raw.config?.adRewardAmount,
 				1,
@@ -512,6 +515,7 @@ export class SyncUraniumService {
 				updated_at: wallet.updatedAt,
 			},
 			earning: {
+				ads_enabled: state.config.adsEnabled,
 				reward_amount: state.config.adRewardAmount,
 				daily_limit: state.config.dailyEarnLimit,
 				daily_earned: wallet.dailyEarnedAmount,
@@ -738,6 +742,13 @@ export class SyncUraniumService {
 			);
 		}
 		return this.mutate((state) => {
+			if (!state.config.adsEnabled) {
+				throw new UraniumError(
+					'Rewarded advertisements are currently disabled by an administrator.',
+					503,
+					'ads_disabled',
+				);
+			}
 			const now = Date.now();
 			pruneAdSessions(state, now);
 			const wallet = getOrInitWallet(state, userId);
@@ -807,6 +818,13 @@ export class SyncUraniumService {
 			throw new UraniumError('provider_tx_id is required', 400, 'invalid_provider_tx');
 		}
 		return this.mutate((state) => {
+			if (!state.config.adsEnabled) {
+				throw new UraniumError(
+					'Rewarded advertisements are currently disabled by an administrator.',
+					503,
+					'ads_disabled',
+				);
+			}
 			const now = Date.now();
 			pruneAdSessions(state, now);
 			const session = state.adSessions[sessionId];
@@ -936,6 +954,7 @@ export class SyncUraniumService {
 	async updateConfig(patch: Partial<SyncUraniumConfig>, adminUsername: string) {
 		return this.mutate((state) => {
 			state.config = {
+				adsEnabled: typeof patch.adsEnabled === 'boolean' ? patch.adsEnabled : state.config.adsEnabled,
 				adRewardAmount: ensurePositiveInt(patch.adRewardAmount, 1, 100_000, state.config.adRewardAmount),
 				dailyEarnLimit: ensurePositiveInt(patch.dailyEarnLimit, 1, 1_000_000, state.config.dailyEarnLimit),
 				hourlyAdLimit: ensurePositiveInt(patch.hourlyAdLimit, 1, 100, state.config.hourlyAdLimit),

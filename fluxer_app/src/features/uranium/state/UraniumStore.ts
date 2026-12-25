@@ -24,6 +24,7 @@ export interface UraniumWalletSummary {
 }
 
 export interface UraniumEarningStatus {
+	ads_enabled?: boolean;
 	reward_amount: number;
 	daily_limit: number;
 	daily_earned: number;
@@ -81,6 +82,7 @@ export interface UraniumProfileData {
 
 export interface UraniumAdminOverview {
 	config: {
+		adsEnabled?: boolean;
 		adRewardAmount: number;
 		dailyEarnLimit: number;
 		hourlyAdLimit: number;
@@ -387,6 +389,7 @@ class UraniumStore {
 	}
 
 	async adminUpdateConfig(config: {
+		adsEnabled?: boolean;
 		adRewardAmount: number;
 		dailyEarnLimit: number;
 		hourlyAdLimit: number;

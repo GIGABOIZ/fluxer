@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {SyncAdVideoPlayer} from '@app/features/uranium/components/SyncAdVideoPlayer';
 import {UraniumIcon} from '@app/features/uranium/components/UraniumIcon';
 import styles from '@app/features/uranium/components/UraniumPage.module.css';
 import UraniumStore, {
@@ -58,6 +59,7 @@ export const UraniumPage: React.FC = observer(() => {
 	const [adBusy, setAdBusy] = useState(false);
 
 	// Admin form state
+	const [cfgAdsEnabled, setCfgAdsEnabled] = useState(true);
 	const [cfgReward, setCfgReward] = useState(25);
 	const [cfgDaily, setCfgDaily] = useState(250);
 	const [cfgHourly, setCfgHourly] = useState(4);
@@ -93,6 +95,7 @@ export const UraniumPage: React.FC = observer(() => {
 	useEffect(() => {
 		if (UraniumStore.adminOverview) {
 			const c = UraniumStore.adminOverview.config;
+			setCfgAdsEnabled(c.adsEnabled !== false);
 			setCfgReward(c.adRewardAmount);
 			setCfgDaily(c.dailyEarnLimit);
 			setCfgHourly(c.hourlyAdLimit);
@@ -333,6 +336,7 @@ export const UraniumPage: React.FC = observer(() => {
 										className={styles.btnPrimary}
 										disabled={
 											adBusy ||
+											UraniumStore.earning.ads_enabled === false ||
 											(!UraniumStore.earning.providerConfigured && !UraniumStore.earning.devAdsEnabled) ||
 											UraniumStore.earning.cooldown_remaining_seconds > 0 ||
 											UraniumStore.earning.hourly_remaining <= 0 ||
@@ -346,46 +350,17 @@ export const UraniumPage: React.FC = observer(() => {
 										Watching ads is completely optional and never restricts normal SYNC usage.
 									</span>
 								</div>
-							) : (
-								<div className={styles.panel}>
-									<strong>Rewarded Ad Session Active</strong>
-									<p className={styles.desc}>
-										Session <code>{activeAdSession.session_id}</code> &bull; Reward:{' '}
-										<strong>+{activeAdSession.reward_amount} U</strong> &bull; Mode:{' '}
-										<code>{activeAdSession.mode}</code>
-									</p>
-									{activeAdSession.mode === 'development' ? (
-										<div className={styles.rowFlex}>
-											<button
-												type="button"
-												className={styles.btnPrimary}
-												disabled={adBusy}
-												onClick={() => void handleDevCompleteAd()}
-											>
-												Simulate Verified Callback (Dev Test Only)
-											</button>
-											<button
-												type="button"
-												className={styles.btnSecondary}
-												disabled={adBusy}
-												onClick={() => void handleCancelAd()}
-											>
-												Decline / Skip
-											</button>
-										</div>
-									) : (
-										<div className={styles.rowFlex}>
-											<span className={styles.desc}>
-												Waiting for server-verified completion callback from{' '}
-												<strong>{activeAdSession.provider}</strong>…
-											</span>
-											<button type="button" className={styles.btnSecondary} onClick={() => void handleCancelAd()}>
-												Cancel / Skip
-											</button>
-										</div>
-									)}
-								</div>
-							)}
+							) : null}
+
+							<SyncAdVideoPlayer
+								session={activeAdSession}
+								adsEnabled={UraniumStore.earning.ads_enabled !== false}
+								providerConfigured={UraniumStore.earning.providerConfigured}
+								devAdsEnabled={UraniumStore.earning.devAdsEnabled}
+								busy={adBusy}
+								onSkip={() => void handleCancelAd()}
+								onDevComplete={() => void handleDevCompleteAd()}
+							/>
 						</>
 					)}
 				</section>
@@ -439,7 +414,7 @@ export const UraniumPage: React.FC = observer(() => {
 					<section className={styles.panel}>
 						<div className={styles.toggleRow}>
 							<div>
-								<h2 className={styles.packName}>Show Uranium Balance on My Profile</h2>
+								<h2 className={styles.packName}>Show my Uranium balance</h2>
 								<p className={styles.desc}>
 									Default is Disabled. When disabled, other users never receive your Uranium balance from the
 									server. You always see your own balance.
@@ -563,11 +538,20 @@ export const UraniumPage: React.FC = observer(() => {
 							</label>
 						</div>
 						<div className={styles.rowFlex}>
+							<label className={styles.rowFlex}>
+								<input
+									type="checkbox"
+									checked={cfgAdsEnabled}
+									onChange={(e) => setCfgAdsEnabled(e.target.checked)}
+								/>
+								<span>Rewarded ads enabled</span>
+							</label>
 							<button
 								type="button"
 								className={styles.btnPrimary}
 								onClick={async () => {
 									const r = await UraniumStore.adminUpdateConfig({
+										adsEnabled: cfgAdsEnabled,
 										adRewardAmount: cfgReward,
 										dailyEarnLimit: cfgDaily,
 										hourlyAdLimit: cfgHourly,

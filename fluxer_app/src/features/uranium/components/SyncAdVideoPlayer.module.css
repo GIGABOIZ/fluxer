@@ -1,0 +1,102 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.shell {
+	background: #070709;
+	border: 1px solid rgba(255, 230, 0, 0.42);
+	border-radius: 0.75rem;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.65rem 0.9rem;
+	background: #0f0f13;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.adBadge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.68rem;
+	font-weight: 900;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	background: #ffe600;
+	color: #000000;
+	padding: 0.2rem 0.5rem;
+	border-radius: 0.3rem;
+}
+
+.metaText {
+	font-size: 0.76rem;
+	color: rgba(255, 255, 255, 0.72);
+}
+
+.viewport {
+	min-height: 210px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 1.5rem;
+	gap: 0.75rem;
+	text-align: center;
+	background: radial-gradient(circle at top, rgba(255, 230, 0, 0.08), #050507 72%);
+}
+
+.progressTrack {
+	width: 100%;
+	height: 5px;
+	background: rgba(255, 255, 255, 0.14);
+}
+
+.progressFill {
+	height: 100%;
+	background: #ffe600;
+	transition: width 0.25s linear;
+}
+
+.footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem;
+	padding: 0.7rem 0.9rem;
+	background: #0c0c10;
+	border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.btnPrimary,
+.btnSecondary {
+	appearance: none;
+	border-radius: 0.45rem;
+	padding: 0.42rem 0.85rem;
+	font-size: 0.78rem;
+	font-weight: 800;
+	cursor: pointer;
+}
+
+.btnPrimary {
+	background: #ffe600;
+	color: #000000;
+	border: 1px solid #ffe600;
+}
+
+.btnSecondary {
+	background: rgba(255, 255, 255, 0.08);
+	color: #ffffff;
+	border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.btnPrimary:disabled,
+.btnSecondary:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}

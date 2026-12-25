@@ -8,6 +8,21 @@ export interface YouTubeVideoInfo {
 	thumbnailUrl: string;
 }
 
+export type SocialVideoPlatform = 'youtube' | 'instagram' | 'x' | 'dailymotion' | 'vimeo';
+
+export interface SocialVideoEmbedInfo {
+	platform: SocialVideoPlatform;
+	platformLabel: string;
+	accentColor: string;
+	id: string;
+	canonicalUrl: string;
+	embedUrl: string;
+	thumbnailUrl: string | null;
+	isVertical?: boolean;
+	aspectRatio: string;
+	note?: string;
+}
+
 export type VideoAspectPreset = 'auto' | '9:16' | '16:9' | '16:4';
 
 const YOUTUBE_HOSTS = new Set([
@@ -21,10 +36,29 @@ const YOUTUBE_HOSTS = new Set([
 	'www.youtube-nocookie.com',
 ]);
 
+const INSTAGRAM_HOSTS = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com']);
+const X_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
+const DAILYMOTION_HOSTS = new Set(['dailymotion.com', 'www.dailymotion.com', 'dai.ly']);
+const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
+
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const SHORTCODE_RE = /^[A-Za-z0-9_-]{5,32}$/;
+const NUMERIC_ID_RE = /^\d{5,25}$/;
+const DM_ID_RE = /^[A-Za-z0-9]{5,12}$/;
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>()[\]"']+/gi;
-const DIRECT_VIDEO_EXT_RE = /\.(?:mp4|mov|mkv|webm|m4v|ogv)(?:[?#].*)?$/i;
-const VIDEO_FILENAME_EXT_RE = /\.(mp4|mov|mkv|webm|m4v|ogv)(?:[?#].*)?$/i;
+const DIRECT_VIDEO_EXT_RE = /\.(?:mp4|mov|mkv|webm|m4v|ogg|ogv)(?:[?#].*)?$/i;
+const VIDEO_FILENAME_EXT_RE = /\.(mp4|mov|mkv|webm|m4v|ogg|ogv)(?:[?#].*)?$/i;
+
+function isSafeHttpUrl(rawUrl: string): URL | null {
+	try {
+		const parsed = new URL(rawUrl);
+		if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+		if (parsed.username || parsed.password) return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
 
 function parseYouTubeTimeParam(raw: string | null): number | undefined {
 	if (!raw) return undefined;
@@ -42,13 +76,8 @@ function parseYouTubeTimeParam(raw: string | null): number | undefined {
 }
 
 export function extractYouTubeVideoInfo(rawUrl: string): YouTubeVideoInfo | null {
-	let parsed: URL;
-	try {
-		parsed = new URL(rawUrl);
-	} catch {
-		return null;
-	}
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+	const parsed = isSafeHttpUrl(rawUrl);
+	if (!parsed) return null;
 	const host = parsed.hostname.toLowerCase();
 	if (!YOUTUBE_HOSTS.has(host)) return null;
 
@@ -89,6 +118,135 @@ export function extractYouTubeVideoInfo(rawUrl: string): YouTubeVideoInfo | null
 	};
 }
 
+export function extractSocialVideoEmbedInfo(rawUrl: string): SocialVideoEmbedInfo | null {
+	const parsed = isSafeHttpUrl(rawUrl);
+	if (!parsed) return null;
+	const host = parsed.hostname.toLowerCase();
+	const parts = parsed.pathname.split('/').filter(Boolean);
+
+	// YouTube (videos, Shorts, live)
+	if (YOUTUBE_HOSTS.has(host)) {
+		const yt = extractYouTubeVideoInfo(rawUrl);
+		if (!yt) return null;
+		const isShort = parts[0] === 'shorts';
+		return {
+			platform: 'youtube',
+			platformLabel: isShort ? 'YouTube Shorts' : 'YouTube',
+			accentColor: '#ff0033',
+			id: yt.videoId,
+			canonicalUrl: yt.canonicalUrl,
+			embedUrl: yt.embedUrl,
+			thumbnailUrl: yt.thumbnailUrl,
+			isVertical: isShort,
+			aspectRatio: isShort ? '9 / 16' : '16 / 9',
+		};
+	}
+
+	// Instagram Reels & public posts (official embed endpoint)
+	if (INSTAGRAM_HOSTS.has(host)) {
+		const kind = parts[0];
+		const shortcode = parts[1];
+		if ((kind === 'reel' || kind === 'reels' || kind === 'p' || kind === 'tv') && shortcode && SHORTCODE_RE.test(shortcode)) {
+			const embedKind = kind === 'reels' ? 'reel' : kind;
+			return {
+				platform: 'instagram',
+				platformLabel: embedKind === 'reel' ? 'Instagram Reel' : 'Instagram',
+				accentColor: '#e1306c',
+				id: shortcode,
+				canonicalUrl: `https://www.instagram.com/${embedKind}/${shortcode}/`,
+				embedUrl: `https://www.instagram.com/${embedKind}/${shortcode}/embed/`,
+				thumbnailUrl: null,
+				isVertical: embedKind === 'reel',
+				aspectRatio: embedKind === 'reel' ? '9 / 13' : '4 / 5',
+				note: 'Official Instagram embed — private or restricted posts must be opened on Instagram.',
+			};
+		}
+		return null;
+	}
+
+	// X / Twitter posts with official Tweet embed
+	if (X_HOSTS.has(host)) {
+		const statusIdx = parts.indexOf('status');
+		const statusId = statusIdx >= 0 ? parts[statusIdx + 1] : null;
+		if (statusId && NUMERIC_ID_RE.test(statusId)) {
+			return {
+				platform: 'x',
+				platformLabel: 'X Post',
+				accentColor: '#ffffff',
+				id: statusId,
+				canonicalUrl: `https://x.com/i/status/${statusId}`,
+				embedUrl: `https://platform.twitter.com/embed/Tweet.html?id=${statusId}&dnt=true&theme=dark`,
+				thumbnailUrl: null,
+				aspectRatio: '16 / 11',
+				note: 'Official X embed — protected or age-gated posts may require opening on X.',
+			};
+		}
+		return null;
+	}
+
+	// Dailymotion videos
+	if (DAILYMOTION_HOSTS.has(host)) {
+		let videoId: string | null = null;
+		if (host === 'dai.ly') {
+			videoId = parts[0] ?? null;
+		} else if (parts[0] === 'video') {
+			videoId = parts[1]?.split('_')[0] ?? null;
+		}
+		if (videoId && DM_ID_RE.test(videoId)) {
+			return {
+				platform: 'dailymotion',
+				platformLabel: 'Dailymotion',
+				accentColor: '#00aaff',
+				id: videoId,
+				canonicalUrl: `https://www.dailymotion.com/video/${videoId}`,
+				embedUrl: `https://www.dailymotion.com/embed/video/${videoId}?autoplay=1`,
+				thumbnailUrl: `https://www.dailymotion.com/thumbnail/video/${videoId}`,
+				aspectRatio: '16 / 9',
+			};
+		}
+		return null;
+	}
+
+	// Vimeo videos
+	if (VIMEO_HOSTS.has(host)) {
+		const candidate = host === 'player.vimeo.com' && parts[0] === 'video' ? parts[1] : parts[0];
+		if (candidate && NUMERIC_ID_RE.test(candidate)) {
+			return {
+				platform: 'vimeo',
+				platformLabel: 'Vimeo',
+				accentColor: '#1ab7ea',
+				id: candidate,
+				canonicalUrl: `https://vimeo.com/${candidate}`,
+				embedUrl: `https://player.vimeo.com/video/${candidate}?autoplay=1&dnt=1`,
+				thumbnailUrl: null,
+				aspectRatio: '16 / 9',
+			};
+		}
+		return null;
+	}
+
+	return null;
+}
+
+export function extractSocialVideoEmbedsFromText(text: string): Array<SocialVideoEmbedInfo> {
+	if (!text) return [];
+	const matches = text.match(URL_IN_TEXT_RE);
+	if (!matches) return [];
+	const seen = new Set<string>();
+	const results: Array<SocialVideoEmbedInfo> = [];
+	for (const raw of matches) {
+		const cleaned = raw.replace(/[),.;!?]+$/, '');
+		const info = extractSocialVideoEmbedInfo(cleaned);
+		if (!info) continue;
+		const key = `${info.platform}:${info.id}`;
+		if (!seen.has(key)) {
+			seen.add(key);
+			results.push(info);
+		}
+	}
+	return results;
+}
+
 export function extractYouTubeUrlsFromText(text: string): Array<YouTubeVideoInfo> {
 	if (!text) return [];
 	const matches = text.match(URL_IN_TEXT_RE);
@@ -107,14 +265,9 @@ export function extractYouTubeUrlsFromText(text: string): Array<YouTubeVideoInfo
 }
 
 export function isDirectVideoUrl(rawUrl: string): boolean {
-	if (!rawUrl || typeof rawUrl !== 'string') return false;
-	try {
-		const parsed = new URL(rawUrl);
-		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-		return DIRECT_VIDEO_EXT_RE.test(parsed.pathname + parsed.search);
-	} catch {
-		return false;
-	}
+	const parsed = isSafeHttpUrl(rawUrl);
+	if (!parsed) return false;
+	return DIRECT_VIDEO_EXT_RE.test(parsed.pathname + parsed.search);
 }
 
 export function isVideoFilenameOrUrl(value?: string | null): boolean {
@@ -142,6 +295,38 @@ export function getVideoFormatLabel(src?: string | null, filename?: string | nul
 	if (mime.includes('mp4') || mime.includes('m4v')) return 'MP4';
 	if (mime.includes('ogg')) return 'OGV';
 	return 'VIDEO';
+}
+
+export function checkBrowserVideoSupport(formatLabel: string, contentType?: string | null): {
+	likelySupported: boolean;
+	hint?: string;
+} {
+	if (typeof document === 'undefined') return {likelySupported: true};
+	const v = document.createElement('video');
+	const normalized = formatLabel.toUpperCase();
+	const mimeCandidates: Record<string, string[]> = {
+		MP4: ['video/mp4; codecs="avc1.42E01E, mp4a.40.2"', 'video/mp4'],
+		M4V: ['video/mp4', 'video/x-m4v'],
+		WEBM: ['video/webm; codecs="vp9, opus"', 'video/webm; codecs="vp8, vorbis"', 'video/webm'],
+		OGG: ['video/ogg; codecs="theora, vorbis"', 'video/ogg'],
+		OGV: ['video/ogg; codecs="theora, vorbis"', 'video/ogg'],
+		MOV: ['video/quicktime', 'video/mp4'],
+		MKV: ['video/x-matroska', 'video/webm'],
+	};
+	const tests = [...(contentType ? [contentType] : []), ...(mimeCandidates[normalized] ?? [])];
+	for (const mime of tests) {
+		const res = v.canPlayType(mime);
+		if (res === 'probably' || res === 'maybe') {
+			return {likelySupported: true};
+		}
+	}
+	if (normalized === 'MKV' || normalized === 'MOV') {
+		return {
+			likelySupported: false,
+			hint: `Your browser reports limited native support for ${normalized}. Convert to H.264 MP4 or WebM for universal playback, or download to open locally.`,
+		};
+	}
+	return {likelySupported: tests.length === 0};
 }
 
 export function isPlayableVideoAttachment(attachment: {
@@ -195,7 +380,6 @@ export function getAspectRatioCssValue(
 	if (preset === '16:9') return '16 / 9';
 	if (Number.isFinite(naturalWidth) && Number.isFinite(naturalHeight) && naturalWidth > 0 && naturalHeight > 0) {
 		const ratio = naturalWidth / naturalHeight;
-		// Clamp extreme ratios so the inline frame never collapses or blows up layout height.
 		const clamped = Math.min(4.2, Math.max(0.45, ratio));
 		return String(clamped);
 	}
