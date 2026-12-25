@@ -8,213 +8,98 @@
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	background-color: #000000;
-	color: #ffffff;
+	background:
+		radial-gradient(circle at 50% 30%, rgba(255, 222, 0, 0.08) 0%, transparent 55%),
+		#050505;
+	color: #f5f5f5;
 	padding: 1.5rem;
 	box-sizing: border-box;
 	font-family: inherit;
 	opacity: 1;
 	transform: scale(1);
 	transition:
-		opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
-		transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+		opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .overlayExiting {
 	opacity: 0;
-	transform: scale(1.02);
+	transform: scale(1.015);
 	pointer-events: none;
 }
 
-.bgGrid {
-	position: absolute;
-	inset: -20%;
-	background-image:
-		linear-gradient(to right, rgba(255, 222, 0, 0.08) 1px, transparent 1px),
-		linear-gradient(to bottom, rgba(255, 222, 0, 0.08) 1px, transparent 1px);
-	background-size: 48px 48px;
-	transform: perspective(600px) rotateX(18deg) translateY(0);
-	animation: syncGridDrift 14s linear infinite;
-	pointer-events: none;
-}
-
-.bgGlow {
-	position: absolute;
-	width: min(72vw, 44rem);
-	height: min(72vw, 44rem);
-	border-radius: 50%;
-	background: radial-gradient(circle, rgba(255, 222, 0, 0.16) 0%, rgba(255, 222, 0, 0.04) 42%, transparent 72%);
-	filter: blur(8px);
-	animation: syncGlowPulse 4.2s ease-in-out infinite;
-	pointer-events: none;
-}
-
-.hazardTop,
-.hazardBottom {
-	position: absolute;
-	left: 0;
-	right: 0;
-	height: 6px;
-	background: repeating-linear-gradient(-45deg, #ffde00 0 18px, #000000 18px 36px);
-	background-size: 50.91px 100%;
-	opacity: 0.92;
-	pointer-events: none;
-}
-
-.hazardTop {
-	top: 0;
-	animation: syncStripeSlide 2.6s linear infinite;
-}
-
-.hazardBottom {
-	bottom: 0;
-	animation: syncStripeSlideReverse 2.6s linear infinite;
-}
-
-.particleLayer {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	overflow: hidden;
-}
-
-.particle {
-	position: absolute;
-	border: 2px solid #ffde00;
-	opacity: 0.35;
-	animation: syncParticleFloat 9s ease-in-out infinite;
-}
-
-.particleA {
-	top: 14%;
-	left: 10%;
-	width: 18px;
-	height: 18px;
-	transform: rotate(18deg);
-	animation-delay: 0s;
-}
-
-.particleB {
-	top: 22%;
-	right: 12%;
-	width: 12px;
-	height: 12px;
-	background-color: #ffde00;
-	border-radius: 2px;
-	animation-duration: 7.5s;
-	animation-delay: -1.4s;
-}
-
-.particleC {
-	bottom: 18%;
-	left: 14%;
-	width: 24px;
-	height: 8px;
-	border-color: #ffffff;
-	opacity: 0.28;
-	transform: rotate(-12deg);
-	animation-duration: 11s;
-	animation-delay: -3s;
-}
-
-.particleD {
-	bottom: 24%;
-	right: 11%;
-	width: 22px;
-	height: 22px;
-	border-color: #ffde00;
-	transform: rotate(45deg);
-	animation-duration: 8.8s;
-	animation-delay: -2.2s;
-}
-
-.particleE {
-	top: 56%;
-	left: 6%;
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	background-color: #ffffff;
-	border: none;
-	opacity: 0.22;
-	animation-duration: 10s;
-	animation-delay: -4s;
-}
-
-.particleF {
-	top: 48%;
-	right: 7%;
-	width: 16px;
-	height: 16px;
-	border-color: #ffffff;
-	border-radius: 50%;
-	opacity: 0.24;
-	animation-duration: 9.5s;
-	animation-delay: -5.1s;
-}
-
-.card {
+.shell {
 	position: relative;
 	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	width: min(100%, 30rem);
-	padding: 2.25rem 1.75rem 1.75rem;
+	width: min(100%, 24rem);
+	padding: 2rem 1.75rem 1.5rem;
 	box-sizing: border-box;
-	background: rgba(10, 10, 10, 0.9);
-	border: 2px solid #ffffff;
-	border-radius: 16px;
-	box-shadow:
-		8px 8px 0 #ffde00,
-		0 24px 64px rgba(0, 0, 0, 0.85);
+	background: rgba(14, 14, 14, 0.92);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 20px;
+	box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 
-.logoWrap {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	color: #ffde00;
-	margin-bottom: 1.25rem;
-	animation: syncLogoPulse 2.8s ease-in-out infinite;
-}
-
-.logoSvg {
-	width: min(12rem, 62vw);
-	height: auto;
-	display: block;
-	filter: drop-shadow(0 0 18px rgba(255, 222, 0, 0.35));
-}
-
-.mascotStage {
-	position: relative;
+.brandRow {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: flex-end;
-	width: 100%;
-	height: 5.5rem;
-	margin-bottom: 1.25rem;
+	gap: 0.85rem;
+	margin-bottom: 1.5rem;
 }
 
-.mascotBob {
+.logoFrame {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	animation: syncMascotBounce 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+	width: 4.75rem;
+	height: 4.75rem;
+	border-radius: 18px;
+	background: #000000;
+	border: 1.5px solid rgba(255, 222, 0, 0.45);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+	overflow: hidden;
+	animation: syncLogoBreathe 2.8s ease-in-out infinite;
+}
+
+.logoImage {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.brandTitle {
+	margin: 0;
+	font-size: 1.5rem;
+	font-weight: 800;
+	letter-spacing: 0.2em;
+	color: #ffffff;
+	padding-inline-start: 0.2em;
+}
+
+.mascotRow {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.65rem;
+	margin-bottom: 1.25rem;
 }
 
 .mascotBadge {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 4.75rem;
-	height: 4.75rem;
-	border-radius: 14px;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 10px;
 	background: #141414;
-	border: 3px solid #ffde00;
-	box-shadow: 4px 4px 0 #ffde00;
+	border: 1px solid rgba(255, 255, 255, 0.14);
 	overflow: hidden;
 }
 
@@ -223,55 +108,41 @@
 	height: 32px;
 	background-repeat: no-repeat;
 	image-rendering: pixelated;
-	transform: scale(1.85);
+	transform: scale(1.1);
 	transform-origin: center;
-	animation: syncNekoRun 0.32s steps(1) infinite;
+	animation: syncNekoRun 0.36s steps(1) infinite;
 }
 
-.mascotShadow {
-	width: 3.5rem;
-	height: 0.45rem;
-	margin-top: 0.4rem;
-	border-radius: 50%;
-	background: rgba(255, 222, 0, 0.28);
-	animation: syncShadowScale 0.9s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
-}
-
-.stageRow {
+.stageText {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
-	width: 100%;
-	margin-bottom: 0.5rem;
+	flex-direction: column;
+	align-items: flex-start;
+	text-align: left;
+	gap: 0.1rem;
 }
 
 .stageLabel {
-	font-size: 0.75rem;
-	font-weight: 800;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: #ffde00;
-	text-align: left;
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: #f5f5f5;
+	line-height: 1.25;
 }
 
 .stageCounter {
 	font-size: 0.75rem;
-	font-weight: 700;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
-	color: rgba(255, 255, 255, 0.72);
-	white-space: nowrap;
+	color: rgba(255, 255, 255, 0.58);
 }
 
 .progressTrack {
 	position: relative;
 	width: 100%;
-	height: 0.75rem;
+	height: 0.375rem;
 	border-radius: 999px;
-	background: #141414;
-	border: 2px solid #ffffff;
+	background: rgba(255, 255, 255, 0.1);
 	overflow: hidden;
-	margin-bottom: 1.5rem;
+	margin-bottom: 1.35rem;
 }
 
 .progressFill {
@@ -279,7 +150,7 @@
 	height: 100%;
 	background: #ffde00;
 	border-radius: 999px;
-	transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+	transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 	overflow: hidden;
 }
 
@@ -289,20 +160,17 @@
 	background: linear-gradient(
 		90deg,
 		transparent 0%,
-		rgba(255, 255, 255, 0.65) 50%,
+		rgba(255, 255, 255, 0.55) 50%,
 		transparent 100%
 	);
 	transform: translateX(-100%);
-	animation: syncProgressSweep 1.35s ease-in-out infinite;
+	animation: syncProgressSweep 1.5s ease-in-out infinite;
 }
 
-.factCard {
+.factSection {
 	width: 100%;
-	padding: 0.95rem 1rem;
-	box-sizing: border-box;
-	background: rgba(255, 255, 255, 0.05);
-	border: 1px solid rgba(255, 255, 255, 0.2);
-	border-radius: 10px;
+	padding-top: 1rem;
+	border-top: 1px solid rgba(255, 255, 255, 0.1);
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
@@ -317,55 +185,50 @@
 }
 
 .factBadge {
-	display: inline-flex;
-	align-items: center;
-	padding: 0.15rem 0.45rem;
-	border-radius: 4px;
-	background: #ffde00;
-	color: #000000;
-	font-size: 0.625rem;
-	font-weight: 900;
+	font-size: 0.65rem;
+	font-weight: 700;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
+	color: #ffde00;
 }
 
 .nextFactButton {
 	appearance: none;
-	border: 1px solid rgba(255, 222, 0, 0.55);
+	border: 1px solid rgba(255, 255, 255, 0.18);
 	background: transparent;
-	color: #ffde00;
-	border-radius: 4px;
-	padding: 0.15rem 0.5rem;
+	color: rgba(255, 255, 255, 0.78);
+	border-radius: 6px;
+	padding: 0.2rem 0.5rem;
 	font-size: 0.6875rem;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	font-weight: 600;
 	cursor: pointer;
 	transition:
-		background-color 140ms ease,
-		color 140ms ease;
+		border-color 140ms ease,
+		color 140ms ease,
+		background-color 140ms ease;
 }
 
 .nextFactButton:hover,
 .nextFactButton:focus-visible {
-	background: #ffde00;
-	color: #000000;
+	border-color: #ffde00;
+	color: #ffde00;
+	background: rgba(255, 222, 0, 0.08);
 	outline: none;
 }
 
 .factText {
 	margin: 0;
-	font-size: 0.875rem;
-	line-height: 1.45;
-	color: #f4f4f4;
-	animation: syncFactFade 260ms ease-out;
+	font-size: 0.84rem;
+	line-height: 1.48;
+	color: rgba(255, 255, 255, 0.82);
+	animation: syncFactFade 220ms ease-out;
 }
 
 .slowNotice {
 	margin-top: 1rem;
 	width: 100%;
-	padding-top: 0.85rem;
-	border-top: 1px dashed rgba(255, 255, 255, 0.22);
+	padding-top: 0.9rem;
+	border-top: 1px solid rgba(255, 255, 255, 0.1);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -375,118 +238,45 @@
 .slowNoticeText {
 	margin: 0;
 	font-size: 0.78rem;
-	line-height: 1.35;
-	color: rgba(255, 255, 255, 0.78);
+	line-height: 1.4;
+	color: rgba(255, 255, 255, 0.75);
+}
+
+.noticeActions {
+	display: flex;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+	justify-content: center;
 }
 
 .retryButton {
 	appearance: none;
-	border: 2px solid #ffffff;
+	border: none;
 	background: #ffde00;
-	color: #000000;
+	color: #050505;
 	border-radius: 8px;
-	padding: 0.45rem 1.05rem;
+	padding: 0.45rem 0.95rem;
 	font-size: 0.78rem;
-	font-weight: 900;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	box-shadow: 3px 3px 0 #ffffff;
+	font-weight: 700;
 	cursor: pointer;
-	transition:
-		transform 120ms ease,
-		box-shadow 120ms ease;
+	transition: background-color 140ms ease;
 }
 
 .retryButton:hover,
 .retryButton:focus-visible {
-	transform: translate(-1px, -1px);
-	box-shadow: 4px 4px 0 #ffffff;
+	background: #ffe84d;
 	outline: none;
 }
 
-.retryButton:active {
-	transform: translate(2px, 2px);
-	box-shadow: 1px 1px 0 #ffffff;
-}
-
-@keyframes syncGridDrift {
-	0% {
-		background-position: 0 0;
-	}
-	100% {
-		background-position: 48px 48px;
-	}
-}
-
-@keyframes syncGlowPulse {
-	0%,
-	100% {
-		opacity: 0.75;
-		transform: scale(0.96);
-	}
-	50% {
-		opacity: 1;
-		transform: scale(1.06);
-	}
-}
-
-@keyframes syncStripeSlide {
-	0% {
-		background-position: 0 0;
-	}
-	100% {
-		background-position: 50.91px 0;
-	}
-}
-
-@keyframes syncStripeSlideReverse {
-	0% {
-		background-position: 50.91px 0;
-	}
-	100% {
-		background-position: 0 0;
-	}
-}
-
-@keyframes syncParticleFloat {
-	0%,
-	100% {
-		transform: translateY(0) rotate(12deg);
-	}
-	50% {
-		transform: translateY(-16px) rotate(28deg);
-	}
-}
-
-@keyframes syncLogoPulse {
+@keyframes syncLogoBreathe {
 	0%,
 	100% {
 		transform: scale(1);
+		border-color: rgba(255, 222, 0, 0.42);
 	}
 	50% {
 		transform: scale(1.03);
-	}
-}
-
-@keyframes syncMascotBounce {
-	0%,
-	100% {
-		transform: translateY(0);
-	}
-	50% {
-		transform: translateY(-10px);
-	}
-}
-
-@keyframes syncShadowScale {
-	0%,
-	100% {
-		transform: scaleX(1);
-		opacity: 0.35;
-	}
-	50% {
-		transform: scaleX(0.72);
-		opacity: 0.16;
+		border-color: rgba(255, 222, 0, 0.78);
 	}
 }
 
@@ -513,7 +303,7 @@
 @keyframes syncFactFade {
 	from {
 		opacity: 0;
-		transform: translateY(4px);
+		transform: translateY(3px);
 	}
 	to {
 		opacity: 1;
@@ -521,16 +311,24 @@
 	}
 }
 
-@media (max-width: 520px) {
-	.card {
-		padding: 1.75rem 1.25rem 1.4rem;
-		box-shadow:
-			5px 5px 0 #ffde00,
-			0 18px 48px rgba(0, 0, 0, 0.85);
+@media (max-width: 480px) {
+	.overlay {
+		padding: 1rem;
 	}
 
-	.logoSvg {
-		width: min(10.5rem, 68vw);
+	.shell {
+		padding: 1.65rem 1.25rem 1.35rem;
+		border-radius: 16px;
+	}
+
+	.logoFrame {
+		width: 4.25rem;
+		height: 4.25rem;
+		border-radius: 15px;
+	}
+
+	.brandTitle {
+		font-size: 1.35rem;
 	}
 
 	.factText {
@@ -546,15 +344,8 @@
 		transition: none;
 	}
 
-	.bgGrid,
-	.bgGlow,
-	.hazardTop,
-	.hazardBottom,
-	.particle,
-	.logoWrap,
-	.mascotBob,
+	.logoFrame,
 	.mascotSprite,
-	.mascotShadow,
 	.progressShimmer,
 	.factText {
 		animation: none;

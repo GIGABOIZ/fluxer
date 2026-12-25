@@ -41,7 +41,7 @@ interface Config {
 const DARK_CODE_TOKENS: Array<TokenDef> = [
 	{
 		name: '--code-text',
-		value: 'color-mix(in srgb, var(--text-secondary) 82%, hsl(340, calc(50% * var(--saturation-factor)), 90%) 18%)',
+		value: 'color-mix(in srgb, var(--text-secondary) 82%, hsl(340, calc(50% * var(--saturation-factor, 1)), 90%) 18%)',
 	},
 	{name: '--text-code', value: 'var(--code-text)'},
 	{name: '--code-muted', value: 'color-mix(in srgb, var(--text-code) 42%, var(--text-tertiary) 58%)'},
@@ -62,112 +62,112 @@ const DARK_CODE_TOKENS: Array<TokenDef> = [
 	{name: '--ansi-fg-black', value: 'color-mix(in srgb, hsl(0, 0%, 12%) 72%, var(--text-tertiary) 28%)'},
 	{
 		name: '--ansi-fg-red',
-		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor, 1)), 62%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-green',
-		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor, 1)), 47%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-yellow',
-		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor, 1)), 67%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-blue',
-		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor, 1)), 59%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-magenta',
-		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor, 1)), 65%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-cyan',
-		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor, 1)), 55%) 92%, var(--text-code) 8%)',
 	},
 	{name: '--ansi-fg-white', value: 'color-mix(in srgb, hsl(0, 0%, 83%) 88%, var(--text-secondary) 12%)'},
 	{name: '--ansi-fg-bright-black', value: 'color-mix(in srgb, hsl(0, 0%, 50%) 86%, var(--text-tertiary) 14%)'},
 	{
 		name: '--ansi-fg-bright-red',
-		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 94%, var(--text-primary) 6%)',
+		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor, 1)), 62%) 94%, var(--text-primary) 6%)',
 	},
 	{
 		name: '--ansi-fg-bright-green',
-		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 88%, var(--text-primary) 12%)',
+		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor, 1)), 47%) 88%, var(--text-primary) 12%)',
 	},
 	{
 		name: '--ansi-fg-bright-yellow',
-		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 94%, var(--text-primary) 6%)',
+		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor, 1)), 67%) 94%, var(--text-primary) 6%)',
 	},
 	{
 		name: '--ansi-fg-bright-blue',
-		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 94%, var(--text-primary) 6%)',
+		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor, 1)), 59%) 94%, var(--text-primary) 6%)',
 	},
 	{
 		name: '--ansi-fg-bright-magenta',
-		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 94%, var(--text-primary) 6%)',
+		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor, 1)), 65%) 94%, var(--text-primary) 6%)',
 	},
 	{
 		name: '--ansi-fg-bright-cyan',
-		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 94%, var(--text-primary) 6%)',
+		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor, 1)), 55%) 94%, var(--text-primary) 6%)',
 	},
 	{name: '--ansi-fg-bright-white', value: 'var(--text-primary)'},
 	{name: '--ansi-bg-black', value: 'color-mix(in srgb, hsl(0, 0%, 12%) 88%, var(--code-block-bg) 12%)'},
 	{
 		name: '--ansi-bg-red',
-		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor, 1)), 62%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-green',
-		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor, 1)), 47%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-yellow',
-		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor, 1)), 67%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-blue',
-		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor, 1)), 59%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-magenta',
-		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor, 1)), 65%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-cyan',
-		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor, 1)), 55%) 88%, var(--code-block-bg) 12%)',
 	},
 	{name: '--ansi-bg-white', value: 'color-mix(in srgb, hsl(0, 0%, 83%) 88%, var(--code-block-bg) 12%)'},
 	{name: '--ansi-bg-bright-black', value: 'color-mix(in srgb, hsl(0, 0%, 50%) 88%, var(--code-block-bg) 12%)'},
 	{
 		name: '--ansi-bg-bright-red',
-		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor)), 62%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(0, calc(88% * var(--saturation-factor, 1)), 62%) 92%, var(--code-block-bg) 8%)',
 	},
 	{
 		name: '--ansi-bg-bright-green',
-		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor)), 47%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(99, calc(29% * var(--saturation-factor, 1)), 47%) 92%, var(--code-block-bg) 8%)',
 	},
 	{
 		name: '--ansi-bg-bright-yellow',
-		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor)), 67%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(41, calc(53% * var(--saturation-factor, 1)), 67%) 92%, var(--code-block-bg) 8%)',
 	},
 	{
 		name: '--ansi-bg-bright-blue',
-		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor)), 59%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(207, calc(61% * var(--saturation-factor, 1)), 59%) 92%, var(--code-block-bg) 8%)',
 	},
 	{
 		name: '--ansi-bg-bright-magenta',
-		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor)), 65%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(305, calc(35% * var(--saturation-factor, 1)), 65%) 92%, var(--code-block-bg) 8%)',
 	},
 	{
 		name: '--ansi-bg-bright-cyan',
-		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor)), 55%) 92%, var(--code-block-bg) 8%)',
+		value: 'color-mix(in srgb, hsl(168, calc(53% * var(--saturation-factor, 1)), 55%) 92%, var(--code-block-bg) 8%)',
 	},
 	{name: '--ansi-bg-bright-white', value: 'color-mix(in srgb, hsl(0, 0%, 100%) 92%, var(--code-block-bg) 8%)'},
 ];
 const LIGHT_CODE_TOKENS: Array<TokenDef> = [
 	{
 		name: '--code-text',
-		value: 'color-mix(in srgb, var(--text-secondary) 72%, hsl(340, calc(50% * var(--saturation-factor)), 38%) 28%)',
+		value: 'color-mix(in srgb, var(--text-secondary) 72%, hsl(340, calc(50% * var(--saturation-factor, 1)), 38%) 28%)',
 	},
 	{name: '--text-code', value: 'var(--code-text)'},
 	{name: '--code-muted', value: 'color-mix(in srgb, var(--text-code) 34%, var(--text-tertiary) 66%)'},
@@ -185,105 +185,105 @@ const LIGHT_CODE_TOKENS: Array<TokenDef> = [
 	{name: '--ansi-fg-black', value: 'var(--text-primary)'},
 	{
 		name: '--ansi-fg-red',
-		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor, 1)), 50%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-green',
-		value: 'color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor)), 25%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor, 1)), 25%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-yellow',
-		value: 'color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor)), 31%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor, 1)), 31%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-blue',
-		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor, 1)), 33%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-magenta',
-		value: 'color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor)), 43%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor, 1)), 43%) 92%, var(--text-code) 8%)',
 	},
 	{
 		name: '--ansi-fg-cyan',
-		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 92%, var(--text-code) 8%)',
+		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor, 1)), 38%) 92%, var(--text-code) 8%)',
 	},
 	{name: '--ansi-fg-white', value: 'color-mix(in srgb, hsl(0, 0%, 33%) 88%, var(--text-secondary) 12%)'},
 	{name: '--ansi-fg-bright-black', value: 'color-mix(in srgb, hsl(0, 0%, 40%) 88%, var(--text-tertiary) 12%)'},
 	{
 		name: '--ansi-fg-bright-red',
-		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 92%, var(--text-primary) 8%)',
+		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor, 1)), 50%) 92%, var(--text-primary) 8%)',
 	},
 	{
 		name: '--ansi-fg-bright-green',
-		value: 'color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor)), 44%) 90%, var(--text-primary) 10%)',
+		value: 'color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor, 1)), 44%) 90%, var(--text-primary) 10%)',
 	},
 	{
 		name: '--ansi-fg-bright-yellow',
-		value: 'color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor)), 36%) 90%, var(--text-primary) 10%)',
+		value: 'color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor, 1)), 36%) 90%, var(--text-primary) 10%)',
 	},
 	{
 		name: '--ansi-fg-bright-blue',
-		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 92%, var(--text-primary) 8%)',
+		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor, 1)), 33%) 92%, var(--text-primary) 8%)',
 	},
 	{
 		name: '--ansi-fg-bright-magenta',
-		value: 'color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor)), 38%) 92%, var(--text-primary) 8%)',
+		value: 'color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor, 1)), 38%) 92%, var(--text-primary) 8%)',
 	},
 	{
 		name: '--ansi-fg-bright-cyan',
-		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 92%, var(--text-primary) 8%)',
+		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor, 1)), 38%) 92%, var(--text-primary) 8%)',
 	},
 	{name: '--ansi-fg-bright-white', value: 'color-mix(in srgb, hsl(0, 0%, 65%) 86%, var(--text-primary) 14%)'},
 	{name: '--ansi-bg-black', value: 'color-mix(in srgb, hsl(0, 0%, 0%) 86%, var(--code-block-bg) 14%)'},
 	{
 		name: '--ansi-bg-red',
-		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor, 1)), 50%) 86%, var(--code-block-bg) 14%)',
 	},
 	{
 		name: '--ansi-bg-green',
-		value: 'color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor)), 25%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(120, calc(100% * var(--saturation-factor, 1)), 25%) 86%, var(--code-block-bg) 14%)',
 	},
 	{
 		name: '--ansi-bg-yellow',
-		value: 'color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor)), 31%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(37, calc(52% * var(--saturation-factor, 1)), 31%) 86%, var(--code-block-bg) 14%)',
 	},
 	{
 		name: '--ansi-bg-blue',
-		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor, 1)), 33%) 86%, var(--code-block-bg) 14%)',
 	},
 	{
 		name: '--ansi-bg-magenta',
-		value: 'color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor)), 43%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(288, calc(100% * var(--saturation-factor, 1)), 43%) 86%, var(--code-block-bg) 14%)',
 	},
 	{
 		name: '--ansi-bg-cyan',
-		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 86%, var(--code-block-bg) 14%)',
+		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor, 1)), 38%) 86%, var(--code-block-bg) 14%)',
 	},
 	{name: '--ansi-bg-white', value: 'color-mix(in srgb, hsl(0, 0%, 90%) 86%, var(--code-block-bg) 14%)'},
 	{name: '--ansi-bg-bright-black', value: 'color-mix(in srgb, hsl(0, 0%, 40%) 88%, var(--code-block-bg) 12%)'},
 	{
 		name: '--ansi-bg-bright-red',
-		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor)), 50%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(0, calc(62% * var(--saturation-factor, 1)), 50%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-bright-green',
-		value: 'color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor)), 44%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(120, calc(82% * var(--saturation-factor, 1)), 44%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-bright-yellow',
-		value: 'color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor)), 36%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(62, calc(100% * var(--saturation-factor, 1)), 36%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-bright-blue',
-		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor)), 33%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(211, calc(95% * var(--saturation-factor, 1)), 33%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-bright-magenta',
-		value: 'color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor)), 38%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(300, calc(95% * var(--saturation-factor, 1)), 38%) 88%, var(--code-block-bg) 12%)',
 	},
 	{
 		name: '--ansi-bg-bright-cyan',
-		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor)), 38%) 88%, var(--code-block-bg) 12%)',
+		value: 'color-mix(in srgb, hsl(192, calc(95% * var(--saturation-factor, 1)), 38%) 88%, var(--code-block-bg) 12%)',
 	},
 	{name: '--ansi-bg-bright-white', value: 'color-mix(in srgb, hsl(0, 0%, 90%) 90%, var(--code-block-bg) 10%)'},
 ];
@@ -418,7 +418,7 @@ var(--brand-primary) 10%
 			{name: '--markup-everyone-text', hue: 250, saturation: 80, useSaturationFactor: true, lightness: 75},
 			{
 				name: '--markup-everyone-fill',
-				value: 'color-mix(in srgb, hsl(250, calc(80% * var(--saturation-factor)), 75%) 18%, transparent)',
+				value: 'color-mix(in srgb, hsl(250, calc(80% * var(--saturation-factor, 1)), 75%) 18%, transparent)',
 			},
 			{
 				name: '--markup-everyone-border',
@@ -431,7 +431,7 @@ var(--brand-primary) 10%
 			{name: '--markup-here-text', hue: 45, saturation: 90, useSaturationFactor: true, lightness: 70},
 			{
 				name: '--markup-here-fill',
-				value: 'color-mix(in srgb, hsl(45, calc(90% * var(--saturation-factor)), 70%) 18%, transparent)',
+				value: 'color-mix(in srgb, hsl(45, calc(90% * var(--saturation-factor, 1)), 70%) 18%, transparent)',
 			},
 			{name: '--markup-here-border', hue: 45, saturation: 90, useSaturationFactor: true, lightness: 70, alpha: 0.3},
 			{name: '--markup-interactive-hover-text', value: 'var(--text-link)'},
@@ -440,16 +440,16 @@ var(--brand-primary) 10%
 				name: '--interactive-muted',
 				value: `color-mix(
 in oklab,
-hsl(228, calc(10% * var(--saturation-factor)), 35%) 100%,
-hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
+hsl(228, calc(10% * var(--saturation-factor, 1)), 35%) 100%,
+hsl(245, calc(100% * var(--saturation-factor, 1)), 80%) 40%
 )`,
 			},
 			{
 				name: '--interactive-active',
 				value: `color-mix(
 in oklab,
-hsl(0, calc(0% * var(--saturation-factor)), 100%) 100%,
-hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
+hsl(0, calc(0% * var(--saturation-factor, 1)), 100%) 100%,
+hsl(245, calc(100% * var(--saturation-factor, 1)), 80%) 40%
 )`,
 			},
 			{name: '--button-primary-fill', hue: 139, saturation: 55, useSaturationFactor: true, lightness: 44},
@@ -469,7 +469,7 @@ hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
 			{name: '--button-danger-fill', hue: 359, saturation: 70, useSaturationFactor: true, lightness: 54},
 			{name: '--button-danger-active-fill', hue: 359, saturation: 65, useSaturationFactor: true, lightness: 45},
 			{name: '--button-danger-text', hue: 0, saturation: 0, lightness: 100},
-			{name: '--button-danger-outline-border', value: '1px solid hsl(359, calc(70% * var(--saturation-factor)), 54%)'},
+			{name: '--button-danger-outline-border', value: '1px solid hsl(359, calc(70% * var(--saturation-factor, 1)), 54%)'},
 			{name: '--button-danger-outline-text', hue: 0, saturation: 0, lightness: 100},
 			{name: '--button-danger-outline-active-fill', hue: 359, saturation: 65, useSaturationFactor: true, lightness: 48},
 			{name: '--button-danger-outline-active-border', value: 'transparent'},
@@ -549,7 +549,7 @@ hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
 			{name: '--markup-everyone-text', hue: 250, saturation: 70, useSaturationFactor: true, lightness: 45},
 			{
 				name: '--markup-everyone-fill',
-				value: 'color-mix(in srgb, hsl(250, calc(70% * var(--saturation-factor)), 45%) 12%, transparent)',
+				value: 'color-mix(in srgb, hsl(250, calc(70% * var(--saturation-factor, 1)), 45%) 12%, transparent)',
 			},
 			{
 				name: '--markup-everyone-border',
@@ -562,7 +562,7 @@ hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
 			{name: '--markup-here-text', hue: 40, saturation: 85, useSaturationFactor: true, lightness: 40},
 			{
 				name: '--markup-here-fill',
-				value: 'color-mix(in srgb, hsl(40, calc(85% * var(--saturation-factor)), 40%) 12%, transparent)',
+				value: 'color-mix(in srgb, hsl(40, calc(85% * var(--saturation-factor, 1)), 40%) 12%, transparent)',
 			},
 			{name: '--markup-here-border', hue: 40, saturation: 85, useSaturationFactor: true, lightness: 40, alpha: 0.4},
 			{name: '--status-online', family: 'statusOnline', saturation: 70, lightness: 40},
@@ -616,14 +616,14 @@ hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
 			{name: '--button-ghost-text', family: 'neutralLight', lightness: 20},
 			{name: '--button-inverted-fill', hue: 0, saturation: 0, lightness: 100},
 			{name: '--button-inverted-text', hue: 0, saturation: 0, lightness: 10},
-			{name: '--button-outline-border', value: '1px solid hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.3)'},
+			{name: '--button-outline-border', value: '1px solid hsla(220, calc(10% * var(--saturation-factor, 1)), 40%, 0.3)'},
 			{name: '--button-outline-text', family: 'neutralLight', lightness: 20},
 			{name: '--button-outline-active-fill', family: 'neutralLight', saturation: 10, lightness: 10, alpha: 0.1},
 			{
 				name: '--button-outline-active-border',
-				value: '1px solid hsla(220, calc(10% * var(--saturation-factor)), 40%, 0.5)',
+				value: '1px solid hsla(220, calc(10% * var(--saturation-factor, 1)), 40%, 0.5)',
 			},
-			{name: '--button-danger-outline-border', value: '1px solid hsl(359, calc(70% * var(--saturation-factor)), 50%)'},
+			{name: '--button-danger-outline-border', value: '1px solid hsl(359, calc(70% * var(--saturation-factor, 1)), 50%)'},
 			{name: '--button-danger-outline-text', hue: 359, saturation: 70, useSaturationFactor: true, lightness: 45},
 			{name: '--button-danger-outline-active-fill', hue: 359, saturation: 70, useSaturationFactor: true, lightness: 50},
 			{name: '--user-area-divider-color', family: 'neutralLight', lightness: 40, alpha: 0.2},
@@ -639,7 +639,7 @@ hsl(245, calc(100% * var(--saturation-factor)), 80%) 40%
 				value: `color-mix(
 in srgb,
 var(--background-primary) 90%,
-hsl(258, calc(10% * var(--saturation-factor)), 0%) 10%
+hsl(258, calc(10% * var(--saturation-factor, 1)), 0%) 10%
 )`,
 			},
 			{name: '--panel-control-border', family: 'neutralDark', saturation: 20, lightness: 30, alpha: 0.35},
@@ -695,7 +695,7 @@ hsl(258, calc(10% * var(--saturation-factor)), 0%) 10%
 				value: `color-mix(
 in srgb,
 var(--background-secondary-alt) 90%,
-hsl(220, calc(13% * var(--saturation-factor)), 2%) 10%
+hsl(220, calc(13% * var(--saturation-factor, 1)), 2%) 10%
 )`,
 			},
 			{name: '--panel-control-border', family: 'legacyDark', saturation: 30, lightness: 65, alpha: 0.45},
@@ -830,7 +830,7 @@ function formatTone(token: OutputToken, families: Record<string, ColorFamily>): 
 	}
 	let satStr: string;
 	if (useFactor) {
-		satStr = `calc(${formatNumber(saturation)}% * var(--saturation-factor))`;
+		satStr = `calc(${formatNumber(saturation)}% * var(--saturation-factor, 1))`;
 	} else {
 		satStr = `${formatNumber(saturation)}%`;
 	}

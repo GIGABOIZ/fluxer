@@ -41,6 +41,10 @@ const AppLayout = createNamedLoadableComponent<AppLayoutChildProps>({
 	displayName: 'AppLayout',
 	load: async () => (await import('@app/features/app/components/layout/AppLayout')).AppLayout,
 });
+const UraniumPageLayout = createNamedLoadableComponent<AppRouteComponentProps>({
+	displayName: 'UraniumPageLayout',
+	load: async () => (await import('@app/features/uranium/components/UraniumPage')).UraniumPage,
+});
 const DiscoveryLayout = createNamedLoadableComponent<AppRouteComponentProps>({
 	displayName: 'DiscoveryLayout',
 	load: async () => (await import('@app/features/app/components/layout/DiscoveryLayout')).DiscoveryLayout,
@@ -349,6 +353,17 @@ const legacyPlutoniumRoute = createRoute({
 	path: Routes.LEGACY_PLUTONIUM,
 	onEnter: () => new Redirect(Routes.PLUTONIUM),
 });
+const uraniumRoute = createRoute({
+	getParentRoute: () => guildsLayoutRoute,
+	id: 'uranium',
+	path: Routes.URANIUM,
+	preload: () => Promise.all([preloadDmShell(), UraniumPageLayout.preload()]),
+	component: () => (
+		<DMLayout data-flx="app.router.app-routes.dm-layout--uranium">
+			<UraniumPageLayout data-flx="app.router.app-routes.uranium-page-layout" />
+		</DMLayout>
+	),
+});
 const operatorPassRoute = createRoute({
 	getParentRoute: () => guildsLayoutRoute,
 	id: 'operatorPass',
@@ -506,6 +521,7 @@ export const appRouteTree = appLayoutRoute.addChildren([
 		legacyDiscoverRoute,
 		plutoniumRoute,
 		legacyPlutoniumRoute,
+		uraniumRoute,
 		operatorPassRoute,
 		favoritesRoute.addChildren([favoritesChannelRoute]),
 		channelsRoute.addChildren([membersRoute, channelRoute.addChildren([messageRoute, threadPanelRoute])]),

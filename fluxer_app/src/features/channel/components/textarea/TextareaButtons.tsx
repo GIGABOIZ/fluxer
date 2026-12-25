@@ -200,16 +200,6 @@ export const TextareaButtons = React.forwardRef<HTMLDivElement, TextareaButtonsP
 						iconProps={{weight: 'fill'}}
 						label={i18n._(EMOJIS_DESCRIPTOR)}
 						isSelected={expressionPickerOpen && selectedTab === 'emojis'}
-						onMouseEnter={() => {
-							void import('@app/features/channel/components/emoji_picker/EmojiPickerConstants').then((mod) =>
-								mod.preloadDefaultEmojiSpritesheet(),
-							);
-						}}
-						onFocus={() => {
-							void import('@app/features/channel/components/emoji_picker/EmojiPickerConstants').then((mod) =>
-								mod.preloadDefaultEmojiSpritesheet(),
-							);
-						}}
 						onClick={() => onExpressionPickerToggle('emojis')}
 						data-expression-picker-tab="emojis"
 						keybindAction="chat_toggle_emoji"

@@ -89,9 +89,23 @@ const supportsImageSet = (): boolean => {
 	);
 	return supportsImageSetCache;
 };
+const shouldUseRetinaSpritesheet = (): boolean => {
+	if (typeof window === 'undefined') {
+		return false;
+	}
+	const dpr = window.devicePixelRatio ?? 1;
+	if (dpr <= 1.25) {
+		return false;
+	}
+	const deviceMemory = (navigator as Navigator & {deviceMemory?: number}).deviceMemory;
+	if (typeof deviceMemory === 'number' && deviceMemory <= 4) {
+		return false;
+	}
+	return true;
+};
 export const getSpriteSheetBackground = (skinTone?: string): string => {
 	const basePath = getSpriteSheetPath(skinTone);
-	if (supportsImageSet()) {
+	if (supportsImageSet() && shouldUseRetinaSpritesheet()) {
 		const retinaPath = getSpriteSheetPath(skinTone, {retina: true});
 		return `image-set(url(${basePath}) 1x, url(${retinaPath}) 2x)`;
 	}
@@ -104,8 +118,13 @@ export const preloadDefaultEmojiSpritesheet = (): void => {
 		return;
 	}
 	preloadedDefaultSpritesheet = true;
-	const retina = (window.devicePixelRatio ?? 1) > 1;
 	const img = new Image();
 	img.decoding = 'async';
-	img.src = retina ? spriteDefault2x : spriteDefault1x;
+	const release = () => {
+		img.onload = null;
+		img.onerror = null;
+	};
+	img.onload = release;
+	img.onerror = release;
+	img.src = shouldUseRetinaSpritesheet() ? spriteDefault2x : spriteDefault1x;
 };

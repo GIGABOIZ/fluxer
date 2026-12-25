@@ -386,7 +386,7 @@ html.theme-punk body {
 	background-image: radial-gradient(#cecec3 1.25px, transparent 1.25px) !important;
 	background-size: 20px 20px !important;
 	background-attachment: fixed !important;
-	color: #000000 !important;
+	color: var(--text-chat, #111111);
 }
 
 html.theme-punk [class*="messagesWrapper"],

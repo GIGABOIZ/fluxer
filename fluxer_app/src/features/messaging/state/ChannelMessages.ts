@@ -22,6 +22,7 @@ import type {MessageId} from '@fluxer/schema/src/branded/WireIds';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
 
 const IS_MOBILE_CLIENT = /Mobi|Android/i.test(navigator.userAgent);
+const CHANNEL_BUFFER_CACHE_LIMIT = Math.min(MAX_MESSAGE_CACHE_SIZE, IS_MOBILE_CLIENT ? 40 : 100);
 
 export interface JumpOptions {
 	messageId?: MessageId | null;
@@ -227,14 +228,14 @@ class MessageBufferSegment {
 		if (this.items.length === 0) {
 			this.reachedBoundary = boundaryAtInsert;
 		}
-		if (this.items.length + batch.length > MAX_MESSAGE_CACHE_SIZE) {
+		if (this.items.length + batch.length > CHANNEL_BUFFER_CACHE_LIMIT) {
 			this.reachedBoundary = false;
-			if (batch.length >= MAX_MESSAGE_CACHE_SIZE) {
+			if (batch.length >= CHANNEL_BUFFER_CACHE_LIMIT) {
 				this.items = this.fromOlderSide
-					? batch.slice(batch.length - MAX_MESSAGE_CACHE_SIZE)
-					: batch.slice(0, MAX_MESSAGE_CACHE_SIZE);
+					? batch.slice(batch.length - CHANNEL_BUFFER_CACHE_LIMIT)
+					: batch.slice(0, CHANNEL_BUFFER_CACHE_LIMIT);
 			} else {
-				const available = MAX_MESSAGE_CACHE_SIZE - batch.length;
+				const available = CHANNEL_BUFFER_CACHE_LIMIT - batch.length;
 				const kept = this.fromOlderSide
 					? this.items.slice(Math.max(this.items.length - available, 0))
 					: this.items.slice(0, available);
@@ -289,7 +290,7 @@ let nextLoadGeneration = 0;
 
 export class ChannelMessages {
 	private static readonly channelCache = new Map<string, ChannelMessages>();
-	private static readonly maxChannelsInMemory = 50;
+	private static readonly maxChannelsInMemory = IS_MOBILE_CLIENT ? 8 : 15;
 	private static readonly retainedChannelIds = new Set<string>();
 	private static accessSequence: Set<string> = new Set<string>();
 	readonly channelId: string;
@@ -362,6 +363,7 @@ export class ChannelMessages {
 	static commit(instance: ChannelMessages): ChannelMessages {
 		ChannelMessages.channelCache.set(instance.channelId, instance);
 		ChannelMessages.markTouched(instance.channelId);
+		ChannelMessages.evictIfNeeded();
 		return instance;
 	}
 

@@ -1116,7 +1116,7 @@
 .markup .error {
 	color: var(--accent-danger);
 	padding: 0.25rem 0.5rem;
-	background-color: hsla(358, calc(85% * var(--saturation-factor)), 60%, 0.1);
+	background-color: hsla(358, calc(85% * var(--saturation-factor, 1)), 60%, 0.1);
 	border-radius: var(--radius-md);
 	margin: 0.25rem 0;
 	border-inline-start: 0.1875rem solid var(--accent-danger);

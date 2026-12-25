@@ -7,7 +7,7 @@ import {getLocaleDirection} from '@app/features/i18n/utils/LocaleDirection';
 import {contrastRatio, getInstanceBrandVariables} from '@app/features/theme/utils/InstanceBrandColors';
 import {FluxerWordmark} from '@app/features/ui/components/icons/FluxerWordmark';
 import {SegmentedTabs} from '@app/features/ui/segmented_tabs/SegmentedTabs';
-import FluxerLogoAsset from '@app/media/images/fluxer-logo-color.svg?react';
+import syncLogoUrl from '@app/media/images/sync-logo.png';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {GlobeIcon, LockSimpleIcon, MinusIcon, SquareIcon, XIcon} from '@phosphor-icons/react';
@@ -245,10 +245,15 @@ function PreviewLogo({brand, className}: {brand: ResolvedPreviewBrand; className
 	}
 	if (brand.showBundledLogo) {
 		return (
-			<FluxerLogoAsset
+			<img
 				className={className}
+				src={syncLogoUrl}
+				alt=""
+				draggable={false}
+				decoding="async"
 				aria-hidden="true"
-				data-flx="app.setup.setup-branding-preview.preview-logo.fluxer-logo-asset"
+				style={{objectFit: 'contain', borderRadius: '22%'}}
+				data-flx="app.setup.setup-branding-preview.preview-logo.sync-logo"
 			/>
 		);
 	}
@@ -334,9 +339,14 @@ function SignInPreview({brand, highlight, onSelect}: SceneProps) {
 									data-flx="app.setup.setup-branding-preview.sign-in-preview.img"
 								/>
 							) : (
-								<FluxerLogoAsset
+								<img
+									src={syncLogoUrl}
+									alt=""
+									draggable={false}
+									decoding="async"
 									aria-hidden="true"
-									data-flx="app.setup.setup-branding-preview.sign-in-preview.fluxer-logo-asset"
+									style={{width: '100%', height: '100%', objectFit: 'contain', borderRadius: '22%'}}
+									data-flx="app.setup.setup-branding-preview.sign-in-preview.sync-logo"
 								/>
 							)}
 						</Hotspot>

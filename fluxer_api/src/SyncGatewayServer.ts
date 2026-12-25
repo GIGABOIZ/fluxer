@@ -42,6 +42,7 @@ interface SocketState {
 	activeVoiceChannelId: string | null;
 	activeVoiceGuildId: string | null;
 	activeVoiceConnectionId: string | null;
+	lastVoiceHeartbeatSentAt?: number;
 	reconnectTimer: NodeJS.Timeout | null;
 	subscriber: SyncGatewaySubscriber | null;
 	messageChain: Promise<void>;
@@ -114,6 +115,23 @@ async function flushPersistenceNow(runtime: SyncGatewayRuntimeHandle): Promise<v
 	await promise;
 }
 
+function isVisibleOnlineStatus(status: string | null | undefined): boolean {
+	if (!status) return false;
+	const normalized = status.toLowerCase();
+	return normalized !== 'offline' && normalized !== 'invisible';
+}
+
+function toPublicPresence(
+	status: string,
+	afk: boolean,
+	customStatus: unknown | null,
+): {status: string; afk: boolean; custom_status: unknown | null} {
+	if (status.toLowerCase() === 'invisible') {
+		return {status: 'offline', afk: false, custom_status: null};
+	}
+	return {status, afk, custom_status: customStatus};
+}
+
 async function broadcastPresenceToPeers(params: {
 	bus: SyncRealtimeBus;
 	state: SocketState;
@@ -124,6 +142,7 @@ async function broadcastPresenceToPeers(params: {
 }): Promise<void> {
 	const {bus, state, userPartial, status, afk, customStatus} = params;
 	if (!state.userId) return;
+	const publicPresence = toPublicPresence(status, afk, customStatus);
 
 	for (const guildId of state.guildIds) {
 		bus.publishEvent({
@@ -132,16 +151,26 @@ async function broadcastPresenceToPeers(params: {
 			data: {
 				guild_id: guildId,
 				user: userPartial,
-				status,
-				afk,
-				custom_status: customStatus,
+				...publicPresence,
 			},
 		});
 	}
 
-	const recipients = [state.userId, ...state.friendIds];
+	const friendRecipients = [...state.friendIds].filter((id) => id !== state.userId);
+	if (friendRecipients.length > 0) {
+		bus.publishEvent({
+			target: {kind: 'users', userIds: friendRecipients},
+			event: 'PRESENCE_UPDATE',
+			data: {
+				user: userPartial,
+				...publicPresence,
+			},
+		});
+	}
+
+	// Deliver true status (including 'invisible') to the user's own sessions for multi-device sync
 	bus.publishEvent({
-		target: {kind: 'users', userIds: recipients},
+		target: {kind: 'user', userId: state.userId},
 		event: 'PRESENCE_UPDATE',
 		data: {
 			user: userPartial,
@@ -271,7 +300,7 @@ async function establishSessionBinding(
 			...existingVoice,
 			sessionId: state.sessionId,
 			socketToken: state.socketToken,
-			joinedAt: Date.now(),
+			lastHeartbeatAt: Date.now(),
 		});
 		runtime.gatewayService.reconcileEmptyVoiceChannel(existingVoice.channelId);
 	}
@@ -404,10 +433,17 @@ async function establishSessionBinding(
 	}
 	for (const peerId of peerUserIds) {
 		const peerPresence = runtime.bus.getPresence(peerId);
-		const isOnline = peerPresence ? peerPresence.status !== 'offline' : runtime.bus.hasLocalSubscriber(peerId);
+		const isOnline = peerPresence
+			? isVisibleOnlineStatus(peerPresence.status)
+			: runtime.bus.hasLocalSubscriber(peerId);
 		if (isOnline) {
 			const peerUser = await userRepo.findUnique(createUserID(BigInt(peerId))).catch(() => null);
 			if (peerUser) {
+				const publicPeer = toPublicPresence(
+					peerPresence?.status ?? 'online',
+					peerPresence?.afk ?? false,
+					peerPresence?.customStatus ?? null,
+				);
 				readyPresences.push({
 					user: {
 						id: peerUser.id.toString(),
@@ -420,9 +456,7 @@ async function establishSessionBinding(
 						system: peerUser.isSystem,
 						flags: Number(peerUser.flags ?? 0n),
 					},
-					status: peerPresence?.status ?? 'online',
-					afk: peerPresence?.afk ?? false,
-					custom_status: peerPresence?.customStatus ?? null,
+					...publicPeer,
 				});
 			}
 		}
@@ -604,6 +638,7 @@ async function handleVoiceStateUpdate(
 			? existingState.aloneDeadlineAt
 			: null;
 
+	const now = Date.now();
 	const record: SyncVoiceStateRecord = {
 		guildId: resolvedGuildId,
 		channelId: rawChannelId,
@@ -623,11 +658,16 @@ async function handleVoiceStateUpdate(
 			? (d.viewer_stream_keys as Array<string>)
 			: undefined,
 		member: memberData,
-		joinedAt: existingState?.joinedAt ?? Date.now(),
+		joinedAt: existingState?.joinedAt ?? now,
+		lastHeartbeatAt: now,
 		aloneDeadlineAt: uniqueUsers.size === 1 ? existingAloneDeadline : null,
 	};
 	runtime.bus.setVoiceState(record);
 	runtime.gatewayService.reconcileEmptyVoiceChannel(rawChannelId);
+	if (!resolvedGuildId) {
+		runtime.bus.recordCallParticipant(rawChannelId, state.userId);
+		runtime.gatewayService.reconcileCallRinging(rawChannelId);
+	}
 
 	const wireVoiceState = serializeVoiceStateWire(record);
 	if (resolvedGuildId) {
@@ -815,14 +855,19 @@ async function handleGuildMemberRequest(
 		const presences = members
 			.map((member) => {
 				const presence = runtime.bus.getPresence(member.user.id);
-				const isOnline = presence ? presence.status !== 'offline' : runtime.bus.hasLocalSubscriber(member.user.id);
+				const isOnline = presence
+					? isVisibleOnlineStatus(presence.status)
+					: runtime.bus.hasLocalSubscriber(member.user.id);
 				if (!isOnline) return null;
+				const publicPresence = toPublicPresence(
+					presence?.status ?? 'online',
+					presence?.afk ?? false,
+					presence?.customStatus ?? null,
+				);
 				return {
 					guild_id: rawGuildId,
 					user: member.user,
-					status: presence?.status ?? 'online',
-					afk: presence?.afk ?? false,
-					custom_status: presence?.customStatus ?? null,
+					...publicPresence,
 				};
 			})
 			.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -845,7 +890,9 @@ async function handleGuildMemberRequest(
 		const offlineMembers: Array<Record<string, unknown>> = [];
 		for (const member of members) {
 			const presence = runtime.bus.getPresence(member.user.id);
-			const isOnline = presence ? presence.status !== 'offline' : runtime.bus.hasLocalSubscriber(member.user.id);
+			const isOnline = presence
+				? isVisibleOnlineStatus(presence.status)
+				: runtime.bus.hasLocalSubscriber(member.user.id);
 			if (isOnline) {
 				onlineMembers.push({
 					member: {
@@ -1154,8 +1201,15 @@ export async function handleSyncGatewayHttpRequest(
 			if (op === GatewayOpcodes.HEARTBEAT) {
 				frames.push({op: GatewayOpcodes.HEARTBEAT_ACK});
 				const activeVoice = runtime.bus.getUserActiveVoiceState(state.userId);
-				if (activeVoice && Date.now() - activeVoice.joinedAt > 60_000) {
-					runtime.bus.setVoiceState({...activeVoice, joinedAt: Date.now()});
+				const now = Date.now();
+				const lastBeat = activeVoice?.lastHeartbeatAt ?? activeVoice?.joinedAt ?? 0;
+				if (activeVoice && now - lastBeat > 20_000) {
+					runtime.bus.touchVoiceStateHeartbeat(
+						activeVoice.channelId,
+						activeVoice.userId,
+						activeVoice.connectionId,
+						now,
+					);
 					needsFlush = true;
 				}
 				continue;
@@ -1522,9 +1576,21 @@ export function attachSyncGatewayServer(params: {
 			// Respond to client HEARTBEAT immediately so pending DB/Firebase work on messageChain never starves ACKs
 			if (msg.op === GatewayOpcodes.HEARTBEAT) {
 				sendJson(ws, {op: GatewayOpcodes.HEARTBEAT_ACK});
-				if (!state.userId || !state.activeVoiceChannelId) {
+				if (!state.userId || !state.activeVoiceChannelId || !state.activeVoiceConnectionId) {
 					return;
 				}
+				const now = Date.now();
+				if (!state.lastVoiceHeartbeatSentAt || now - state.lastVoiceHeartbeatSentAt >= 20_000) {
+					state.lastVoiceHeartbeatSentAt = now;
+					runtime.bus.touchVoiceStateHeartbeat(
+						state.activeVoiceChannelId,
+						state.userId,
+						state.activeVoiceConnectionId,
+						now,
+					);
+					schedulePersistenceFlush(runtime);
+				}
+				return;
 			}
 
 			state.messageChain = state.messageChain

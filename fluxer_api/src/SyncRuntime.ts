@@ -72,6 +72,12 @@ import {handleSyncGatewayHttpRequest} from '@app/SyncGatewayServer';
 import {SyncGatewayService} from '@app/SyncGatewayService';
 import {SyncKVProvider, SyncSnowflakeService} from '@app/SyncKVProvider';
 import {getSyncVoiceCapabilities, resolveSyncLiveKitConfig, SyncRealtimeBus} from '@app/SyncRealtimeBus';
+import {
+	getRewardedAdProviderStatus,
+	SyncUraniumService,
+	UraniumError,
+	verifyRewardedAdSignature,
+} from '@app/SyncUraniumService';
 import {VOICE_P2P_MAX_PARTICIPANTS} from '@fluxer/constants/src/LimitConstants';
 import {DEFAULT_VOICE_P2P_CONFIG} from '@fluxer/schema/src/domains/admin/VoiceP2pSchemas';
 
@@ -658,6 +664,11 @@ export class SyncRuntime {
 			);
 		}
 
+		if (reqUrl.pathname.startsWith('/api/v1/sync/uranium/')) {
+			const uraniumRes = await this.handleSyncUraniumRequest(request, reqUrl);
+			return withCorsHeaders(uraniumRes, reqOrigin);
+		}
+
 		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
 			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
 			return withCorsHeaders(adminRes, reqOrigin);
@@ -696,6 +707,249 @@ export class SyncRuntime {
 		}
 
 		return withCorsHeaders(response, reqOrigin);
+	}
+
+	async handleSyncUraniumRequest(request: Request, reqUrl: URL): Promise<Response> {
+		const json = (body: unknown, status = 200) =>
+			new Response(JSON.stringify(body), {
+				status,
+				headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+			});
+		const service = getSharedUraniumService();
+		const method = request.method.toUpperCase();
+		const pathname = reqUrl.pathname;
+
+		const resolveCaller = async (): Promise<{
+			id: string;
+			username: string;
+			isOwner: boolean;
+			isAdmin: boolean;
+		} | null> => {
+			const authHeader = request.headers.get('authorization');
+			if (!authHeader || !this.app) return null;
+			const meRes = await this.app.fetch(
+				new Request('http://internal/api/v1/users/@me', {
+					method: 'GET',
+					headers: {Authorization: authHeader},
+				}),
+			);
+			if (meRes.status !== 200) return null;
+			const meJson = (await meRes.json()) as {id?: string};
+			if (!meJson?.id) return null;
+			const userRepo = getUserRepository();
+			const user = await userRepo.findUnique(BigInt(meJson.id) as never);
+			if (!user) return null;
+			const isOwner = user.acls.has('*') || isFounderUsername(user.username);
+			const isAdmin =
+				isOwner ||
+				user.acls.has('admin:authenticate') ||
+				user.acls.has('user:lookup') ||
+				user.acls.has('user:update:badges') ||
+				user.acls.has('user:update:flags');
+			return {id: user.id.toString(), username: user.username, isOwner, isAdmin};
+		};
+
+		try {
+			// Server-to-server rewarded ad provider callback (HMAC-SHA256 verified, replay-protected)
+			if (pathname === '/api/v1/sync/uranium/ads/callback' && method === 'POST') {
+				const rawBody = await request.text();
+				const sig = request.headers.get('x-sync-ad-signature');
+				if (!verifyRewardedAdSignature(rawBody, sig)) {
+					await service.recordInvalidAdWebhook('Missing or invalid HMAC signature on /ads/callback');
+					return json({message: 'Invalid ad provider webhook signature'}, 401);
+				}
+				const payload = JSON.parse(rawBody || '{}') as {session_id?: string; provider_tx_id?: string};
+				if (!payload.session_id || !payload.provider_tx_id) {
+					return json({message: 'session_id and provider_tx_id are required'}, 400);
+				}
+				const result = await service.completeVerifiedAdReward({
+					sessionId: String(payload.session_id),
+					providerTxId: String(payload.provider_tx_id),
+					source: 'webhook',
+				});
+				return json(result);
+			}
+
+			// Public profile read (strict backend privacy enforcement)
+			const profileMatch = /^\/api\/v1\/sync\/uranium\/profile\/(\d+)$/.exec(pathname);
+			if (profileMatch && method === 'GET') {
+				const caller = await resolveCaller();
+				const data = await service.getProfileUraniumAndDecorations(profileMatch[1]!, caller?.id ?? null);
+				return json(data);
+			}
+
+			const caller = await resolveCaller();
+			if (!caller) {
+				return json({message: 'Unauthorized'}, 401);
+			}
+
+			if (pathname === '/api/v1/sync/uranium/wallet' && method === 'GET') {
+				const summary = await service.getWalletSummary(caller.id);
+				return json({...summary, is_admin: caller.isAdmin});
+			}
+
+			if (pathname === '/api/v1/sync/uranium/transactions' && method === 'GET') {
+				const limit = Number(reqUrl.searchParams.get('limit') ?? 50);
+				return json(await service.listTransactions(caller.id, Number.isFinite(limit) ? limit : 50));
+			}
+
+			if (pathname === '/api/v1/sync/uranium/privacy' && method === 'PATCH') {
+				const body = (await request.json().catch(() => null)) as {show_balance_on_profile?: boolean} | null;
+				if (!body || typeof body.show_balance_on_profile !== 'boolean') {
+					return json({message: 'show_balance_on_profile boolean is required'}, 400);
+				}
+				return json(await service.setPrivacy(caller.id, body.show_balance_on_profile));
+			}
+
+			if (pathname === '/api/v1/sync/uranium/marketplace' && method === 'GET') {
+				return json(await service.getMarketplace(caller.id));
+			}
+
+			if (pathname === '/api/v1/sync/uranium/inventory' && method === 'GET') {
+				return json(await service.getInventory(caller.id));
+			}
+
+			const purchaseMatch = /^\/api\/v1\/sync\/uranium\/packs\/([a-zA-Z0-9_-]+)\/purchase$/.exec(pathname);
+			if (purchaseMatch && method === 'POST') {
+				const body = (await request.json().catch(() => ({}))) as {idempotency_key?: string};
+				const idemKey =
+					request.headers.get('idempotency-key') ||
+					(typeof body.idempotency_key === 'string' ? body.idempotency_key : null);
+				// Never accept client-submitted prices or balances
+				return json(await service.purchasePack(caller.id, purchaseMatch[1]!, idemKey));
+			}
+
+			if (pathname === '/api/v1/sync/uranium/equip' && method === 'PUT') {
+				const body = (await request.json().catch(() => null)) as {
+					category?: string;
+					decoration_id?: string | null;
+				} | null;
+				if (!body || typeof body.category !== 'string') {
+					return json({message: 'category is required'}, 400);
+				}
+				return json(
+					await service.equipDecoration(
+						caller.id,
+						body.category,
+						typeof body.decoration_id === 'string' ? body.decoration_id : null,
+					),
+				);
+			}
+
+			if (pathname === '/api/v1/sync/uranium/ads/start' && method === 'POST') {
+				return json(await service.startAdSession(caller.id));
+			}
+
+			if (pathname === '/api/v1/sync/uranium/ads/cancel' && method === 'POST') {
+				const body = (await request.json().catch(() => null)) as {session_id?: string} | null;
+				if (!body?.session_id) return json({message: 'session_id is required'}, 400);
+				return json(await service.cancelAdSession(caller.id, String(body.session_id)));
+			}
+
+			// Development/test mode rewarded ad completion (strictly disabled in live production unless opted in)
+			if (pathname === '/api/v1/sync/uranium/ads/dev-complete' && method === 'POST') {
+				const status = getRewardedAdProviderStatus();
+				if (!status.devAdsEnabled) {
+					return json(
+						{
+							message:
+								'Development rewarded ad completion is disabled. Configure SYNC_REWARDED_AD_PROVIDER and SYNC_REWARDED_AD_WEBHOOK_SECRET for live verified callbacks.',
+						},
+						403,
+					);
+				}
+				const body = (await request.json().catch(() => null)) as {session_id?: string} | null;
+				if (!body?.session_id) return json({message: 'session_id is required'}, 400);
+				return json(
+					await service.completeVerifiedAdReward({
+						sessionId: String(body.session_id),
+						providerTxId: `dev_${String(body.session_id)}`,
+						source: 'dev_test',
+					}),
+				);
+			}
+
+			// ── Admin Routes ──────────────────────────────────────────────
+			if (pathname.startsWith('/api/v1/sync/uranium/admin/')) {
+				if (!caller.isAdmin) {
+					return json({message: 'Forbidden: Administrator privileges required'}, 403);
+				}
+
+				if (pathname === '/api/v1/sync/uranium/admin/overview' && method === 'GET') {
+					return json(await service.getAdminOverview());
+				}
+
+				if (pathname === '/api/v1/sync/uranium/admin/config' && method === 'PUT') {
+					const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+					if (!body) return json({message: 'Invalid JSON payload'}, 400);
+					return json(
+						await service.updateConfig(
+							{
+								adRewardAmount: Number(body.ad_reward_amount ?? body.adRewardAmount),
+								dailyEarnLimit: Number(body.daily_earn_limit ?? body.dailyEarnLimit),
+								hourlyAdLimit: Number(body.hourly_ad_limit ?? body.hourlyAdLimit),
+								adCooldownSeconds: Number(body.ad_cooldown_seconds ?? body.adCooldownSeconds),
+							},
+							caller.username,
+						),
+					);
+				}
+
+				if (pathname === '/api/v1/sync/uranium/admin/packs' && method === 'POST') {
+					const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+					if (!body) return json({message: 'Invalid JSON payload'}, 400);
+					return json(await service.createPack(body, caller.username), 201);
+				}
+
+				const packAdminMatch = /^\/api\/v1\/sync\/uranium\/admin\/packs\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+				if (packAdminMatch && method === 'PATCH') {
+					const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+					if (!body) return json({message: 'Invalid JSON payload'}, 400);
+					return json(await service.updatePack(packAdminMatch[1]!, body, caller.username));
+				}
+				if (packAdminMatch && method === 'DELETE') {
+					return json(await service.deletePack(packAdminMatch[1]!));
+				}
+
+				if (pathname === '/api/v1/sync/uranium/admin/decorations' && method === 'POST') {
+					const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+					if (!body) return json({message: 'Invalid JSON payload'}, 400);
+					return json(await service.createDecoration(body), 201);
+				}
+
+				const decoAdminMatch = /^\/api\/v1\/sync\/uranium\/admin\/decorations\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+				if (decoAdminMatch && method === 'DELETE') {
+					return json(await service.removeDecorationFromPack(decoAdminMatch[1]!));
+				}
+
+				if (pathname === '/api/v1/sync/uranium/admin/adjust' && method === 'POST') {
+					const body = (await request.json().catch(() => null)) as {
+						user_id?: string;
+						amount?: number;
+						reason?: string;
+					} | null;
+					if (!body?.user_id || body.amount === undefined || !body.reason) {
+						return json({message: 'user_id, amount, and reason are required'}, 400);
+					}
+					return json(
+						await service.adminAdjustBalance(
+							String(body.user_id),
+							Number(body.amount),
+							String(body.reason),
+							caller.username,
+						),
+					);
+				}
+			}
+
+			return json({message: 'Unknown Uranium route'}, 404);
+		} catch (error) {
+			if (error instanceof UraniumError) {
+				return json({code: error.code, message: error.message}, error.status);
+			}
+			Logger.error({error, pathname, method}, '[SYNC Uranium] Request failed');
+			return json({message: 'Internal Uranium service error'}, 500);
+		}
 	}
 
 	async handleSyncAdminRequest(request: Request, reqUrl: URL): Promise<Response> {
@@ -1013,6 +1267,14 @@ export class SyncRuntime {
 }
 
 let sharedRuntime: SyncRuntime | null = null;
+let sharedUraniumService: SyncUraniumService | null = null;
+
+function getSharedUraniumService(): SyncUraniumService {
+	if (!sharedUraniumService) {
+		sharedUraniumService = new SyncUraniumService();
+	}
+	return sharedUraniumService;
+}
 
 interface SyncAdminPersistedConfig {
 	limits: SyncLimitsConfig;

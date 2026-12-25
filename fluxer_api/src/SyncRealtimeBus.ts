@@ -92,7 +92,14 @@ export interface SyncVoiceStateRecord {
 	viewerStreamKeys?: Array<string>;
 	member?: unknown;
 	joinedAt: number;
+	lastHeartbeatAt?: number;
 	aloneDeadlineAt?: number | null;
+}
+
+export interface SyncCallMeta {
+	createdAt: number;
+	ringingDeadlineAt: number | null;
+	participants: Array<string>;
 }
 
 export interface SyncPresenceRecord {
@@ -133,6 +140,7 @@ interface SyncRealtimeSnapshot {
 	seq: number;
 	voiceStates: Record<string, SyncVoiceStateRecord>;
 	calls: Record<string, CallData>;
+	callMeta?: Record<string, SyncCallMeta>;
 	presences: Record<string, SyncPresenceRecord>;
 	events: Array<SyncRealtimeEvent>;
 }
@@ -140,10 +148,11 @@ interface SyncRealtimeSnapshot {
 type PendingVoiceOp =
 	| {kind: 'set'; key: string; record: SyncVoiceStateRecord}
 	| {kind: 'set_deadline'; key: string; channelId: string; connectionId: string; aloneDeadlineAt: number | null}
+	| {kind: 'touch_heartbeat'; key: string; channelId: string; connectionId: string; lastHeartbeatAt: number}
 	| {kind: 'delete'; key: string; channelId: string};
 
 type PendingCallOp =
-	| {kind: 'set'; channelId: string; call: CallData}
+	| {kind: 'set'; channelId: string; call: CallData; meta?: SyncCallMeta}
 	| {kind: 'delete'; channelId: string};
 
 type PendingPresenceOp =
@@ -154,7 +163,9 @@ const RT_BLOB_PATH = '_sync_rt/v1/state.json';
 const MAX_EVENT_TAIL = 400;
 const EVENT_TTL_MS = 120_000;
 const VOICE_SIGNAL_TTL_MS = 30_000;
-const VOICE_STALE_MS = 12 * 60 * 60_000;
+export const VOICE_HEARTBEAT_STALE_MS = 90_000;
+export const CALL_RINGING_TIMEOUT_MS = 60_000;
+const VOICE_STALE_MS = VOICE_HEARTBEAT_STALE_MS;
 
 function isEventExpired(event: SyncRealtimeEvent, now: number): boolean {
 	const ttl = event.event === 'VOICE_SIGNAL' ? VOICE_SIGNAL_TTL_MS : EVENT_TTL_MS;
@@ -526,11 +537,20 @@ function voiceStateKey(channelId: string, userId: string): string {
 	return `${channelId}:${userId}`;
 }
 
+function isVoiceStateStale(record: SyncVoiceStateRecord, now: number): boolean {
+	const lastBeat =
+		typeof record.lastHeartbeatAt === 'number' && Number.isFinite(record.lastHeartbeatAt) && record.lastHeartbeatAt > 0
+			? record.lastHeartbeatAt
+			: record.joinedAt;
+	return now - lastBeat > VOICE_STALE_MS;
+}
+
 export class SyncRealtimeBus {
 	readonly instanceId = crypto.randomBytes(6).toString('hex');
 	private readonly subscribers = new Set<SyncGatewaySubscriber>();
 	private readonly voiceStates = new Map<string, SyncVoiceStateRecord>();
 	private readonly calls = new Map<string, CallData>();
+	private readonly callMeta = new Map<string, SyncCallMeta>();
 	private readonly presences = new Map<string, SyncPresenceRecord>();
 	private readonly callCallers = new Map<string, CallCaller>();
 	private readonly seenEventIds = new Set<string>();
@@ -812,14 +832,24 @@ export class SyncRealtimeBus {
 	}
 
 	private onVoiceStatesChanged: ((channelIds: ReadonlyArray<string>) => void) | null = null;
+	private onCallsChanged: ((channelIds: ReadonlyArray<string>) => void) | null = null;
 
 	setVoiceStateChangeListener(listener: ((channelIds: ReadonlyArray<string>) => void) | null): void {
 		this.onVoiceStatesChanged = listener;
 	}
 
+	setCallChangeListener(listener: ((channelIds: ReadonlyArray<string>) => void) | null): void {
+		this.onCallsChanged = listener;
+	}
+
 	private notifyVoiceStatesChanged(channelIds: ReadonlyArray<string>): void {
 		if (!this.onVoiceStatesChanged || channelIds.length === 0) return;
 		this.onVoiceStatesChanged(channelIds);
+	}
+
+	private notifyCallsChanged(channelIds: ReadonlyArray<string>): void {
+		if (!this.onCallsChanged || channelIds.length === 0) return;
+		this.onCallsChanged(channelIds);
 	}
 
 	private applyStateMapsFromSnapshot(snapshot: Partial<SyncRealtimeSnapshot>, now: number): void {
@@ -829,14 +859,20 @@ export class SyncRealtimeBus {
 		}
 		this.voiceStates.clear();
 		for (const [k, record] of Object.entries(snapshot.voiceStates ?? {})) {
-			if (now - record.joinedAt <= VOICE_STALE_MS) {
+			if (!isVoiceStateStale(record, now)) {
 				this.voiceStates.set(k, record);
 				prevChannelIds.add(record.channelId);
 			}
 		}
+		const prevCallIds = new Set<string>(this.calls.keys());
 		this.calls.clear();
 		for (const [channelId, call] of Object.entries(snapshot.calls ?? {})) {
 			this.calls.set(channelId, call);
+			prevCallIds.add(channelId);
+		}
+		this.callMeta.clear();
+		for (const [channelId, meta] of Object.entries(snapshot.callMeta ?? {})) {
+			this.callMeta.set(channelId, meta);
 		}
 		this.presences.clear();
 		for (const [userId, presence] of Object.entries(snapshot.presences ?? {})) {
@@ -845,6 +881,7 @@ export class SyncRealtimeBus {
 			}
 		}
 		this.notifyVoiceStatesChanged([...prevChannelIds]);
+		this.notifyCallsChanged([...prevCallIds]);
 	}
 
 	private hasLocalMutations(): boolean {
@@ -882,13 +919,18 @@ export class SyncRealtimeBus {
 		for (const ops of [this.inFlightVoiceOps, this.pendingVoiceOps]) {
 			for (const op of ops) {
 				if (op.kind === 'set') {
-					if (now - op.record.joinedAt <= VOICE_STALE_MS) {
+					if (!isVoiceStateStale(op.record, now)) {
 						this.voiceStates.set(op.key, op.record);
 					}
 				} else if (op.kind === 'set_deadline') {
 					const existing = this.voiceStates.get(op.key);
 					if (existing && existing.connectionId === op.connectionId) {
 						this.voiceStates.set(op.key, {...existing, aloneDeadlineAt: op.aloneDeadlineAt});
+					}
+				} else if (op.kind === 'touch_heartbeat') {
+					const existing = this.voiceStates.get(op.key);
+					if (existing && existing.connectionId === op.connectionId) {
+						this.voiceStates.set(op.key, {...existing, lastHeartbeatAt: op.lastHeartbeatAt});
 					}
 				} else {
 					this.voiceStates.delete(op.key);
@@ -899,8 +941,12 @@ export class SyncRealtimeBus {
 			for (const op of ops) {
 				if (op.kind === 'set') {
 					this.calls.set(op.channelId, op.call);
+					if (op.meta) {
+						this.callMeta.set(op.channelId, op.meta);
+					}
 				} else {
 					this.calls.delete(op.channelId);
+					this.callMeta.delete(op.channelId);
 				}
 			}
 		}
@@ -1021,6 +1067,35 @@ export class SyncRealtimeBus {
 		}
 	}
 
+	touchVoiceStateHeartbeat(
+		channelId: string,
+		userId: string,
+		connectionId: string,
+		lastHeartbeatAt = Date.now(),
+	): boolean {
+		const key = voiceStateKey(channelId, userId);
+		const existing = this.voiceStates.get(key);
+		if (!existing || existing.connectionId !== connectionId) {
+			return false;
+		}
+		this.voiceStates.set(key, {...existing, lastHeartbeatAt});
+		if (this.isRemoteSyncEnabled()) {
+			this.pendingVoiceOps.push({kind: 'touch_heartbeat', key, channelId, connectionId, lastHeartbeatAt});
+			this.scheduleBackgroundFlush();
+		}
+		return true;
+	}
+
+	getStaleVoiceStates(now = Date.now()): Array<SyncVoiceStateRecord> {
+		const stale: Array<SyncVoiceStateRecord> = [];
+		for (const record of this.voiceStates.values()) {
+			if (isVoiceStateStale(record, now)) {
+				stale.push(record);
+			}
+		}
+		return stale;
+	}
+
 	deleteVoiceState(channelId: string, userId: string): SyncVoiceStateRecord | null {
 		const key = voiceStateKey(channelId, userId);
 		const existing = this.voiceStates.get(key) ?? null;
@@ -1103,20 +1178,57 @@ export class SyncRealtimeBus {
 		return [...this.voiceStates.values()];
 	}
 
-	setCall(channelId: string, call: CallData, caller?: CallCaller): void {
+	setCall(channelId: string, call: CallData, caller?: CallCaller, meta?: SyncCallMeta): void {
 		this.calls.set(channelId, call);
 		this.touchActivity();
 		if (caller) {
 			this.callCallers.set(channelId, caller);
 		}
+		const existingMeta = this.callMeta.get(channelId);
+		const nextMeta: SyncCallMeta = meta ?? existingMeta ?? {
+			createdAt: Date.now(),
+			ringingDeadlineAt: call.ringing.length > 0 ? Date.now() + CALL_RINGING_TIMEOUT_MS : null,
+			participants: [...new Set([
+				...(caller?.id ? [caller.id] : []),
+				...call.voice_states.map((vs) => vs.user_id),
+			])],
+		};
+		this.callMeta.set(channelId, nextMeta);
 		if (this.isRemoteSyncEnabled()) {
-			this.pendingCallOps.push({kind: 'set', channelId, call});
+			this.pendingCallOps.push({kind: 'set', channelId, call, meta: nextMeta});
 			this.scheduleBackgroundFlush();
 		}
+		this.notifyCallsChanged([channelId]);
 	}
 
 	getCall(channelId: string): CallData | null {
 		return this.calls.get(channelId) ?? null;
+	}
+
+	getAllCalls(): Array<CallData> {
+		return [...this.calls.values()];
+	}
+
+	getCallMeta(channelId: string): SyncCallMeta | null {
+		return this.callMeta.get(channelId) ?? null;
+	}
+
+	setCallMeta(channelId: string, meta: SyncCallMeta): void {
+		this.callMeta.set(channelId, meta);
+		const call = this.calls.get(channelId);
+		if (call && this.isRemoteSyncEnabled()) {
+			this.pendingCallOps.push({kind: 'set', channelId, call, meta});
+			this.scheduleBackgroundFlush();
+		}
+		this.notifyCallsChanged([channelId]);
+	}
+
+	recordCallParticipant(channelId: string, userId: string): void {
+		const meta = this.callMeta.get(channelId);
+		if (!meta) return;
+		if (!meta.participants.includes(userId)) {
+			this.setCallMeta(channelId, {...meta, participants: [...meta.participants, userId]});
+		}
 	}
 
 	getCallCaller(channelId: string): CallCaller | undefined {
@@ -1126,10 +1238,14 @@ export class SyncRealtimeBus {
 	deleteCall(channelId: string): CallData | null {
 		const existing = this.calls.get(channelId) ?? null;
 		this.calls.delete(channelId);
+		this.callMeta.delete(channelId);
 		this.callCallers.delete(channelId);
 		if (existing && this.isRemoteSyncEnabled()) {
 			this.pendingCallOps.push({kind: 'delete', channelId});
 			this.scheduleBackgroundFlush();
+		}
+		if (existing) {
+			this.notifyCallsChanged([channelId]);
 		}
 		return existing;
 	}
@@ -1213,14 +1329,18 @@ export class SyncRealtimeBus {
 		eventOps: ReadonlyArray<SyncRealtimeEvent>,
 	): Array<SyncRealtimeEvent> {
 		const now = Date.now();
+		baseSnapshot.callMeta = baseSnapshot.callMeta ?? {};
+		const voiceDeletedChannels = new Set<string>();
 		for (const [k, v] of Object.entries(baseSnapshot.voiceStates)) {
-			if (now - v.joinedAt > VOICE_STALE_MS) delete baseSnapshot.voiceStates[k];
+			if (isVoiceStateStale(v, now)) {
+				delete baseSnapshot.voiceStates[k];
+				voiceDeletedChannels.add(v.channelId);
+			}
 		}
 		for (const [k, v] of Object.entries(baseSnapshot.presences)) {
 			if (now - v.updatedAt > PRESENCE_STALE_MS) delete baseSnapshot.presences[k];
 		}
 
-		const voiceDeletedChannels = new Set<string>();
 		for (const op of voiceOps) {
 			if (op.kind === 'set') {
 				baseSnapshot.voiceStates[op.key] = op.record;
@@ -1229,14 +1349,26 @@ export class SyncRealtimeBus {
 				if (existing && existing.connectionId === op.connectionId) {
 					baseSnapshot.voiceStates[op.key] = {...existing, aloneDeadlineAt: op.aloneDeadlineAt};
 				}
+			} else if (op.kind === 'touch_heartbeat') {
+				const existing = baseSnapshot.voiceStates[op.key];
+				if (existing && existing.connectionId === op.connectionId) {
+					baseSnapshot.voiceStates[op.key] = {...existing, lastHeartbeatAt: op.lastHeartbeatAt};
+				}
 			} else {
 				delete baseSnapshot.voiceStates[op.key];
 				voiceDeletedChannels.add(op.channelId);
 			}
 		}
 		for (const op of callOps) {
-			if (op.kind === 'set') baseSnapshot.calls[op.channelId] = op.call;
-			else delete baseSnapshot.calls[op.channelId];
+			if (op.kind === 'set') {
+				baseSnapshot.calls[op.channelId] = op.call;
+				if (op.meta) {
+					baseSnapshot.callMeta[op.channelId] = op.meta;
+				}
+			} else {
+				delete baseSnapshot.calls[op.channelId];
+				delete baseSnapshot.callMeta[op.channelId];
+			}
 		}
 		for (const op of presenceOps) {
 			if (op.kind === 'set') baseSnapshot.presences[op.userId] = op.record;
@@ -1258,6 +1390,7 @@ export class SyncRealtimeBus {
 			const nextVoiceStates = call.voice_states.filter((vs) => liveUserIds.has(vs.user_id));
 			if (nextVoiceStates.length === 0 && call.ringing.length === 0) {
 				delete baseSnapshot.calls[channelId];
+				delete baseSnapshot.callMeta[channelId];
 				deletedCallChannels.add(channelId);
 				const nextSeq = Math.max(baseSnapshot.seq, this.seq) + 1;
 				this.seq = nextSeq;
@@ -1331,6 +1464,7 @@ export class SyncRealtimeBus {
 						seq: this.seq,
 						voiceStates: {},
 						calls: {},
+						callMeta: {},
 						presences: {},
 						events: [],
 					};
@@ -1346,6 +1480,7 @@ export class SyncRealtimeBus {
 							seq: parsed.seq ?? 0,
 							voiceStates: parsed.voiceStates ?? {},
 							calls: parsed.calls ?? {},
+							callMeta: parsed.callMeta ?? {},
 							presences: parsed.presences ?? {},
 							events: parsed.events ?? [],
 						};
@@ -1403,6 +1538,7 @@ export class SyncRealtimeBus {
 						seq: this.seq,
 						voiceStates: {},
 						calls: {},
+						callMeta: {},
 						presences: {},
 						events: [],
 					};
@@ -1421,6 +1557,7 @@ export class SyncRealtimeBus {
 									seq: parsed.seq ?? 0,
 									voiceStates: parsed.voiceStates ?? {},
 									calls: parsed.calls ?? {},
+									callMeta: parsed.callMeta ?? {},
 									presences: parsed.presences ?? {},
 									events: parsed.events ?? [],
 								};
@@ -1455,6 +1592,7 @@ export class SyncRealtimeBus {
 									seq: parsed.seq ?? 0,
 									voiceStates: parsed.voiceStates ?? {},
 									calls: parsed.calls ?? {},
+									callMeta: parsed.callMeta ?? {},
 									presences: parsed.presences ?? {},
 									events: parsed.events ?? [],
 								};
@@ -1476,6 +1614,7 @@ export class SyncRealtimeBus {
 					} else {
 						for (const [k, v] of this.voiceStates.entries()) baseSnapshot.voiceStates[k] = v;
 						for (const [k, v] of this.calls.entries()) baseSnapshot.calls[k] = v;
+						for (const [k, v] of this.callMeta.entries()) baseSnapshot.callMeta[k] = v;
 						for (const [k, v] of this.presences.entries()) baseSnapshot.presences[k] = v;
 						baseSnapshot.events = [...this.recentEvents];
 					}

@@ -51,6 +51,17 @@ vi.mock('@app/SyncWebPush', () => ({
 	scheduleIncomingCallPush: vi.fn(),
 }));
 
+vi.mock('@app/api/channel/ChannelRepository', () => ({
+	ChannelRepository: class {
+		messages = {getMessage: vi.fn().mockResolvedValue(null), upsertMessage: vi.fn().mockResolvedValue(null)};
+		channelData = {findUnique: vi.fn().mockResolvedValue(null)};
+	},
+}));
+
+vi.mock('@app/api/channel/services/message/MessageGatewayDispatch', () => ({
+	buildBroadcastMessageData: vi.fn().mockResolvedValue({}),
+}));
+
 function makeVoiceState(overrides: Partial<SyncVoiceStateRecord> & {channelId: string; userId: string}): SyncVoiceStateRecord {
 	return {
 		guildId: overrides.guildId !== undefined ? overrides.guildId : '5001',
@@ -150,7 +161,13 @@ describe('SyncEmptyVoiceTimeout', () => {
 		bus.setVoiceState(makeVoiceState({channelId: '7002', userId: '1002'}));
 		await bus.flushPendingWrites();
 
-		await vi.advanceTimersByTimeAsync(80_000);
+		// Keep both participants heartbeating past the original 60s deadline and 90s stale window
+		for (let i = 0; i < 4; i++) {
+			await vi.advanceTimersByTimeAsync(20_000);
+			bus.touchVoiceStateHeartbeat('7002', '1001', 'conn-1001');
+			bus.touchVoiceStateHeartbeat('7002', '1002', 'conn-1002');
+			await bus.flushPendingWrites();
+		}
 		expect(bus.getChannelVoiceStates('7002')).toHaveLength(2);
 		expect(events.some((e) => e.event === '__SYNC_GATEWAY_ERROR__')).toBe(false);
 	});
@@ -306,7 +323,79 @@ describe('SyncEmptyVoiceTimeout', () => {
 
 		expect(bus.getChannelVoiceStates('9901')).toHaveLength(0);
 		expect(bus.getCall('9901')).toBeNull();
-		expect(events.some((e) => e.event === 'CALL_DELETE')).toBe(true);
-		expect(events.some((e) => e.event === '__SYNC_GATEWAY_ERROR__')).toBe(true);
+		const callDelete = events.find((e) => e.event === 'CALL_DELETE');
+		expect(callDelete).toBeDefined();
+		expect((callDelete?.data as {reason?: string}).reason).toBe('missed');
+	});
+
+	it('expires an unanswered ringing call after 60 seconds with reason missed', async () => {
+		const {bus, service} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], events);
+		subscribeUser(bus, '1002', [], events);
+
+		await service.createCall(
+			createChannelID(9950n),
+			'msg-ring-1',
+			'automatic',
+			['1002'],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+
+		await vi.advanceTimersByTimeAsync(59_000);
+		expect(bus.getCall('9950')).not.toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(bus.getCall('9950')).toBeNull();
+		const callDelete = events.find((e) => e.event === 'CALL_DELETE');
+		expect(callDelete).toBeDefined();
+		expect((callDelete?.data as {reason?: string}).reason).toBe('missed');
+	});
+
+	it('cancels the ringing timeout when the recipient joins before 60 seconds', async () => {
+		const {bus, service} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], events);
+		subscribeUser(bus, '1002', [], events);
+
+		await service.createCall(
+			createChannelID(9951n),
+			'msg-ring-2',
+			'automatic',
+			['1002'],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9951', userId: '1001'}));
+
+		await vi.advanceTimersByTimeAsync(20_000);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9951', userId: '1002'}));
+		await bus.flushPendingWrites();
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(bus.getCall('9951')).not.toBeNull();
+		expect(events.some((e) => e.event === 'CALL_DELETE')).toBe(false);
+	});
+
+	it('reaps stale participants whose heartbeats stop after 90 seconds', async () => {
+		const {bus} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', ['5001'], events);
+		subscribeUser(bus, '1002', ['5001'], events);
+
+		bus.setVoiceState(makeVoiceState({channelId: '9960', userId: '1001', connectionId: 'c1'}));
+		bus.setVoiceState(makeVoiceState({channelId: '9960', userId: '1002', connectionId: 'c2'}));
+		await bus.flushPendingWrites();
+
+		// User 1001 keeps heartbeating; user 1002 closes tab silently
+		for (let i = 0; i < 4; i++) {
+			await vi.advanceTimersByTimeAsync(30_000);
+			bus.touchVoiceStateHeartbeat('9960', '1001', 'c1');
+			await bus.flushPendingWrites();
+		}
+
+		expect(bus.getVoiceStateByChannelUser('9960', '1002')).toBeNull();
+		expect(bus.getVoiceStateByChannelUser('9960', '1001')).not.toBeNull();
 	});
 });

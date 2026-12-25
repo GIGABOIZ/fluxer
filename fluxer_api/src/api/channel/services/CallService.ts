@@ -194,7 +194,7 @@ export class CallService {
 			message_reference: null,
 			message_snapshots: null,
 			call: {
-				participant_ids: new Set(allRecipients),
+				participant_ids: new Set([userId]),
 				ended_timestamp: null,
 			},
 			has_reaction: false,

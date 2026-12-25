@@ -16,6 +16,7 @@ export interface EmojiRenderData {
 	isAnimated: boolean;
 	isAnimatable: boolean;
 	surrogateUrl: string | null;
+	fallbackSurrogateUrl?: string | null;
 	id?: string;
 	emoji?: FlatEmoji;
 }
@@ -27,7 +28,8 @@ export function getEmojiRenderData(emojiNode: EmojiNode, disableAnimatedEmoji = 
 			name: `:${kind.name}:`,
 			isAnimated: false,
 			isAnimatable: false,
-			surrogateUrl: EmojiUtils.getTwemojiURL(kind.codepoints),
+			surrogateUrl: EmojiUtils.getNotoEmojiURL(kind.codepoints),
+			fallbackSurrogateUrl: EmojiUtils.getLocalEmojiFallbackURL(kind.codepoints),
 		};
 	}
 	const {id} = kind;

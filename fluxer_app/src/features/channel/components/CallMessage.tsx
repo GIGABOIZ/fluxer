@@ -160,6 +160,8 @@ export const CallMessage = observer(({message}: {message: Message}) => {
 	const includesCurrentUser = Boolean(currentUserId && participantIds.includes(currentUserId));
 	const authorIsCurrentUser = author.id === currentUserId;
 	const isMissedCall = callEnded && !includesCurrentUser && !authorIsCurrentUser;
+	const wasUnanswered =
+		callEnded && participantIds.length <= 1 && (!callData.endedTimestamp || (callData.endedTimestamp.getTime() - message.timestamp.getTime()) < 75_000);
 	const durationText =
 		callEnded && callData.endedTimestamp
 			? formatCallDuration(i18n, Math.max(0, (callData.endedTimestamp.getTime() - message.timestamp.getTime()) / 1000))
@@ -196,31 +198,32 @@ export const CallMessage = observer(({message}: {message: Message}) => {
 			</>
 		);
 	} else if (isMissedCall) {
-		messageContent = durationText ? (
-			<Trans>
-				You missed a call from{' '}
-				<SystemMessageUsername
-					key={author.id}
-					author={author}
-					guild={guild}
-					message={message}
-					data-flx="channel.call-message.system-message-username--2"
-				/>{' '}
-				that lasted {durationText}.
-			</Trans>
-		) : (
-			<Trans>
-				You missed a call from{' '}
-				<SystemMessageUsername
-					key={author.id}
-					author={author}
-					guild={guild}
-					message={message}
-					data-flx="channel.call-message.system-message-username--3"
-				/>
-				.
-			</Trans>
-		);
+		messageContent =
+			!wasUnanswered && durationText ? (
+				<Trans>
+					You missed a call from{' '}
+					<SystemMessageUsername
+						key={author.id}
+						author={author}
+						guild={guild}
+						message={message}
+						data-flx="channel.call-message.system-message-username--2"
+					/>{' '}
+					that lasted {durationText}.
+				</Trans>
+			) : (
+				<Trans>
+					Missed call from{' '}
+					<SystemMessageUsername
+						key={author.id}
+						author={author}
+						guild={guild}
+						message={message}
+						data-flx="channel.call-message.system-message-username--3"
+					/>
+					.
+				</Trans>
+			);
 	} else {
 		messageContent = (
 			<Trans>

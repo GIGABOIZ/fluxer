@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {UraniumProfileSection} from '@app/features/uranium/components/UraniumProfileSection';
 import {UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
 import {CustomStatusDisplay} from '@app/features/app/components/shared/custom_status_display/CustomStatusDisplay';
 import {useHover} from '@app/features/app/hooks/useHover';
@@ -355,6 +356,9 @@ export const UserProfilePopout: React.FC<UserProfilePopoutProps> = observer(
 						user={user}
 						data-flx="user.user-profile-popout.user-profile-membership-info"
 					/>
+				)}
+				{!isWebhook && profile && (
+					<UraniumProfileSection userId={user.id} />
 				)}
 				{!isWebhook && profile && (
 					<UserProfileRoles

@@ -2,8 +2,8 @@
 
 import styles from '@app/features/app/components/loading/SyncLoadingScreen.module.css';
 import {pickRandomSyncFact, type SyncFact} from '@app/features/app/config/SyncFacts';
-import SyncWordmarkSvg from '@app/media/images/fluxer-logo-wordmark-monochrome.svg?react';
 import nekoSpriteUrl from '@app/media/images/neko.png';
+import syncLogoUrl from '@app/media/images/sync-logo.png';
 import {useCallback, useEffect, useState} from 'react';
 import ReactDOM from 'react-dom/client';
 
@@ -15,10 +15,10 @@ export interface SyncLoadingState {
 	readonly error: string | null;
 }
 
-const MIN_DISPLAY_MS = 5000;
-const SLOW_CONNECTION_MS = 7500;
+const MIN_DISPLAY_MS = 1800;
+const SLOW_CONNECTION_MS = 6500;
 const AUTO_DISMISS_SAFETY_MS = 18000;
-const EXIT_TRANSITION_MS = 380;
+const EXIT_TRANSITION_MS = 340;
 
 export function SyncLoadingScreen({
 	state,
@@ -42,7 +42,6 @@ export function SyncLoadingScreen({
 	const safeTotal = Math.max(1, state.totalSteps);
 	const clampedCompleted = Math.min(Math.max(0, state.completedSteps), safeTotal);
 	const percent = Math.round((clampedCompleted / safeTotal) * 100);
-	const showCounter = clampedCompleted > 0 || state.totalSteps > 0;
 
 	return (
 		<div
@@ -52,43 +51,30 @@ export function SyncLoadingScreen({
 			aria-busy={!state.exiting}
 			data-flx="app.sync-loading-screen.overlay"
 		>
-			<div className={styles.bgGrid} aria-hidden="true" />
-			<div className={styles.bgGlow} aria-hidden="true" />
-			<div className={styles.hazardTop} aria-hidden="true" />
-			<div className={styles.hazardBottom} aria-hidden="true" />
-			<div className={styles.particleLayer} aria-hidden="true">
-				<span className={`${styles.particle} ${styles.particleA}`} />
-				<span className={`${styles.particle} ${styles.particleB}`} />
-				<span className={`${styles.particle} ${styles.particleC}`} />
-				<span className={`${styles.particle} ${styles.particleD}`} />
-				<span className={`${styles.particle} ${styles.particleE}`} />
-				<span className={`${styles.particle} ${styles.particleF}`} />
-			</div>
-
-			<div className={styles.card} data-flx="app.sync-loading-screen.card">
-				<div className={styles.logoWrap} aria-label="SYNC">
-					<SyncWordmarkSvg className={styles.logoSvg} aria-hidden="true" />
-				</div>
-
-				<div className={styles.mascotStage} aria-hidden="true">
-					<div className={styles.mascotBob}>
-						<div className={styles.mascotBadge}>
-							<div
-								className={styles.mascotSprite}
-								style={{backgroundImage: `url(${nekoSpriteUrl})`}}
-							/>
-						</div>
+			<div className={styles.shell} data-flx="app.sync-loading-screen.card">
+				<div className={styles.brandRow}>
+					<div className={styles.logoFrame}>
+						<img
+							src={syncLogoUrl}
+							alt="SYNC logo"
+							className={styles.logoImage}
+							draggable={false}
+							decoding="async"
+						/>
 					</div>
-					<div className={styles.mascotShadow} />
+					<h1 className={styles.brandTitle}>SYNC</h1>
 				</div>
 
-				<div className={styles.stageRow}>
-					<span className={styles.stageLabel}>{state.label}</span>
-					{showCounter ? (
+				<div className={styles.mascotRow}>
+					<div className={styles.mascotBadge} aria-hidden="true">
+						<div className={styles.mascotSprite} style={{backgroundImage: `url(${nekoSpriteUrl})`}} />
+					</div>
+					<div className={styles.stageText}>
+						<span className={styles.stageLabel}>{state.label}</span>
 						<span className={styles.stageCounter}>
-							{clampedCompleted}/{safeTotal}
+							Step {clampedCompleted} of {safeTotal}
 						</span>
-					) : null}
+					</div>
 				</div>
 
 				<div
@@ -104,7 +90,7 @@ export function SyncLoadingScreen({
 					</div>
 				</div>
 
-				<div className={styles.factCard} data-flx="app.sync-loading-screen.fact-card">
+				<div className={styles.factSection} data-flx="app.sync-loading-screen.fact-card">
 					<div className={styles.factHeader}>
 						<span className={styles.factBadge}>{factState.fact.categoryLabel}</span>
 						<button
@@ -113,7 +99,7 @@ export function SyncLoadingScreen({
 							onClick={handleNextFact}
 							data-flx="app.sync-loading-screen.next-fact"
 						>
-							Next fact
+							Next
 						</button>
 					</div>
 					<p key={factState.fact.id} className={styles.factText}>
@@ -124,9 +110,9 @@ export function SyncLoadingScreen({
 				{(isSlow || state.error !== null) && !state.exiting ? (
 					<div className={styles.slowNotice} data-flx="app.sync-loading-screen.slow-notice">
 						<p className={styles.slowNoticeText}>
-							{state.error ?? 'Still warming up — your connection seems a bit slow.'}
+							{state.error ?? 'Connection is taking longer than usual.'}
 						</p>
-						<div style={{display: 'flex', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'center'}}>
+						<div className={styles.noticeActions}>
 							<button
 								type="button"
 								className={styles.retryButton}
@@ -252,7 +238,7 @@ export function mountSyncLoadingOverlay(totalSteps: number, initialLabel: string
 	};
 
 	safetyTimer = window.setTimeout(() => {
-		finish();
+		startExit();
 	}, AUTO_DISMISS_SAFETY_MS);
 
 	render();

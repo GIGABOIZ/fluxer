@@ -54,6 +54,7 @@ export const EmojiRenderer = observer(function EmojiRenderer({
 		emoji: null,
 	});
 	const [failedUrl, setFailedUrl] = useState<string | null>(null);
+	const [useFallbackUrl, setUseFallbackUrl] = useState(false);
 	const messageView = useMaybeMessageViewContext();
 	const isAnimatable = emojiData.isAnimatable;
 	const shouldAnimate = useShouldAnimate({
@@ -62,27 +63,29 @@ export const EmojiRenderer = observer(function EmojiRenderer({
 	});
 	const animated = isAnimatable && shouldAnimate;
 	const className = clsx('emoji', shouldJumboEmojis && 'jumboable');
+	const effectiveSurrogateUrl =
+		useFallbackUrl && emojiData.fallbackSurrogateUrl ? emojiData.fallbackSurrogateUrl : emojiData.surrogateUrl;
 	const emojiUrl = useMemo(
 		() =>
 			getEmojiRenderUrl({
 				id: emojiData.id,
-				surrogateUrl: emojiData.surrogateUrl,
+				surrogateUrl: effectiveSurrogateUrl,
 				isAnimatable: emojiData.isAnimatable,
 				animated,
 				jumbo: shouldJumboEmojis,
 			}),
-		[emojiData.id, emojiData.surrogateUrl, emojiData.isAnimatable, animated, shouldJumboEmojis],
+		[emojiData.id, effectiveSurrogateUrl, emojiData.isAnimatable, animated, shouldJumboEmojis],
 	);
 	const previewUrl = useMemo(
 		() =>
 			getEmojiRenderUrl({
 				id: emojiData.id,
-				surrogateUrl: emojiData.surrogateUrl,
+				surrogateUrl: effectiveSurrogateUrl,
 				isAnimatable: emojiData.isAnimatable,
 				animated,
 				jumbo: false,
 			}),
-		[emojiData.id, emojiData.surrogateUrl, emojiData.isAnimatable, animated],
+		[emojiData.id, effectiveSurrogateUrl, emojiData.isAnimatable, animated],
 	);
 	const isCustomEmoji = node.kind.kind === EmojiKind.Custom;
 	const standardEmojiSurrogate = node.kind.kind === EmojiKind.Standard ? node.kind.raw : undefined;
@@ -140,9 +143,17 @@ export const EmojiRenderer = observer(function EmojiRenderer({
 		node.kind.name,
 		standardEmojiSurrogate,
 	]);
-	const handleImageError = useCallback((e: React.SyntheticEvent<HTMLImageElement>) => {
-		setFailedUrl((e.target as HTMLImageElement).getAttribute('src'));
-	}, []);
+	const handleImageError = useCallback(
+		(e: React.SyntheticEvent<HTMLImageElement>) => {
+			const failedSrc = (e.target as HTMLImageElement).getAttribute('src');
+			if (!useFallbackUrl && emojiData.fallbackSurrogateUrl && failedSrc === emojiData.surrogateUrl) {
+				setUseFallbackUrl(true);
+				return;
+			}
+			setFailedUrl(failedSrc);
+		},
+		[useFallbackUrl, emojiData.fallbackSurrogateUrl, emojiData.surrogateUrl],
+	);
 	const handleContextMenu = useCallback(
 		(e: React.MouseEvent) => {
 			if (!isCustomEmoji || !emojiData.id) return;

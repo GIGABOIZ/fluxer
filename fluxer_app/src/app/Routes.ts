@@ -7,7 +7,7 @@ function hostedMarketingUrl(path: string): string | null {
 	return RuntimeConfig.isSelfHosted() ? null : marketingUrl(path);
 }
 
-const CHANNEL_SCOPE_ROOTS: ReadonlySet<string> = new Set(['@me', '@favorites', '@explore', '@discover']);
+const CHANNEL_SCOPE_ROOTS: ReadonlySet<string> = new Set(['@me', '@favorites', '@explore', '@discover', '@uranium']);
 
 function channelsRoot(pathname: string): string | null {
 	return pathname.startsWith('/channels/') ? (pathname.split('/')[2] ?? '') : null;
@@ -48,6 +48,7 @@ export const Routes = {
 	USER_PROFILE: '/users/:userId',
 	PLUTONIUM: '/channels/@premium',
 	LEGACY_PLUTONIUM: '/plutonium',
+	URANIUM: '/channels/@uranium',
 	OPERATOR_PASS: '/channels/@operator-pass',
 	CHECKOUT: '/channels/@checkout/:product',
 	terms: (): string | null => RuntimeConfig.termsUrl ?? hostedMarketingUrl('terms'),
@@ -57,7 +58,7 @@ export const Routes = {
 	help: (): string | null => hostedMarketingUrl('help'),
 	helpArticle: (slug: string): string | null => hostedMarketingUrl(`help/${slug}`),
 	patchNotes: (): string | null => hostedMarketingUrl('patch-notes'),
-	feedback: (): string | null => (RuntimeConfig.isSelfHosted() ? null : 'https://feedback.fluxer.com'),
+	feedback: (): string | null => null,
 	donate: (): string | null => hostedMarketingUrl('donate'),
 	operatorPassTerms: () => marketingUrl('operator-pass-terms'),
 	operatorPassPrivacy: () => marketingUrl('operator-pass-privacy'),

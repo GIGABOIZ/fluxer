@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {ChannelID, GuildID, UserID} from '@app/api/BrandedTypes';
+import {createChannelID, createMessageID, createUserID, type ChannelID, type GuildID, type UserID} from '@app/api/BrandedTypes';
+import {ChannelRepository} from '@app/api/channel/ChannelRepository';
+import {buildBroadcastMessageData} from '@app/api/channel/services/message/MessageGatewayDispatch';
 import type {GatewayDispatchEvent} from '@app/api/constants/Gateway';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {CallCaller, CallData, GatewayVoiceStateEntry} from '@app/api/infrastructure/IGatewayService';
@@ -9,13 +11,16 @@ import {NoopGatewayService} from '@app/api/test/NoopGatewayService';
 import {SyncEmptyVoiceTimeoutManager} from '@app/SyncEmptyVoiceTimeout';
 import {buildGuildReadyPayload} from '@app/SyncGuildPayload';
 import {
+	CALL_RINGING_TIMEOUT_MS,
 	serializeVoiceStateWire,
 	type SyncRealtimeBus,
 	type SyncVoiceStateRecord,
 } from '@app/SyncRealtimeBus';
+import {MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {scheduleClearCallPush, scheduleIncomingCallPush} from '@app/SyncWebPush';
 
 const guildRepository = new GuildRepository();
+const channelRepository = new ChannelRepository();
 
 export class SyncGatewayService extends NoopGatewayService {
 	private readonly emptyVoiceTimeouts: SyncEmptyVoiceTimeoutManager;
@@ -31,14 +36,22 @@ export class SyncGatewayService extends NoopGatewayService {
 					connectionId: params.connectionId,
 					reason: params.reason,
 				}),
+			expireUnansweredCall: (params) => this.expireUnansweredCall(params),
 		});
 		this.bus.setVoiceStateChangeListener((channelIds) => {
 			this.emptyVoiceTimeouts.reconcileChannels(channelIds);
+		});
+		this.bus.setCallChangeListener((channelIds) => {
+			this.emptyVoiceTimeouts.reconcileCalls(channelIds);
 		});
 	}
 
 	reconcileEmptyVoiceChannel(channelId: string): void {
 		this.emptyVoiceTimeouts.reconcileChannel(channelId);
+	}
+
+	reconcileCallRinging(channelId: string): void {
+		this.emptyVoiceTimeouts.reconcileCallRinging(channelId);
 	}
 
 	reconcileAllEmptyVoiceChannels(): void {
@@ -47,7 +60,108 @@ export class SyncGatewayService extends NoopGatewayService {
 
 	disposeEmptyVoiceTimeouts(): void {
 		this.bus.setVoiceStateChangeListener(null);
+		this.bus.setCallChangeListener(null);
 		this.emptyVoiceTimeouts.dispose();
+	}
+
+	private async persistEndedCallMessage(params: {
+		channelId: string;
+		messageId?: string;
+		participants: ReadonlyArray<string>;
+		recipientIds: ReadonlyArray<string>;
+		endedAt?: Date;
+	}): Promise<void> {
+		if (!params.messageId) return;
+		try {
+			const channelId = createChannelID(BigInt(params.channelId));
+			const messageId = createMessageID(BigInt(params.messageId));
+			const [message, channel] = await Promise.all([
+				channelRepository.messages.getMessage(channelId, messageId),
+				channelRepository.channelData.findUnique(channelId),
+			]);
+			if (!message || !channel || message.type !== MessageTypes.CALL) {
+				return;
+			}
+			const participantIds = new Set<UserID>();
+			for (const id of params.participants) {
+				try {
+					participantIds.add(createUserID(BigInt(id)));
+				} catch {
+					// Skip invalid IDs
+				}
+			}
+			const updated = await channelRepository.messages.upsertMessage({
+				...message.toRow(),
+				call: {
+					participant_ids: participantIds,
+					ended_timestamp: params.endedAt ?? new Date(),
+				},
+			});
+			if (!updated) return;
+			const response = await buildBroadcastMessageData({channel, message: updated});
+			const targets = [...new Set(params.recipientIds)];
+			if (targets.length > 0) {
+				this.bus.publishEvent({
+					target: {kind: 'users', userIds: targets},
+					event: 'MESSAGE_UPDATE',
+					data: response,
+				});
+			}
+		} catch (error) {
+			Logger.warn({error, channelId: params.channelId}, '[SYNC GatewayService] Failed to persist ended call message');
+		}
+	}
+
+	async expireUnansweredCall(params: {channelId: ChannelID; messageId?: string}): Promise<boolean> {
+		await this.bus.syncFromRemote(true);
+		const cid = params.channelId.toString();
+		const call = this.bus.getCall(cid);
+		if (!call || call.ringing.length === 0) {
+			return false;
+		}
+		if (params.messageId && call.message_id !== params.messageId) {
+			return false;
+		}
+		const liveStates = this.bus.getChannelVoiceStates(cid);
+		const liveUsers = new Set(liveStates.map((vs) => vs.userId));
+		if (liveUsers.size >= 2) {
+			const meta = this.bus.getCallMeta(cid);
+			if (meta) {
+				this.bus.setCallMeta(cid, {...meta, ringingDeadlineAt: null});
+			}
+			return false;
+		}
+
+		const meta = this.bus.getCallMeta(cid);
+		const participants = [...new Set([...(meta?.participants ?? []), ...liveUsers])];
+		this.bus.deleteCall(cid);
+		for (const vs of liveStates) {
+			this.bus.deleteVoiceState(vs.channelId, vs.userId);
+			this.bus.publishEvent({
+				target: {kind: 'users', userIds: call.recipients},
+				event: 'VOICE_STATE_UPDATE',
+				data: {...serializeVoiceStateWire(vs), channel_id: null, reason: 'missed'},
+			});
+		}
+		this.bus.publishEvent({
+			target: {kind: 'users', userIds: call.recipients},
+			event: 'CALL_DELETE',
+			data: {channel_id: cid, reason: 'missed'},
+		});
+		scheduleClearCallPush({
+			recipientIds: call.recipients,
+			channelId: cid,
+			messageId: call.message_id,
+		});
+		await this.persistEndedCallMessage({
+			channelId: cid,
+			messageId: call.message_id,
+			participants,
+			recipientIds: call.recipients,
+		});
+		this.emptyVoiceTimeouts.reconcileChannel(cid);
+		await this.flushRealtimeWritesNow();
+		return true;
 	}
 
 	override async hasGuildMember(params: {guildId: GuildID; userId: UserID}): Promise<boolean> {
@@ -191,7 +305,7 @@ export class SyncGatewayService extends NoopGatewayService {
 		channelId: ChannelID;
 		userId: UserID;
 		connectionId?: string;
-		reason?: 'empty_timeout';
+		reason?: 'empty_timeout' | 'stale_disconnect' | 'missed';
 	}): Promise<{success: boolean; ignored?: boolean}> {
 		await this.bus.syncFromRemote(true);
 		const channelIdStr = params.channelId.toString();
@@ -235,6 +349,8 @@ export class SyncGatewayService extends NoopGatewayService {
 					call.voice_states.length === 0 &&
 					(call.ringing.length === 0 || params.reason === 'empty_timeout');
 				if (shouldDeleteCall) {
+					const meta = this.bus.getCallMeta(existing.channelId);
+					const participants = [...new Set([...(meta?.participants ?? []), userIdStr])];
 					this.bus.deleteCall(existing.channelId);
 					this.bus.publishEvent({
 						target: {kind: 'users', userIds: call.recipients},
@@ -248,6 +364,12 @@ export class SyncGatewayService extends NoopGatewayService {
 						recipientIds: call.recipients,
 						channelId: existing.channelId,
 						messageId: call.message_id,
+					});
+					await this.persistEndedCallMessage({
+						channelId: existing.channelId,
+						messageId: call.message_id,
+						participants,
+						recipientIds: call.recipients,
 					});
 				} else {
 					this.bus.setCall(existing.channelId, call);
@@ -338,7 +460,15 @@ export class SyncGatewayService extends NoopGatewayService {
 			recipients: [...recipients],
 			voice_states: voiceStates,
 		};
-		this.bus.setCall(cid, call, caller);
+		const now = Date.now();
+		this.bus.setCall(cid, call, caller, {
+			createdAt: now,
+			ringingDeadlineAt: ringing.length > 0 ? now + CALL_RINGING_TIMEOUT_MS : null,
+			participants: [...new Set([
+				...(caller?.id ? [caller.id] : []),
+				...voiceStates.map((vs) => vs.user_id),
+			])],
+		});
 		this.bus.publishEvent({
 			target: {kind: 'users', userIds: call.recipients},
 			event: 'CALL_CREATE',
@@ -357,6 +487,7 @@ export class SyncGatewayService extends NoopGatewayService {
 			messageId: call.message_id,
 			caller,
 		});
+		this.emptyVoiceTimeouts.reconcileCallRinging(cid);
 		await this.flushRealtimeWritesNow();
 		return call;
 	}
@@ -399,7 +530,14 @@ export class SyncGatewayService extends NoopGatewayService {
 			}
 		}
 		call.ringing = [...nextRinging];
-		this.bus.setCall(cid, call, caller);
+		const existingMeta = this.bus.getCallMeta(cid);
+		const now = Date.now();
+		this.bus.setCall(cid, call, caller, {
+			createdAt: existingMeta?.createdAt ?? now,
+			ringingDeadlineAt: call.ringing.length > 0 ? now + CALL_RINGING_TIMEOUT_MS : null,
+			participants: existingMeta?.participants ?? call.voice_states.map((vs) => vs.user_id),
+		});
+		this.emptyVoiceTimeouts.reconcileCallRinging(cid);
 		this.bus.publishEvent({
 			target: {kind: 'users', userIds: call.recipients},
 			event: 'CALL_UPDATE',
@@ -429,7 +567,13 @@ export class SyncGatewayService extends NoopGatewayService {
 		if (!call) return false;
 		const stopSet = new Set(recipients);
 		call.ringing = recipients.length === 0 ? [] : call.ringing.filter((id) => !stopSet.has(id));
-		this.bus.setCall(cid, call);
+		const existingMeta = this.bus.getCallMeta(cid);
+		this.bus.setCall(cid, call, undefined, {
+			createdAt: existingMeta?.createdAt ?? Date.now(),
+			ringingDeadlineAt: call.ringing.length > 0 ? (existingMeta?.ringingDeadlineAt ?? Date.now() + CALL_RINGING_TIMEOUT_MS) : null,
+			participants: existingMeta?.participants ?? call.voice_states.map((vs) => vs.user_id),
+		});
+		this.emptyVoiceTimeouts.reconcileCallRinging(cid);
 		this.bus.publishEvent({
 			target: {kind: 'users', userIds: call.recipients},
 			event: 'CALL_UPDATE',
@@ -453,6 +597,7 @@ export class SyncGatewayService extends NoopGatewayService {
 	async endCall(channelId: ChannelID): Promise<void> {
 		await this.bus.syncFromRemote(true);
 		const cid = channelId.toString();
+		const existingMeta = this.bus.getCallMeta(cid);
 		const existing = this.bus.deleteCall(cid);
 		const channelVoiceStates = this.bus.getChannelVoiceStates(cid);
 		for (const vs of channelVoiceStates) {
@@ -466,7 +611,7 @@ export class SyncGatewayService extends NoopGatewayService {
 			this.bus.publishEvent({
 				target: {kind: 'users', userIds: [...targetUsers]},
 				event: 'CALL_DELETE',
-				data: {channel_id: cid},
+				data: {channel_id: cid, reason: 'ended'},
 			});
 			scheduleClearCallPush({
 				recipientIds: [...targetUsers],
@@ -474,7 +619,19 @@ export class SyncGatewayService extends NoopGatewayService {
 				messageId: existing?.message_id,
 			});
 		}
+		if (existing?.message_id) {
+			const participants = [
+				...new Set([...(existingMeta?.participants ?? []), ...channelVoiceStates.map((vs) => vs.userId)]),
+			];
+			await this.persistEndedCallMessage({
+				channelId: cid,
+				messageId: existing.message_id,
+				participants,
+				recipientIds: [...targetUsers],
+			});
+		}
 		this.emptyVoiceTimeouts.reconcileChannel(cid);
+		this.emptyVoiceTimeouts.reconcileCallRinging(cid);
 		await this.flushRealtimeWritesNow();
 	}
 

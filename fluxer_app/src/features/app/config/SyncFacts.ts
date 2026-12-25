@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type SyncFactCategory = 'origin' | 'feature' | 'dev_life' | 'community';
+export type SyncFactCategory = 'feature' | 'dev_life' | 'community';
 
 export interface SyncFact {
 	readonly id: string;
@@ -11,28 +11,10 @@ export interface SyncFact {
 
 export const SYNC_FACTS: ReadonlyArray<SyncFact> = [
 	{
-		id: 'rebrand-new-name',
-		category: 'origin',
-		categoryLabel: 'ORIGIN',
-		text: 'Once upon a time, the SYNC development team decided it was time for a new name.',
-	},
-	{
-		id: 'fluxer-roots',
-		category: 'origin',
-		categoryLabel: 'ORIGIN',
-		text: 'SYNC is built on open-source Fluxer roots, reimagined with its own black, yellow, and white punk identity.',
-	},
-	{
-		id: 'multiple-redesigns',
-		category: 'origin',
-		categoryLabel: 'ORIGIN',
-		text: 'SYNC has gone through multiple visual overhauls — including trading purple washes for sharp Neo-Brutalist contrast.',
-	},
-	{
 		id: 'simple-idea',
-		category: 'origin',
-		categoryLabel: 'ORIGIN',
-		text: 'SYNC started with a simple idea: building a faster, bolder place to hang out with your community.',
+		category: 'community',
+		categoryLabel: 'TIP',
+		text: 'Every great community starts with a single conversation in #general.',
 	},
 	{
 		id: 'adaptive-video',
@@ -50,7 +32,7 @@ export const SYNC_FACTS: ReadonlyArray<SyncFact> = [
 		id: 'p2p-voice',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'Voice channels support peer-to-peer calls and screen sharing alongside standard server rooms.',
+		text: 'Voice channels support real-time voice, video, and screen sharing for your whole group.',
 	},
 	{
 		id: 'categories-preserve',
@@ -62,7 +44,7 @@ export const SYNC_FACTS: ReadonlyArray<SyncFact> = [
 		id: 'private-channels',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'Private channels lock down access at the backend permission layer so only invited roles and members can see them.',
+		text: 'Private channels enforce access permissions on the server so only invited roles and members can view them.',
 	},
 	{
 		id: 'neko-mascot',
@@ -74,73 +56,73 @@ export const SYNC_FACTS: ReadonlyArray<SyncFact> = [
 		id: 'drag-drop-channels',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'You can drag and drop channels between categories, reorder them, or right-click to move them in one step.',
+		text: 'Drag and drop channels between categories, reorder them, or right-click to move them in one step.',
 	},
 	{
 		id: 'custom-invites',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'Server invites can be customized with expiration timers, usage limits, and instant revocation.',
+		text: 'Server invites support custom expiration timers, usage limits, and instant revocation.',
 	},
 	{
 		id: 'badge-catalog',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'SYNC supports a 40-badge catalog, profile sharing links, and custom RGB founder display names.',
+		text: 'SYNC features custom profile badges, shareable profile links, and custom themes.',
 	},
 	{
 		id: 'realtime-gateway',
 		category: 'feature',
 		categoryLabel: 'FEATURE',
-		text: 'Every channel rename, role update, and category move syncs over the gateway without needing a page refresh.',
+		text: 'Channel updates, role edits, and category moves synchronize in real time with no refresh needed.',
+	},
+	{
+		id: 'auto-call-cleanup',
+		category: 'feature',
+		categoryLabel: 'FEATURE',
+		text: 'Empty voice calls and unanswered rings automatically clean up after 60 seconds.',
 	},
 	{
 		id: 'worked-yesterday',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
-		text: 'Behind every SYNC update is a developer fixing something that probably worked yesterday.',
+		categoryLabel: 'DEV HUMOR',
+		text: 'Behind every update is a developer fixing something that probably worked yesterday.',
 	},
 	{
 		id: 'one-more-css-tweak',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
-		text: 'Legend says the button was only shifted by 1 pixel. Two hours and four coffee cups later, the layout was reborn.',
+		categoryLabel: 'DEV HUMOR',
+		text: 'Legend says the button was only off by 1 pixel. Two hours and four coffees later, it was fixed.',
 	},
 	{
 		id: 'works-on-my-machine',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
-		text: 'Warning: clearing cache has magically solved 73% of imaginary bugs since the dawn of web browsers.',
+		categoryLabel: 'DEV HUMOR',
+		text: 'Clearing cache has magically solved 73% of imaginary bugs since the dawn of web browsers.',
 	},
 	{
 		id: 'missing-semicolon',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
+		categoryLabel: 'DEV HUMOR',
 		text: 'No pixels were harmed while compiling this loading screen. Only a few innocent type errors.',
 	},
 	{
 		id: 'midnight-deploy',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
+		categoryLabel: 'DEV HUMOR',
 		text: 'Pro dev tip: never say "this is a quick 5-minute fix" right before closing your laptop.',
 	},
 	{
 		id: 'console-log-archaeology',
 		category: 'dev_life',
-		categoryLabel: 'DEV LIFE',
-		text: 'Somewhere deep in the git history lives a heroic console.log("here 2") that saved the day.',
-	},
-	{
-		id: 'single-conversation',
-		category: 'community',
-		categoryLabel: 'COMMUNITY',
-		text: 'Every great community starts with a single conversation in #general.',
+		categoryLabel: 'DEV HUMOR',
+		text: 'Somewhere in every codebase lives a heroic debug log that once saved the day.',
 	},
 	{
 		id: 'keep-it-organized',
 		category: 'community',
 		categoryLabel: 'COMMUNITY',
-		text: 'Good categories turn a chaotic server into a hangout everyone actually enjoys browsing.',
+		text: 'Clean categories turn a busy server into a hangout everyone enjoys browsing.',
 	},
 	{
 		id: 'say-hi',
@@ -153,6 +135,12 @@ export const SYNC_FACTS: ReadonlyArray<SyncFact> = [
 		category: 'community',
 		categoryLabel: 'COMMUNITY',
 		text: 'The best gaming strategies are always invented at 2 AM in a voice channel called "Quick Match".',
+	},
+	{
+		id: 'shortcut-hint',
+		category: 'feature',
+		categoryLabel: 'TIP',
+		text: 'Right-click any channel to jump straight to moving, muting, duplicating, or editing it.',
 	},
 ];
 

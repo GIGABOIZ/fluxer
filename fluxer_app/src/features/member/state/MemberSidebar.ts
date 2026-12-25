@@ -27,7 +27,7 @@ import {fromGatewayCustomStatus} from '@app/features/user/state/CustomStatus';
 import {CustomStatusEmitter} from '@app/features/user/state/CustomStatusEmitter';
 import {GuildOperations} from '@fluxer/constants/src/GuildConstants';
 import type {StatusType} from '@fluxer/constants/src/StatusConstants';
-import {StatusTypes} from '@fluxer/constants/src/StatusConstants';
+import {isOfflineStatus, StatusTypes} from '@fluxer/constants/src/StatusConstants';
 import type {GuildMemberData} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {makeAutoObservable, observableRef} from 'mobx';
@@ -1198,10 +1198,25 @@ class MemberSidebar {
 	}
 
 	handleLocalPresenceUpdate(userId: string, status: StatusType, customStatus: CustomStatus | null): void {
+		this.handlePresenceUpdate(userId, status, customStatus, null);
+	}
+
+	handlePresenceUpdate(
+		userId: string,
+		status: StatusType,
+		customStatus: CustomStatus | null,
+		guildIdFilter: string | null = null,
+	): void {
+		const effectiveStatus = isOfflineStatus(status) ? StatusTypes.OFFLINE : status;
+		const effectiveCustomStatus = isOfflineStatus(status) ? null : customStatus;
 		const changedCustomStatusListIds: Array<{guildId: string; listId: string}> = [];
 		let didUpdate = false;
 		const updatedLists: Record<string, Record<string, MemberListState>> = {...this.lists};
-		for (const [guildId, guildLists] of Object.entries(this.lists)) {
+		const entries =
+			guildIdFilter != null && this.lists[guildIdFilter]
+				? ([[guildIdFilter, this.lists[guildIdFilter]]] as const)
+				: Object.entries(this.lists);
+		for (const [guildId, guildLists] of entries) {
 			let nextGuildLists: Record<string, MemberListState> | null = null;
 			for (const [listId, listState] of Object.entries(guildLists)) {
 				if (!this.listStateContainsUser(listState, userId)) {
@@ -1211,21 +1226,38 @@ class MemberSidebar {
 				const currentCustomStatus = listState.customStatuses.has(userId)
 					? (listState.customStatuses.get(userId) ?? null)
 					: (listState.knownCustomStatuses.get(userId) ?? null);
-				if (currentStatus === status && areCustomStatusesEqual(currentCustomStatus, customStatus)) {
+				const regrouped = this.regroupOnlineOfflineMemberRow(
+					guildId,
+					listState,
+					userId,
+					effectiveStatus,
+					effectiveCustomStatus,
+				);
+				if (
+					!regrouped &&
+					currentStatus === effectiveStatus &&
+					areCustomStatusesEqual(currentCustomStatus, effectiveCustomStatus)
+				) {
 					continue;
 				}
 				const nextPresences = new Map(listState.presences);
-				nextPresences.set(userId, status);
+				nextPresences.set(userId, effectiveStatus);
 				const nextCustomStatuses = new Map(listState.customStatuses);
-				nextCustomStatuses.set(userId, customStatus);
+				nextCustomStatuses.set(userId, effectiveCustomStatus);
 				const nextKnownCustomStatuses = new Map(listState.knownCustomStatuses);
-				nextKnownCustomStatuses.set(userId, customStatus);
+				nextKnownCustomStatuses.set(userId, effectiveCustomStatus);
+				const nextMobileUserIds = new Set(listState.mobileUserIds);
+				if (effectiveStatus === StatusTypes.OFFLINE) {
+					nextMobileUserIds.delete(userId);
+				}
 				if (!nextGuildLists) {
 					nextGuildLists = {...guildLists};
 				}
 				nextGuildLists[listId] = {
 					...listState,
+					...(regrouped ?? {}),
 					presences: nextPresences,
+					mobileUserIds: nextMobileUserIds,
 					customStatuses: nextCustomStatuses,
 					knownCustomStatuses: nextKnownCustomStatuses,
 				};
@@ -1247,6 +1279,130 @@ class MemberSidebar {
 		});
 	}
 
+	private regroupOnlineOfflineMemberRow(
+		guildId: string,
+		listState: MemberListState,
+		userId: string,
+		effectiveStatus: StatusType,
+		effectiveCustomStatus: CustomStatus | null,
+	): Pick<MemberListState, 'groups' | 'rows' | 'items' | 'onlineCount' | 'subscribedRanges'> | null {
+		// Only regroup lists that use standard online/offline groups
+		if (listState.groups.length === 0) {
+			return null;
+		}
+		const groupIds = new Set(listState.groups.map((group) => group.id));
+		if (!groupIds.has('online') && !groupIds.has('offline')) {
+			return null;
+		}
+		const layouts = buildMemberListLayout(listState.groups);
+		let currentGroupId: string | null = null;
+		let memberRow: MemberListRow | null = null;
+		const onlineRows: Array<MemberListRow> = [];
+		const offlineRows: Array<MemberListRow> = [];
+		const otherGroups: Array<{id: string; rows: Array<MemberListRow>; count: number}> = [];
+		const otherGroupMap = new Map<string, {id: string; rows: Array<MemberListRow>; count: number}>();
+		for (const group of listState.groups) {
+			if (group.id !== 'online' && group.id !== 'offline') {
+				const bucket = {id: group.id, rows: [], count: group.count};
+				otherGroups.push(bucket);
+				otherGroupMap.set(group.id, bucket);
+			}
+		}
+		let hasOnlyOnlineOffline = otherGroups.length === 0;
+		for (const [rowIndex, row] of Array.from(listState.rows.entries()).sort((a, b) => a[0] - b[0])) {
+			if (row.type === 'group') {
+				continue;
+			}
+			const layout = layouts.find((entry) => rowIndex > entry.headerRowIndex && rowIndex <= entry.rowEndIndex);
+			const groupId = layout?.id ?? 'offline';
+			if (row.userId === userId) {
+				currentGroupId = groupId;
+				memberRow = {
+					...row,
+					presence: {
+						...(row.presence ?? {}),
+						status: effectiveStatus,
+						custom_status: effectiveCustomStatus
+							? {
+									text: effectiveCustomStatus.text,
+									expires_at: effectiveCustomStatus.expiresAt,
+									emoji_id: effectiveCustomStatus.emojiId,
+									emoji_name: effectiveCustomStatus.emojiName,
+									emoji_animated: effectiveCustomStatus.emojiAnimated ?? undefined,
+								}
+							: null,
+					},
+				};
+				continue;
+			}
+			if (groupId === 'online') {
+				onlineRows.push(row);
+			} else if (groupId === 'offline') {
+				offlineRows.push(row);
+			} else {
+				hasOnlyOnlineOffline = false;
+				otherGroupMap.get(groupId)?.rows.push(row);
+			}
+		}
+		// Only move between standard online/offline buckets without disturbing hoisted role sections
+		if (!memberRow || !hasOnlyOnlineOffline || (currentGroupId !== 'online' && currentGroupId !== 'offline')) {
+			return null;
+		}
+		const targetGroupId = effectiveStatus === StatusTypes.OFFLINE ? 'offline' : 'online';
+		if (currentGroupId === targetGroupId) {
+			return null;
+		}
+		if (targetGroupId === 'online') {
+			onlineRows.push(memberRow);
+		} else {
+			offlineRows.push(memberRow);
+		}
+		const nextGroups: Array<MemberListGroup> = [];
+		const nextRows = new Map<number, MemberListRow>();
+		const nextItems = new Map<number, MemberListItem>();
+		let cursor = 0;
+		const appendGroup = (id: 'online' | 'offline', bucketRows: Array<MemberListRow>) => {
+			if (bucketRows.length === 0) {
+				return;
+			}
+			const group: MemberListGroup = {id, count: bucketRows.length};
+			nextGroups.push(group);
+			nextRows.set(cursor++, {type: 'group', group});
+			for (const row of bucketRows) {
+				const rowIndex = cursor++;
+				nextRows.set(rowIndex, row);
+				if (row.userId && row.member) {
+					const converted = this.convertItem(guildId, row);
+					if (converted) {
+						nextItems.set(rowIndex, converted);
+					}
+				}
+			}
+		};
+		appendGroup('online', onlineRows);
+		appendGroup('offline', offlineRows);
+		const adjustedOnlineCount =
+			currentGroupId === 'online'
+				? Math.max(0, listState.onlineCount - 1)
+				: Math.max(onlineRows.length, listState.onlineCount + 1);
+		const nextLayouts = buildMemberListLayout(nextGroups);
+		return {
+			groups: nextGroups,
+			rows: nextRows,
+			items: nextItems,
+			onlineCount: adjustedOnlineCount,
+			subscribedRanges: getHydratedMemberListRangesFromNormalized(
+				{
+					memberCount: Math.max(listState.memberCount, onlineRows.length + offlineRows.length),
+					groups: nextGroups,
+					layouts: nextLayouts,
+					itemIndexes: nextItems,
+				},
+				listState.requestedRanges,
+			),
+		};
+	}
+
 	private pruneListStateToRanges(params: {
 		listState: MemberListState;
 		requestedRanges: MemberListRanges;
@@ -1264,6 +1420,7 @@ class MemberSidebar {
 				presences: new Map(),
 				mobileUserIds: new Set(),
 				customStatuses: new Map(),
+				knownCustomStatuses: new Map(),
 			};
 		}
 		const prunedRows = this.pruneRowsToRanges(listState.rows, normalizedRequestedRanges);

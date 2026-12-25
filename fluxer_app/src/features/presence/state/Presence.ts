@@ -424,9 +424,15 @@ class Presence {
 		const guildId = guildIdRaw ?? ME;
 		const existing = this.presences.get(userId);
 		const now = Date.now();
-		if (normalizedStatus === StatusTypes.OFFLINE) {
+		if (normalizedStatus === StatusTypes.OFFLINE || normalizedStatus === StatusTypes.INVISIBLE) {
 			TransientPresence.clearPresence(userId);
 		}
+		MemberSidebar.handlePresenceUpdate(
+			userId,
+			normalizedStatus,
+			customStatus,
+			guildIdRaw ?? null,
+		);
 		if (!existing) {
 			const guildIds = new Set<string>();
 			guildIds.add(guildId);
@@ -464,7 +470,10 @@ class Presence {
 		}
 		existing.customStatus = customStatus;
 		this.customStatuses.set(userId, customStatus);
-		if (normalizedStatus === StatusTypes.OFFLINE && guildIdRaw == null) {
+		if (
+			(normalizedStatus === StatusTypes.OFFLINE || normalizedStatus === StatusTypes.INVISIBLE) &&
+			guildIdRaw == null
+		) {
 			existing.guildIds.delete(ME);
 			if (existing.guildIds.size === 0) {
 				this.evictPresence(userId);
