@@ -398,4 +398,145 @@ describe('SyncEmptyVoiceTimeout', () => {
 		expect(bus.getVoiceStateByChannelUser('9960', '1002')).toBeNull();
 		expect(bus.getVoiceStateByChannelUser('9960', '1001')).not.toBeNull();
 	});
+
+	it('A & G: immediately terminates an unanswered call and cancels timers when caller explicitly ends it', async () => {
+		const {bus, service} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], events);
+		subscribeUser(bus, '1002', [], events);
+
+		await service.createCall(
+			createChannelID(9970n),
+			'msg-end-1',
+			'automatic',
+			['1002'],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9970', userId: '1001', connectionId: 'c1'}));
+		await bus.flushPendingWrites();
+
+		// Caller explicitly presses End Call while recipient never joined and 60s timer is running
+		const res = await service.disconnectVoiceUserIfInChannel({
+			channelId: createChannelID(9970n),
+			userId: createUserID(1001n),
+			connectionId: 'c1',
+			reason: 'ended',
+		});
+
+		expect(res.success).toBe(true);
+		expect(bus.getCall('9970')).toBeNull();
+		expect(bus.getChannelVoiceStates('9970')).toHaveLength(0);
+		const callDelete = events.find((e) => e.event === 'CALL_DELETE');
+		expect(callDelete).toBeDefined();
+		expect((callDelete?.data as {reason?: string}).reason).toBe('ended');
+
+		// Advancing 60s must NOT emit a duplicate CALL_DELETE
+		const deleteCountBefore = events.filter((e) => e.event === 'CALL_DELETE').length;
+		await vi.advanceTimersByTimeAsync(65_000);
+		expect(events.filter((e) => e.event === 'CALL_DELETE').length).toBe(deleteCountBefore);
+	});
+
+	it('B: preserves ringing invitation if caller crashes abruptly (stale_disconnect) until ringing timeout expires', async () => {
+		const {bus, service} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], events);
+		subscribeUser(bus, '1002', [], events);
+
+		await service.createCall(
+			createChannelID(9971n),
+			'msg-crash-1',
+			'automatic',
+			['1002'],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9971', userId: '1001', connectionId: 'c1'}));
+		await bus.flushPendingWrites();
+
+		await service.disconnectVoiceUserIfInChannel({
+			channelId: createChannelID(9971n),
+			userId: createUserID(1001n),
+			connectionId: 'c1',
+			reason: 'stale_disconnect',
+		});
+
+		// Caller is immediately removed from connected voice states
+		expect(bus.getChannelVoiceStates('9971')).toHaveLength(0);
+		expect(bus.getCall('9971')?.voice_states).toHaveLength(0);
+		// Ringing invitation still expires via ringing timeout with reason 'missed'
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(bus.getCall('9971')).toBeNull();
+		const callDelete = events.find((e) => e.event === 'CALL_DELETE');
+		expect((callDelete?.data as {reason?: string}).reason).toBe('missed');
+	});
+
+	it('C & E: starts 60s solo timer when one of two connected users leaves, and terminates immediately when last leaves', async () => {
+		const {bus, service} = createInstance();
+		const events: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], events);
+		subscribeUser(bus, '1002', [], events);
+
+		await service.createCall(
+			createChannelID(9972n),
+			'msg-duo-1',
+			'automatic',
+			[],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9972', userId: '1001', connectionId: 'c1'}));
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9972', userId: '1002', connectionId: 'c2'}));
+		await bus.flushPendingWrites();
+
+		// User 1001 explicitly ends call -> 1002 remains connected with a 60s solo timer
+		await service.disconnectVoiceUserIfInChannel({
+			channelId: createChannelID(9972n),
+			userId: createUserID(1001n),
+			connectionId: 'c1',
+			reason: 'ended',
+		});
+		expect(bus.getCall('9972')).not.toBeNull();
+		expect(bus.getChannelVoiceStates('9972')).toHaveLength(1);
+		expect(bus.getChannelVoiceStates('9972')[0]?.userId).toBe('1002');
+
+		// Last user 1002 leaves -> terminates IMMEDIATELY without waiting 60s
+		await service.disconnectVoiceUserIfInChannel({
+			channelId: createChannelID(9972n),
+			userId: createUserID(1002n),
+			connectionId: 'c2',
+			reason: 'ended',
+		});
+		expect(bus.getCall('9972')).toBeNull();
+		expect(bus.getChannelVoiceStates('9972')).toHaveLength(0);
+		expect(events.some((e) => e.event === 'CALL_DELETE')).toBe(true);
+	});
+
+	it('H: synchronizes CALL_DELETE across multiple devices connected to the same account', async () => {
+		const {bus, service} = createInstance();
+		const deviceA: Array<SyncRealtimeEvent> = [];
+		const deviceB: Array<SyncRealtimeEvent> = [];
+		const recipientEvents: Array<SyncRealtimeEvent> = [];
+		subscribeUser(bus, '1001', [], deviceA);
+		subscribeUser(bus, '1001', [], deviceB);
+		subscribeUser(bus, '1002', [], recipientEvents);
+
+		await service.createCall(
+			createChannelID(9973n),
+			'msg-multi-1',
+			'automatic',
+			['1002'],
+			['1001', '1002'],
+			{id: '1001', name: 'Caller', avatar: null},
+		);
+		bus.setVoiceState(makeVoiceState({guildId: null, channelId: '9973', userId: '1001', connectionId: 'c1'}));
+		await bus.flushPendingWrites();
+
+		await service.endCall(createChannelID(9973n));
+		expect(deviceA.some((e) => e.event === 'CALL_DELETE')).toBe(true);
+		expect(deviceB.some((e) => e.event === 'CALL_DELETE')).toBe(true);
+		expect(recipientEvents.some((e) => e.event === 'CALL_DELETE')).toBe(true);
+		expect(bus.getCall('9973')).toBeNull();
+		expect(bus.getChannelVoiceStates('9973')).toHaveLength(0);
+	});
 });

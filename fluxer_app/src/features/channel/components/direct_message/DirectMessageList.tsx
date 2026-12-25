@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {UraniumHomeWidget} from '@app/features/uranium/components/UraniumHomeWidget';
-import {UraniumIcon} from '@app/features/uranium/components/UraniumIcon';
 import {Routes} from '@app/app/Routes';
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {LongPressable} from '@app/features/app/components/LongPressable';
@@ -633,19 +631,6 @@ export const DMList = observer(() => {
 							</div>
 						</ClickableItem>
 					)}
-					<ClickableItem
-						isSelected={location.pathname === Routes.URANIUM}
-						onClick={navigateTo(Routes.URANIUM)}
-						data-flx="channel.direct-message.dm-list.clickable-item.uranium"
-					>
-						<div className={styles.clickableItemContent}>
-							<div className={styles.clickableItemIcon}>
-								<UraniumIcon size={20} />
-							</div>
-							<span className={styles.clickableItemText}>Uranium Shop</span>
-						</div>
-					</ClickableItem>
-					<UraniumHomeWidget />
 					{!directMessagesDisabled && (
 						<>
 							<div

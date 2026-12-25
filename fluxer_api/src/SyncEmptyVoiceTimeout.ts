@@ -453,8 +453,17 @@ export class SyncEmptyVoiceTimeoutManager {
 		return this.ringingTimers.size;
 	}
 
+	clearChannel(channelId: string): void {
+		this.clearChannelTimer(channelId);
+		this.clearRingingTimer(channelId);
+	}
+
 	hasTimer(channelId: string): boolean {
 		return this.timers.has(channelId);
+	}
+
+	hasRingingTimer(channelId: string): boolean {
+		return this.ringingTimers.has(channelId);
 	}
 
 	clearAll(): void {

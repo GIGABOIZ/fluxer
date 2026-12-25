@@ -181,7 +181,11 @@ async function broadcastPresenceToPeers(params: {
 	});
 }
 
-async function leaveActiveVoice(runtime: SyncGatewayRuntimeHandle, state: SocketState): Promise<void> {
+async function leaveActiveVoice(
+	runtime: SyncGatewayRuntimeHandle,
+	state: SocketState,
+	reason: 'ended' | 'disconnect' | 'stale_disconnect' = 'ended',
+): Promise<void> {
 	if (!state.userId || !state.activeVoiceChannelId) {
 		return;
 	}
@@ -198,6 +202,7 @@ async function leaveActiveVoice(runtime: SyncGatewayRuntimeHandle, state: Socket
 		channelId: createChannelID(BigInt(prevChannelId)),
 		userId: createUserID(BigInt(state.userId)),
 		connectionId: prevConnectionId ?? undefined,
+		reason,
 	});
 	await flushPersistenceNow(runtime);
 }
@@ -532,7 +537,7 @@ async function handleVoiceStateUpdate(
 		) {
 			return;
 		}
-		await leaveActiveVoice(runtime, state);
+		await leaveActiveVoice(runtime, state, 'ended');
 		return;
 	}
 
@@ -1462,7 +1467,7 @@ export async function handleSyncGatewayHttpRequest(
 			messageChain: Promise.resolve(),
 		};
 		if (state.activeVoiceChannelId) {
-			await leaveActiveVoice(runtime, state);
+			await leaveActiveVoice(runtime, state, 'disconnect');
 		}
 		if (!runtime.bus.hasLocalSubscriber(claims.u)) {
 			runtime.bus.deletePresence(claims.u);
@@ -1640,7 +1645,7 @@ export function attachSyncGatewayServer(params: {
 								: currentVoice.sessionId === closedSessionId
 							: true;
 						if (ownedByClosedSocket) {
-							await leaveActiveVoice(runtime, state);
+							await leaveActiveVoice(runtime, state, code === 1000 ? 'disconnect' : 'stale_disconnect');
 						} else {
 							state.activeVoiceChannelId = null;
 							state.activeVoiceGuildId = null;
