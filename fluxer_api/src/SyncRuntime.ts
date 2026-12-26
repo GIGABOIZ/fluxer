@@ -760,10 +760,18 @@ export class SyncRuntime {
 		if (!authHeader || !this.app) {
 			return json({message: 'Unauthorized'}, 401);
 		}
+		const internalHeaders: Record<string, string> = {Authorization: authHeader};
+		for (const key of ['x-forwarded-for', 'x-real-ip', 'x-vercel-forwarded-for', 'cf-connecting-ip', 'user-agent']) {
+			const val = request.headers.get(key);
+			if (val) internalHeaders[key] = val;
+		}
+		if (!internalHeaders['x-forwarded-for'] && !internalHeaders['x-real-ip']) {
+			internalHeaders['x-real-ip'] = '127.0.0.1';
+		}
 		const meRes = await this.app.fetch(
 			new Request('http://internal/api/v1/users/@me', {
 				method: 'GET',
-				headers: {Authorization: authHeader},
+				headers: internalHeaders,
 			}),
 		);
 		if (meRes.status !== 200) {

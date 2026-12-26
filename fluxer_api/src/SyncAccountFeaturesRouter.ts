@@ -57,6 +57,19 @@ function getClientIp(request: Request): string {
 	return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
+function buildInternalAuthHeaders(request: Request, authHeader: string): Record<string, string> {
+	const headers: Record<string, string> = {Authorization: authHeader};
+	// Forward client IP headers so Fluxer's IP middleware does not reject the internal /users/@me check with 403.
+	for (const key of ['x-forwarded-for', 'x-real-ip', 'x-vercel-forwarded-for', 'cf-connecting-ip', 'user-agent']) {
+		const val = request.headers.get(key);
+		if (val) headers[key] = val;
+	}
+	if (!headers['x-forwarded-for'] && !headers['x-real-ip']) {
+		headers['x-real-ip'] = '127.0.0.1';
+	}
+	return headers;
+}
+
 async function resolveSessionUser(app: HonoApp<HonoEnv>, request: Request): Promise<User | null> {
 	const rawHeader = request.headers.get('authorization')?.trim();
 	if (!rawHeader) return null;
@@ -70,7 +83,7 @@ async function resolveSessionUser(app: HonoApp<HonoEnv>, request: Request): Prom
 			const meRes = await app.fetch(
 				new Request('http://internal/api/v1/users/@me', {
 					method: 'GET',
-					headers: {Authorization: headerValue},
+					headers: buildInternalAuthHeaders(request, headerValue),
 				}),
 			);
 			if (meRes.status !== 200) continue;
