@@ -14,15 +14,36 @@ import {observer} from 'mobx-react-lite';
 import {useCallback, useEffect, useState} from 'react';
 
 const checkedUserIds = new Set<string>();
+let handledOAuthReturn = false;
 
 /**
  * One-time dismissible security reminder shown only to existing SYNC accounts
  * (created prior to the recovery-binding rollout) that have no linked provider yet.
+ * Also handles automatic return navigation back to Settings -> Connections after OAuth/OpenID callbacks.
  */
 export const SyncAccountBindingBanner = observer(() => {
 	const userId = Authentication.isAuthenticated ? Authentication.currentUserId : null;
 	const [visible, setVisible] = useState(false);
 	const [dismissing, setDismissing] = useState(false);
+
+	useEffect(() => {
+		if (!userId || handledOAuthReturn || typeof window === 'undefined') return;
+		const url = new URL(window.location.href);
+		if (url.searchParams.get('sync_settings') === 'connections') {
+			handledOAuthReturn = true;
+			ModalCommands.push(
+				modal(
+					() => (
+						<UserSettingsModal
+							initialTab="linked_accounts"
+							data-flx="app.sync-integrations-return.user-settings-modal"
+						/>
+					),
+					'user-settings',
+				),
+			);
+		}
+	}, [userId]);
 
 	useEffect(() => {
 		if (!userId || checkedUserIds.has(userId)) {

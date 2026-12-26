@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import dns from 'node:dns/promises';
+import {verifySyncDomainOwnership} from '../connection/SyncDomainVerification';
 import type { MediaProxyNsfwMode } from './IMediaService';
 import type { MessageEmbedResponse } from '@fluxer/schema/src/domains/message/EmbedSchemas';
 import {
@@ -153,8 +155,12 @@ export class DevUnfurlerService extends IUnfurlerService {
 		return { embeds: [], cacheTtlSeconds: null };
 	}
 
-	override async verifyDomain(_domain: string, _token: string): Promise<boolean> {
-		return true;
+	override async verifyDomain(domain: string, token: string): Promise<boolean> {
+		const result = await verifySyncDomainOwnership({domain, token});
+		if (!result.verified) {
+			Logger.info({domain, reason: result.reason}, '[DevUnfurlerService] Domain verification failed');
+		}
+		return result.verified;
 	}
 
 	override async fetchExternal(request: ExternalFetchRequest): Promise<ExternalFetchResponse> {
@@ -172,8 +178,13 @@ export class DevUnfurlerService extends IUnfurlerService {
 		};
 	}
 
-	override async resolveTxt(_name: string): Promise<Array<string>> {
-		return [];
+	override async resolveTxt(name: string): Promise<Array<string>> {
+		try {
+			const records = await dns.resolveTxt(name);
+			return records.map((chunks) => chunks.join(''));
+		} catch {
+			return [];
+		}
 	}
 
 	override async activityPubPublicKey(): Promise<string | null> {

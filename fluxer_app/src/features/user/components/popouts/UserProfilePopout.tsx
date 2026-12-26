@@ -45,6 +45,7 @@ import {ProfileCardContent} from '@app/features/user/components/profile/profile_
 import {ProfileCardFooter} from '@app/features/user/components/profile/profile_card/ProfileCardFooter';
 import {ProfileCardLayout} from '@app/features/user/components/profile/profile_card/ProfileCardLayout';
 import {ProfileCardUserInfo} from '@app/features/user/components/profile/profile_card/ProfileCardUserInfo';
+import {ProfileConnectedAccounts} from '@app/features/user/components/profile/ProfileConnectedAccounts';
 import {UserProfileLoadingSkeleton} from '@app/features/user/components/profile/UserProfileLoadingSkeleton';
 import {useProfileCardDisplayState} from '@app/features/user/components/profile/useProfileCardDisplayState';
 import {VoiceActivitySection} from '@app/features/user/components/profile/VoiceActivitySection';
@@ -370,6 +371,9 @@ export const UserProfilePopout: React.FC<UserProfilePopoutProps> = observer(
 						canManageRoles={canManageRoles}
 						data-flx="user.user-profile-popout.user-profile-roles"
 					/>
+				)}
+				{!isWebhook && !user.bot && (
+					<ProfileConnectedAccounts userId={user.id} variant="chips" showHeading={false} />
 				)}
 				{profile && (
 					<UserProfileConnections

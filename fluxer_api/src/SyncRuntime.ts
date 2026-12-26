@@ -16,6 +16,7 @@ import {
 	writeCustomBadgePositionRow,
 } from '@app/api/instance/custom_badges/CustomBadgeRepository';
 import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
+import {handleSyncIntegrationsRequest} from './SyncIntegrationsRouter';
 import {setAdminLikeBonus} from '@app/api/auth/SyncAccountLikesService';
 import {
 	DEFAULT_SYNC_TIER_LIMITS,
@@ -683,6 +684,33 @@ export class SyncRuntime {
 		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
 			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
 			return withCorsHeaders(adminRes, reqOrigin);
+		}
+
+		if (reqUrl.pathname.startsWith('/api/v1/sync/integrations')) {
+			try {
+				const intRes = await handleSyncIntegrationsRequest(request, reqUrl, this.app);
+				if (intRes) {
+					if (MUTATION_METHODS.has(request.method.toUpperCase()) || reqUrl.pathname.includes('/callback/')) {
+						await this.flushPersistence();
+					}
+					return withCorsHeaders(intRes, reqOrigin);
+				}
+			} catch (error) {
+				Logger.error({error, path: reqUrl.pathname}, '[SYNC Integrations] Request handler failed');
+				return withCorsHeaders(
+					new Response(
+						JSON.stringify({
+							code: 'SYNC_INTEGRATIONS_UNAVAILABLE',
+							message: 'Integrations service is temporarily unavailable. Please try again.',
+						}),
+						{
+							status: 503,
+							headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+						},
+					),
+					reqOrigin,
+				);
+			}
 		}
 
 		if (

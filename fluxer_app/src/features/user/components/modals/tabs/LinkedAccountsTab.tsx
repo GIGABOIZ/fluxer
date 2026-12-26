@@ -3,452 +3,765 @@
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {SettingsTabContainer, SettingsTabContent} from '@app/features/app/components/dialogs/shared/SettingsTabLayout';
-import {StatusSlate} from '@app/features/app/components/dialogs/shared/StatusSlate';
-import {computeVerticalDropPosition} from '@app/features/app/components/layout/dnd/DndDropPosition';
-import type {ConnectionDragItem} from '@app/features/app/components/layout/types/DndTypes';
-import {DragItemType} from '@app/features/app/components/layout/types/DndTypes';
-import {BLUESKY_PROVIDER_NAME} from '@app/features/app/config/I18nDisplayConstants';
-import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
-import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+import Authentication from '@app/features/auth/state/Authentication';
 import * as ConnectionCommands from '@app/features/connection/commands/ConnectionCommands';
-import {AddConnectionModal} from '@app/features/connection/components/modals/AddConnectionModal';
+import {
+	INTEGRATION_BRAND_COLORS,
+	IntegrationBrandIcon,
+} from '@app/features/connection/components/IntegrationBrandIcons';
 import {EditConnectionModal} from '@app/features/connection/components/modals/EditConnectionModal';
 import type {Connection} from '@app/features/connection/models/Connection';
 import UserConnection from '@app/features/connection/state/UserConnection';
-import {CONNECTIONS_DESCRIPTOR, DOMAIN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import {
+	createDomainChallenge,
+	disconnectIntegration,
+	type DomainChallengeResponse,
+	fetchIntegrationsCatalog,
+	type IntegrationCatalogEntry,
+	type IntegrationCategory,
+	type IntegrationConnectionItem,
+	type IntegrationProviderId,
+	type IntegrationVisibility,
+	invalidatePublicIntegrationsCache,
+	startIntegrationConnect,
+	updateIntegrationVisibility,
+	verifyDomainChallengeRequest,
+} from '@app/features/connection/utils/SyncIntegrationsClient';
+import {CONNECTIONS_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import {downloadTextFile} from '@app/features/platform/utils/DownloadFile';
 import {StreamerModeGate} from '@app/features/streamer_mode/components/StreamerModeGate';
 import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
-import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
-import {BlueskyIcon} from '@app/features/ui/components/icons/BlueskyIcon';
-import {UnverifiedConnectionIcon} from '@app/features/ui/components/icons/UnverifiedConnectionIcon';
 import {VerifiedConnectionIcon} from '@app/features/ui/components/icons/VerifiedConnectionIcon';
 import {Spinner} from '@app/features/ui/components/Spinner';
-import {useDragAutoScroll} from '@app/features/ui/hooks/useDragAutoScroll';
-import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import styles from '@app/features/user/components/modals/tabs/LinkedAccountsTab.module.css';
 import {REMOVE_DESCRIPTOR} from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
+import {useLingui} from '@lingui/react/macro';
 import {
-	EDIT_DESCRIPTOR,
-	THIS_CONNECTION_HAS_BEEN_VERIFIED_DESCRIPTOR,
-	THIS_CONNECTION_HAS_NOT_BEEN_VERIFIED_DESCRIPTOR,
-} from '@app/features/user/utils/UserMessageDescriptors';
-import {type ConnectionType, ConnectionTypes} from '@fluxer/constants/src/ConnectionConstants';
-import {msg, ph} from '@lingui/core/macro';
-import {Trans, useLingui} from '@lingui/react/macro';
-import {DotsSixVerticalIcon, GlobeSimpleIcon, PencilSimpleIcon, TrashIcon, UserListIcon} from '@phosphor-icons/react';
+	ArrowSquareOutIcon,
+	CheckIcon,
+	CopyIcon,
+	DownloadSimpleIcon,
+	InfoIcon,
+	MagnifyingGlassIcon,
+	PencilSimpleIcon,
+	TrashIcon,
+	XIcon,
+} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {ConnectableElement} from 'react-dnd';
-import {DndProvider, useDrag, useDragLayer, useDrop} from 'react-dnd';
-import {getEmptyImage, HTML5Backend} from 'react-dnd-html5-backend';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
-const REMOVE_CONNECTION_DESCRIPTOR = msg({
-	message: 'Remove connection',
-	comment: 'Button or menu action label in the linked accounts tab. Keep it concise. Keep the tone plain and specific.',
-});
-const ARE_YOU_SURE_YOU_WANT_TO_REMOVE_THIS_DESCRIPTOR = msg({
-	message: "Remove this connection? Can't be undone.",
-	comment: 'Error message in the linked accounts tab. Keep the tone plain and specific.',
-});
-const ADD_CONNECTION_DESCRIPTOR = msg({
-	message: 'Add {blueskyProviderName} connection',
-	comment:
-		'Button or menu action label in the linked accounts tab. Keep it concise. Preserve {blueskyProviderName}; it is inserted by code.',
-});
-const ADD_DOMAIN_CONNECTION_DESCRIPTOR = msg({
-	message: 'Add domain connection',
-	comment: 'Button or menu action label in the linked accounts tab. Keep it concise.',
-});
+type CategoryFilter = 'all' | IntegrationCategory;
 
-interface ConnectionCardProps {
-	connection: Connection;
-	index: number;
-	onDelete: () => void;
-	onEdit: () => void;
-	onMoveConnection: (dragIndex: number, hoverIndex: number) => void;
-	onDropConnection: () => void;
-}
+const CATEGORY_OPTIONS: ReadonlyArray<{id: CategoryFilter; label: string}> = [
+	{id: 'all', label: 'All'},
+	{id: 'gaming', label: 'Gaming'},
+	{id: 'music', label: 'Music'},
+	{id: 'social', label: 'Social'},
+	{id: 'development', label: 'Development'},
+	{id: 'other', label: 'Other'},
+];
 
-const ConnectionDragAutoScroll: React.FC<{listRef: React.RefObject<HTMLDivElement | null>}> = ({listRef}) => {
-	const isDraggingConnection = useDragLayer(
-		(monitor) => monitor.isDragging() && monitor.getItemType() === DragItemType.CONNECTION,
-	);
-	const getScrollElement = useCallback(() => {
-		const list = listRef.current;
-		if (list == null) return null;
-		return list.closest<HTMLElement>('[data-fluxer-scroll-container="true"]');
-	}, [listRef]);
-	useDragAutoScroll({active: isDraggingConnection, getScrollElement});
-	return null;
+const CALLBACK_ERROR_LABELS: Record<string, string> = {
+	AUTHORIZATION_DENIED: 'Authorization was cancelled or denied.',
+	INVALID_STATE: 'Connection session expired or was already used. Please try again.',
+	MISSING_STATE: 'Missing verification state. Please try again.',
+	ACCOUNT_ALREADY_LINKED: 'That external account is already linked to another SYNC account.',
+	NO_YOUTUBE_CHANNEL: 'No YouTube channel was found on that Google account.',
+	CONNECTION_LIMIT_REACHED: 'You have reached the maximum number of connections.',
 };
 
-const ConnectionCard: React.FC<ConnectionCardProps> = observer(
-	({connection, index, onDelete, onEdit, onMoveConnection, onDropConnection}) => {
-		const {i18n} = useLingui();
-		const [dropIndicator, setDropIndicator] = useState<'top' | 'bottom' | null>(null);
-		const cardRef = useRef<HTMLDivElement>(null);
-		const dragItemData = useMemo<ConnectionDragItem>(
-			() => ({
-				type: DragItemType.CONNECTION,
-				id: connection.id,
-				index,
-			}),
-			[connection.id, index],
-		);
-		const [{isDragging}, dragRef, preview] = useDrag(
-			() => ({
-				type: DragItemType.CONNECTION,
-				item: () => dragItemData,
-				collect: (monitor) => ({isDragging: monitor.isDragging()}),
-				end: () => setDropIndicator(null),
-			}),
-			[dragItemData],
-		);
-		const [{isOver}, dropRef] = useDrop(
-			() => ({
-				accept: DragItemType.CONNECTION,
-				hover: (item: ConnectionDragItem, monitor) => {
-					if (item.id === connection.id) {
-						setDropIndicator(null);
-						return;
-					}
-					const node = cardRef.current;
-					if (!node) return;
-					const clientOffset = monitor.getClientOffset();
-					if (!clientOffset) return;
-					const boundingRect = node.getBoundingClientRect();
-					const dropPos = computeVerticalDropPosition(clientOffset, boundingRect);
-					setDropIndicator(dropPos === 'before' ? 'top' : 'bottom');
-					const hoverIndex = index;
-					const dragIndex = item.index;
-					if (dragIndex === hoverIndex) return;
-					onMoveConnection(dragIndex, hoverIndex);
-					item.index = hoverIndex;
-				},
-				drop: () => {
-					setDropIndicator(null);
-					onDropConnection();
-				},
-				collect: (monitor) => ({
-					isOver: monitor.isOver({shallow: true}),
-				}),
-			}),
-			[connection.id, index, onMoveConnection, onDropConnection],
-		);
-		useEffect(() => {
-			preview(getEmptyImage(), {captureDraggingState: true});
-		}, [preview]);
-		useEffect(() => {
-			if (!isOver) {
-				setDropIndicator(null);
-			}
-		}, [isOver]);
-		const dragConnectorRef = useCallback(
-			(node: ConnectableElement | null) => {
-				dragRef(node);
-			},
-			[dragRef],
-		);
-		const dropConnectorRef = useCallback(
-			(node: ConnectableElement | null) => {
-				dropRef(node);
-			},
-			[dropRef],
-		);
-		const mergedRef = useMergeRefs([dropConnectorRef, cardRef]);
-		const icon =
-			connection.type === ConnectionTypes.BLUESKY ? (
-				<BlueskyIcon size={20} data-flx="user.linked-accounts-tab.connection-card.bluesky-icon" />
-			) : (
-				<GlobeSimpleIcon
-					size={remFromPx(20)}
-					className={styles.domainIcon}
-					data-flx="user.linked-accounts-tab.connection-card.domain-icon"
-				/>
-			);
-		return (
-			<div
-				ref={mergedRef}
-				className={clsx(
-					styles.card,
-					isDragging && styles.cardDragging,
-					dropIndicator === 'top' && styles.dropIndicatorTop,
-					dropIndicator === 'bottom' && styles.dropIndicatorBottom,
-				)}
-				data-flx="user.linked-accounts-tab.connection-card.card"
-			>
-				<div
-					ref={dragConnectorRef}
-					className={styles.cardDragHandle}
-					data-flx="user.linked-accounts-tab.connection-card.card-drag-handle"
-				>
-					<DotsSixVerticalIcon
-						size={remFromPx(20)}
-						weight="bold"
-						data-flx="user.linked-accounts-tab.connection-card.dots-six-vertical-icon"
-					/>
-				</div>
-				<Tooltip
-					text={connection.type === ConnectionTypes.BLUESKY ? BLUESKY_PROVIDER_NAME : i18n._(DOMAIN_DESCRIPTOR)}
-					data-flx="user.linked-accounts-tab.connection-card.tooltip"
-				>
-					<div
-						className={styles.cardIconSquircle}
-						data-flx="user.linked-accounts-tab.connection-card.card-icon-squircle"
-					>
-						{icon}
-					</div>
-				</Tooltip>
-				<div className={styles.cardInfo} data-flx="user.linked-accounts-tab.connection-card.card-info">
-					<div className={styles.cardNameRow} data-flx="user.linked-accounts-tab.connection-card.card-name-row">
-						<span className={styles.cardName} data-flx="user.linked-accounts-tab.connection-card.card-name">
-							{connection.name}
-						</span>
-						<Tooltip
-							text={
-								connection.verified
-									? i18n._(THIS_CONNECTION_HAS_BEEN_VERIFIED_DESCRIPTOR)
-									: i18n._(THIS_CONNECTION_HAS_NOT_BEEN_VERIFIED_DESCRIPTOR)
-							}
-							data-flx="user.linked-accounts-tab.connection-card.tooltip--2"
-						>
-							<div
-								className={styles.verificationBadge}
-								data-flx="user.linked-accounts-tab.connection-card.verification-badge"
-							>
-								{connection.verified ? (
-									<VerifiedConnectionIcon
-										size={16}
-										data-flx="user.linked-accounts-tab.connection-card.verified-connection-icon"
-									/>
-								) : (
-									<UnverifiedConnectionIcon
-										size={16}
-										data-flx="user.linked-accounts-tab.connection-card.unverified-connection-icon"
-									/>
-								)}
-							</div>
-						</Tooltip>
-					</div>
-				</div>
-				<div className={styles.cardActions} data-flx="user.linked-accounts-tab.connection-card.card-actions">
-					<Tooltip text={i18n._(EDIT_DESCRIPTOR)} data-flx="user.linked-accounts-tab.connection-card.tooltip--3">
-						<button
-							type="button"
-							className={styles.actionButton}
-							onClick={onEdit}
-							aria-label={i18n._(EDIT_DESCRIPTOR)}
-							data-flx="user.linked-accounts-tab.connection-card.action-button.edit"
-						>
-							<PencilSimpleIcon
-								size={remFromPx(16)}
-								data-flx="user.linked-accounts-tab.connection-card.pencil-simple-icon"
-							/>
-						</button>
-					</Tooltip>
-					<Tooltip text={i18n._(REMOVE_DESCRIPTOR)} data-flx="user.linked-accounts-tab.connection-card.tooltip--4">
-						<button
-							type="button"
-							className={styles.actionButton}
-							onClick={onDelete}
-							aria-label={i18n._(REMOVE_DESCRIPTOR)}
-							data-flx="user.linked-accounts-tab.connection-card.action-button.delete"
-						>
-							<TrashIcon size={remFromPx(16)} data-flx="user.linked-accounts-tab.connection-card.trash-icon" />
-						</button>
-					</Tooltip>
-				</div>
-			</div>
-		);
-	},
-);
+async function copyToClipboard(text: string): Promise<boolean> {
+	try {
+		if (navigator.clipboard?.writeText) {
+			await navigator.clipboard.writeText(text);
+			return true;
+		}
+	} catch {
+		// Fall through
+	}
+	return false;
+}
+
 const LinkedAccountsTab: React.FC = observer(() => {
 	const {i18n} = useLingui();
-	const [loaded, setLoaded] = useState(false);
-	const [localOrder, setLocalOrder] = useState<ReadonlyArray<Connection> | null>(null);
-	const connectionsListRef = useRef<HTMLDivElement>(null);
 	const shouldGatePersonalDetails = StreamerMode.shouldHidePersonalInformation;
-	useEffect(() => {
-		if (shouldGatePersonalDetails) return;
-		if (!loaded) {
-			ConnectionCommands.fetchConnections().finally(() => setLoaded(true));
+
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [providers, setProviders] = useState<Array<IntegrationCatalogEntry>>([]);
+	const [syncConnections, setSyncConnections] = useState<Array<IntegrationConnectionItem>>([]);
+	const [notice, setNotice] = useState<{kind: 'success' | 'error' | 'info'; text: string} | null>(null);
+
+	const [searchQuery, setSearchQuery] = useState('');
+	const [category, setCategory] = useState<CategoryFilter>('all');
+	const [connectingProvider, setConnectingProvider] = useState<IntegrationProviderId | null>(null);
+	const [expandedSetupId, setExpandedSetupId] = useState<IntegrationProviderId | null>(null);
+	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+	// Domain verification flow state (inline SYNC DNS / .well-known panel)
+	const [domainPanelOpen, setDomainPanelOpen] = useState(false);
+	const [domainInput, setDomainInput] = useState('');
+	const [domainChallenge, setDomainChallenge] = useState<DomainChallengeResponse | null>(null);
+	const [domainBusy, setDomainBusy] = useState(false);
+	const [domainError, setDomainError] = useState<string | null>(null);
+
+	const loadAll = useCallback(async () => {
+		setLoading(true);
+		setLoadError(null);
+		const [catalogRes] = await Promise.all([
+			fetchIntegrationsCatalog(),
+			ConnectionCommands.fetchConnections().catch(() => undefined),
+		]);
+		if (catalogRes.ok) {
+			setProviders(catalogRes.data.providers);
+			setSyncConnections(catalogRes.data.connections);
+		} else {
+			setLoadError(catalogRes.message);
 		}
-	}, [loaded, shouldGatePersonalDetails]);
+		setLoading(false);
+	}, []);
+
 	useEffect(() => {
 		if (shouldGatePersonalDetails) return;
-		function handleVisibilityChange() {
-			if (document.visibilityState === 'visible') {
-				ConnectionCommands.fetchConnections();
+		void loadAll();
+	}, [loadAll, shouldGatePersonalDetails]);
+
+	// Consume OAuth / Steam OpenID callback query status once and strip params from URL
+	useEffect(() => {
+		if (typeof window === 'undefined') return;
+		const url = new URL(window.location.href);
+		const connected = url.searchParams.get('connected');
+		const errorCode = url.searchParams.get('connection_error');
+		const errProvider = url.searchParams.get('provider');
+		if (!connected && !errorCode) return;
+
+		if (connected) {
+			setNotice({
+				kind: 'success',
+				text: `${connected.toUpperCase()} account verified and linked to your SYNC profile.`,
+			});
+			invalidatePublicIntegrationsCache(Authentication.currentUserId ?? undefined);
+		} else if (errorCode) {
+			const detail = CALLBACK_ERROR_LABELS[errorCode] ?? 'Verification failed. Please try connecting again.';
+			setNotice({
+				kind: 'error',
+				text: errProvider ? `${errProvider}: ${detail}` : detail,
+			});
+		}
+		url.searchParams.delete('connected');
+		url.searchParams.delete('connection_error');
+		url.searchParams.delete('provider');
+		url.searchParams.delete('sync_settings');
+		window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+	}, []);
+
+	const legacyConnections = UserConnection.getConnections();
+
+	const connectedByProvider = useMemo(() => {
+		const map = new Map<IntegrationProviderId, IntegrationConnectionItem>();
+		for (const conn of syncConnections) {
+			if (!map.has(conn.provider)) map.set(conn.provider, conn);
+		}
+		return map;
+	}, [syncConnections]);
+
+	const filteredProviders = useMemo(() => {
+		const q = searchQuery.trim().toLowerCase();
+		return providers.filter((p) => {
+			if (category !== 'all' && p.category !== category) return false;
+			if (!q) return true;
+			return (
+				p.name.toLowerCase().includes(q) ||
+				p.description.toLowerCase().includes(q) ||
+				p.category.toLowerCase().includes(q)
+			);
+		});
+	}, [providers, searchQuery, category]);
+
+	const handleCopy = useCallback(async (key: string, text: string) => {
+		if (await copyToClipboard(text)) {
+			setCopiedKey(key);
+			window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1600);
+		}
+	}, []);
+
+	const handleStartConnect = useCallback(async (entry: IntegrationCatalogEntry) => {
+		if (entry.id === 'domain') {
+			setDomainPanelOpen(true);
+			setDomainChallenge(null);
+			setDomainError(null);
+			return;
+		}
+		if (entry.availability === 'unsupported_no_public_api') return;
+		if (entry.availability === 'awaiting_credentials') {
+			setExpandedSetupId((cur) => (cur === entry.id ? null : entry.id));
+			return;
+		}
+		setConnectingProvider(entry.id);
+		setNotice(null);
+		const res = await startIntegrationConnect(entry.id);
+		if (!res.ok) {
+			setConnectingProvider(null);
+			setNotice({kind: 'error', text: res.message});
+			if (res.missing_env?.length) {
+				setExpandedSetupId(entry.id);
 			}
+			return;
 		}
-		document.addEventListener('visibilitychange', handleVisibilityChange);
-		return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-	}, [shouldGatePersonalDetails]);
-	const storeConnections = UserConnection.getConnections();
-	const connections = localOrder ?? storeConnections;
-	const handleMoveConnection = useCallback(
-		(dragIndex: number, hoverIndex: number) => {
-			const current = localOrder ? [...localOrder] : [...storeConnections];
-			const dragged = current[dragIndex];
-			current.splice(dragIndex, 1);
-			current.splice(hoverIndex, 0, dragged);
-			setLocalOrder(current);
+		window.location.assign(res.data.auth_url);
+	}, []);
+
+	const handleVisibilityChange = useCallback(
+		async (connectionId: string, visibility: IntegrationVisibility) => {
+			const res = await updateIntegrationVisibility(connectionId, visibility);
+			if (!res.ok) {
+				setNotice({kind: 'error', text: res.message});
+				return;
+			}
+			setSyncConnections((prev) => prev.map((c) => (c.connection_id === connectionId ? res.data.connection : c)));
+			invalidatePublicIntegrationsCache(Authentication.currentUserId ?? undefined);
+			setNotice({kind: 'success', text: 'Connection privacy updated.'});
 		},
-		[localOrder, storeConnections],
+		[],
 	);
-	const handleDropConnection = useCallback(async () => {
-		if (!localOrder) return;
-		const connectionIds = localOrder.map((c) => c.id);
-		setLocalOrder(null);
-		await ConnectionCommands.reorderConnections(i18n, connectionIds);
-	}, [i18n, localOrder]);
-	const handleDelete = useCallback(
+
+	const handleDisconnect = useCallback(
+		(conn: IntegrationConnectionItem) => {
+			ModalCommands.push(
+				modal(() => (
+					<ConfirmModal
+						title={`Disconnect ${conn.provider_name}?`}
+						description={`Remove ${conn.display_name} from your SYNC profile? You can reconnect it anytime.`}
+						primaryText="Disconnect"
+						primaryVariant="danger"
+						onPrimary={async () => {
+							const res = await disconnectIntegration(conn.connection_id);
+							if (!res.ok) {
+								setNotice({kind: 'error', text: res.message});
+								return;
+							}
+							setSyncConnections((prev) => prev.filter((c) => c.connection_id !== conn.connection_id));
+							invalidatePublicIntegrationsCache(Authentication.currentUserId ?? undefined);
+							setNotice({kind: 'success', text: `${conn.provider_name} disconnected.`});
+						}}
+					/>
+				)),
+			);
+		},
+		[],
+	);
+
+	const handleLegacyDelete = useCallback(
 		(connection: Connection) => {
 			ModalCommands.push(
 				modal(() => (
 					<ConfirmModal
-						title={i18n._(REMOVE_CONNECTION_DESCRIPTOR)}
-						description={i18n._(ARE_YOU_SURE_YOU_WANT_TO_REMOVE_THIS_DESCRIPTOR)}
+						title="Remove domain connection"
+						description="Remove this domain connection? This cannot be undone."
 						primaryText={i18n._(REMOVE_DESCRIPTOR)}
 						primaryVariant="danger"
 						onPrimary={async () => {
 							await ConnectionCommands.deleteConnection(i18n, connection.type, connection.id);
 						}}
-						data-flx="user.linked-accounts-tab.handle-delete.confirm-modal"
 					/>
 				)),
 			);
 		},
 		[i18n],
 	);
-	const handleEdit = useCallback((connection: Connection) => {
-		ModalCommands.push(
-			modal(() => (
-				<EditConnectionModal
-					connection={connection}
-					data-flx="user.linked-accounts-tab.handle-edit.edit-connection-modal"
-				/>
-			)),
-		);
+
+	const handleLegacyEdit = useCallback((connection: Connection) => {
+		ModalCommands.push(modal(() => <EditConnectionModal connection={connection} />));
 	}, []);
-	const handleAddConnection = useCallback((connectionType: ConnectionType) => {
-		ModalCommands.push(
-			modal(() => (
-				<AddConnectionModal
-					defaultType={connectionType}
-					data-flx="user.linked-accounts-tab.handle-add-connection.add-connection-modal"
-				/>
-			)),
-		);
-	}, []);
+
+	const handleCreateDomainChallenge = useCallback(async (e: React.FormEvent) => {
+		e.preventDefault();
+		const trimmed = domainInput.trim();
+		if (!trimmed) {
+			setDomainError('Enter your domain name (for example, example.com).');
+			return;
+		}
+		setDomainBusy(true);
+		setDomainError(null);
+		const res = await createDomainChallenge(trimmed);
+		setDomainBusy(false);
+		if (!res.ok) {
+			setDomainError(res.message);
+			return;
+		}
+		setDomainChallenge(res.data);
+	}, [domainInput]);
+
+	const handleVerifyDomain = useCallback(async () => {
+		if (!domainChallenge) return;
+		setDomainBusy(true);
+		setDomainError(null);
+		const res = await verifyDomainChallengeRequest(domainChallenge.challenge_id, 'everyone');
+		setDomainBusy(false);
+		if (!res.ok) {
+			setDomainError(res.message);
+			return;
+		}
+		setSyncConnections((prev) => {
+			const filtered = prev.filter((c) => c.connection_id !== res.data.connection.connection_id);
+			return [res.data.connection, ...filtered];
+		});
+		invalidatePublicIntegrationsCache(Authentication.currentUserId ?? undefined);
+		setDomainChallenge(null);
+		setDomainInput('');
+		setDomainPanelOpen(false);
+		setNotice({kind: 'success', text: `Verified ${res.data.connection.display_name} (${res.data.detail})`});
+	}, [domainChallenge]);
+
 	if (shouldGatePersonalDetails) {
 		return (
-			<SettingsTabContainer data-flx="user.linked-accounts-tab.settings-tab-container.streamer-mode-gate">
-				<SettingsTabContent data-flx="user.linked-accounts-tab.settings-tab-content.streamer-mode-gate">
-					<StreamerModeGate data-flx="user.linked-accounts-tab.streamer-mode-gate" />
+			<SettingsTabContainer>
+				<SettingsTabContent>
+					<StreamerModeGate />
 				</SettingsTabContent>
 			</SettingsTabContainer>
 		);
 	}
-	if (!loaded) {
+
+	if (loading) {
 		return (
-			<div className={styles.spinnerWrapper} data-flx="user.linked-accounts-tab.spinner-wrapper">
-				<Spinner data-flx="user.linked-accounts-tab.spinner" />
+			<div className={styles.spinnerWrapper}>
+				<Spinner />
 			</div>
 		);
 	}
+
+	const totalConnected = syncConnections.length + legacyConnections.length;
+
 	return (
-		<SettingsTabContainer data-flx="user.linked-accounts-tab.settings-tab-container">
-			<SettingsTabContent data-flx="user.linked-accounts-tab.settings-tab-content">
+		<SettingsTabContainer>
+			<SettingsTabContent>
 				<SettingsSection
 					id="connections"
 					title={i18n._(CONNECTIONS_DESCRIPTOR)}
-					description={
-						<Trans>
-							Link external accounts and domains to your {ph({PRODUCT_NAME: RuntimeConfig.productName})} profile.
-							Verified connections will be displayed on your profile for others to see.
-						</Trans>
-					}
-					data-flx="user.linked-accounts-tab.connections"
+					description="Verify and showcase your gaming, music, social, developer, and domain identities on your SYNC profile. Accounts are only marked connected after server-side verification."
 				>
-					<div className={styles.platformRow} data-flx="user.linked-accounts-tab.platform-row">
-						{RuntimeConfig.blueskyConnectionsEnabled && (
-							<Tooltip text={BLUESKY_PROVIDER_NAME} data-flx="user.linked-accounts-tab.tooltip">
-								<button
-									type="button"
-									className={styles.platformIconButton}
-									onClick={() => handleAddConnection(ConnectionTypes.BLUESKY)}
-									aria-label={i18n._(ADD_CONNECTION_DESCRIPTOR, {blueskyProviderName: BLUESKY_PROVIDER_NAME})}
-									data-flx="user.linked-accounts-tab.platform-icon-button.add-connection"
-								>
-									<BlueskyIcon size={28} data-flx="user.linked-accounts-tab.bluesky-icon" />
-								</button>
-							</Tooltip>
-						)}
-						<Tooltip text={i18n._(DOMAIN_DESCRIPTOR)} data-flx="user.linked-accounts-tab.tooltip--2">
+					{notice && (
+						<div
+							className={clsx(
+								styles.noticeBanner,
+								notice.kind === 'error' && styles.noticeError,
+								notice.kind === 'success' && styles.noticeSuccess,
+							)}
+							role={notice.kind === 'error' ? 'alert' : 'status'}
+						>
+							<span>{notice.text}</span>
 							<button
 								type="button"
-								className={styles.platformIconButton}
-								onClick={() => handleAddConnection(ConnectionTypes.DOMAIN)}
-								aria-label={i18n._(ADD_DOMAIN_CONNECTION_DESCRIPTOR)}
-								data-flx="user.linked-accounts-tab.platform-icon-button.add-connection--2"
+								className={styles.noticeClose}
+								aria-label="Dismiss notice"
+								onClick={() => setNotice(null)}
 							>
-								<GlobeSimpleIcon
-									size={remFromPx(28)}
-									className={styles.domainIcon}
-									data-flx="user.linked-accounts-tab.domain-icon"
-								/>
+								<XIcon size={15} weight="bold" />
 							</button>
-						</Tooltip>
-					</div>
-					{connections.length === 0 ? (
-						<div className={styles.emptyState} data-flx="user.linked-accounts-tab.empty-state">
-							<StatusSlate
-								Icon={UserListIcon}
-								title={<Trans>No connections yet</Trans>}
-								description={
-									RuntimeConfig.blueskyConnectionsEnabled ? (
-										<Trans>
-											Link your {BLUESKY_PROVIDER_NAME} account or verify domain ownership to display them on your
-											profile.
-										</Trans>
-									) : (
-										<Trans>Verify domain ownership to display it on your profile.</Trans>
-									)
-								}
-								data-flx="user.linked-accounts-tab.status-slate"
-							/>
 						</div>
-					) : (
-						<DndProvider backend={HTML5Backend} data-flx="user.linked-accounts-tab.dnd-provider">
-							<ConnectionDragAutoScroll
-								listRef={connectionsListRef}
-								data-flx="user.linked-accounts-tab.connection-drag-auto-scroll"
-							/>
-							<div
-								ref={connectionsListRef}
-								className={styles.connectionsList}
-								data-flx="user.linked-accounts-tab.connections-list"
-							>
-								{connections.map((connection, index) => (
-									<ConnectionCard
-										key={connection.id}
-										connection={connection}
-										index={index}
-										onDelete={() => handleDelete(connection)}
-										onEdit={() => handleEdit(connection)}
-										onMoveConnection={handleMoveConnection}
-										onDropConnection={handleDropConnection}
-										data-flx="user.linked-accounts-tab.connection-card"
+					)}
+
+					{loadError && (
+						<div className={styles.errorBox} role="alert">
+							<span>{loadError}</span>
+							<button type="button" className={styles.secondaryBtn} onClick={() => void loadAll()}>
+								Retry
+							</button>
+						</div>
+					)}
+
+					{/* Inline SYNC Domain Verification Panel */}
+					{domainPanelOpen && (
+						<div className={styles.domainPanel}>
+							<div className={styles.domainHeader}>
+								<h3 className={styles.domainTitle}>Verify domain with SYNC</h3>
+								<button
+									type="button"
+									className={styles.noticeClose}
+									aria-label="Close domain verification"
+									onClick={() => {
+										setDomainPanelOpen(false);
+										setDomainChallenge(null);
+										setDomainError(null);
+									}}
+								>
+									<XIcon size={16} weight="bold" />
+								</button>
+							</div>
+
+							{!domainChallenge ? (
+								<form onSubmit={handleCreateDomainChallenge} className={styles.domainInputRow}>
+									<input
+										type="text"
+										name="sync-domain-verify"
+										autoComplete="off"
+										className={styles.domainInput}
+										placeholder="example.com"
+										value={domainInput}
+										onChange={(e) => setDomainInput(e.target.value)}
 									/>
+									<button type="submit" className={styles.connectBtn} style={{flex: '0 0 auto'}} disabled={domainBusy}>
+										{domainBusy ? 'Generating…' : 'Generate verification'}
+									</button>
+								</form>
+							) : (
+								<>
+									<p className={styles.providerDesc}>
+										Complete either option below to prove ownership of <strong>{domainChallenge.domain}</strong>, then
+										click Verify.
+									</p>
+									<div className={styles.recordBox}>
+										<div className={styles.recordLabelRow}>
+											<span>Option 1: DNS TXT Host</span>
+											<button
+												type="button"
+												className={styles.secondaryBtn}
+												style={{height: '1.6rem', fontSize: '0.68rem'}}
+												onClick={() => void handleCopy('dns-host', domainChallenge.dns_host)}
+											>
+												{copiedKey === 'dns-host' ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+												{copiedKey === 'dns-host' ? 'Copied' : 'Copy'}
+											</button>
+										</div>
+										<div className={styles.monoBox}>{domainChallenge.dns_host}</div>
+										<div className={styles.recordLabelRow} style={{marginTop: '0.35rem'}}>
+											<span>TXT Value</span>
+											<button
+												type="button"
+												className={styles.secondaryBtn}
+												style={{height: '1.6rem', fontSize: '0.68rem'}}
+												onClick={() => void handleCopy('dns-val', domainChallenge.dns_value)}
+											>
+												{copiedKey === 'dns-val' ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+												{copiedKey === 'dns-val' ? 'Copied' : 'Copy'}
+											</button>
+										</div>
+										<div className={styles.monoBox}>{domainChallenge.dns_value}</div>
+									</div>
+
+									<div className={styles.recordBox}>
+										<div className={styles.recordLabelRow}>
+											<span>Option 2: HTTPS .well-known file</span>
+											<button
+												type="button"
+												className={styles.secondaryBtn}
+												style={{height: '1.6rem', fontSize: '0.68rem'}}
+												onClick={() => downloadTextFile(domainChallenge.token, 'sync-verification')}
+											>
+												<DownloadSimpleIcon size={12} />
+												Download sync-verification
+											</button>
+										</div>
+										<div className={styles.monoBox}>{domainChallenge.well_known_url}</div>
+									</div>
+
+									<div className={styles.providerFooter}>
+										<button
+											type="button"
+											className={styles.secondaryBtn}
+											onClick={() => {
+												setDomainChallenge(null);
+												setDomainError(null);
+											}}
+											disabled={domainBusy}
+										>
+											Change domain
+										</button>
+										<button type="button" className={styles.connectBtn} onClick={handleVerifyDomain} disabled={domainBusy}>
+											{domainBusy ? 'Checking DNS…' : 'Verify domain'}
+										</button>
+									</div>
+								</>
+							)}
+
+							{domainError && (
+								<div className={styles.errorBox} role="alert">
+									<span>{domainError}</span>
+								</div>
+							)}
+						</div>
+					)}
+
+					{/* Connected Accounts */}
+					<div className={styles.sectionBlock}>
+						<div className={styles.sectionHeader}>
+							<h3 className={styles.sectionHeading}>Your Connected Accounts</h3>
+							{totalConnected > 0 && <span className={styles.countPill}>{totalConnected} linked</span>}
+						</div>
+
+						{totalConnected === 0 ? (
+							<div className={styles.emptyState}>
+								No verified accounts connected yet. Link Steam or verify your domain below to get started.
+							</div>
+						) : (
+							<div className={styles.connectedList}>
+								{syncConnections.map((conn) => {
+									const colors = INTEGRATION_BRAND_COLORS[conn.provider];
+									return (
+										<div key={conn.connection_id} className={styles.connectedCard}>
+											<div
+												className={styles.brandSquircle}
+												style={{backgroundColor: colors.bg, color: colors.fg}}
+											>
+												<IntegrationBrandIcon provider={conn.provider} size={19} />
+											</div>
+											<div className={styles.connectedMeta}>
+												<div className={styles.connectedNameRow}>
+													<span className={styles.connectedName}>{conn.display_name}</span>
+													{conn.verified && <VerifiedConnectionIcon size={15} />}
+													{conn.status === 'expired' && (
+														<span className={clsx(styles.statusBadge, styles.statusExpired)}>Needs reconnect</span>
+													)}
+												</div>
+												<div className={styles.connectedSub}>
+													<span>{conn.provider_name}</span>
+													{conn.username && conn.username !== conn.display_name && <span>• {conn.username}</span>}
+												</div>
+											</div>
+											<div className={styles.connectedControls}>
+												<select
+													aria-label={`Visibility for ${conn.provider_name}`}
+													className={styles.visibilitySelect}
+													value={conn.visibility}
+													onChange={(e) =>
+														void handleVisibilityChange(
+															conn.connection_id,
+															e.target.value as IntegrationVisibility,
+														)
+													}
+												>
+													<option value="everyone">Everyone</option>
+													<option value="friends">Friends only</option>
+													<option value="mutual_guilds">Mutual servers</option>
+												</select>
+												{conn.profile_url && (
+													<a
+														href={conn.profile_url}
+														target="_blank"
+														rel="noopener noreferrer"
+														className={styles.iconActionBtn}
+														aria-label={`Open ${conn.provider_name} profile`}
+													>
+														<ArrowSquareOutIcon size={15} weight="bold" />
+													</a>
+												)}
+												<button
+													type="button"
+													className={clsx(styles.iconActionBtn, styles.iconActionDanger)}
+													aria-label={`Disconnect ${conn.provider_name}`}
+													onClick={() => handleDisconnect(conn)}
+												>
+													<TrashIcon size={15} weight="bold" />
+												</button>
+											</div>
+										</div>
+									);
+								})}
+
+								{legacyConnections.map((connection) => (
+									<div key={connection.id} className={styles.connectedCard}>
+										<div
+											className={styles.brandSquircle}
+											style={{
+												backgroundColor: INTEGRATION_BRAND_COLORS.domain.bg,
+												color: INTEGRATION_BRAND_COLORS.domain.fg,
+											}}
+										>
+											<IntegrationBrandIcon provider="domain" size={19} />
+										</div>
+										<div className={styles.connectedMeta}>
+											<div className={styles.connectedNameRow}>
+												<span className={styles.connectedName}>{connection.name}</span>
+												{connection.verified && <VerifiedConnectionIcon size={15} />}
+											</div>
+											<div className={styles.connectedSub}>
+												<span>Domain</span>
+											</div>
+										</div>
+										<div className={styles.connectedControls}>
+											<button
+												type="button"
+												className={styles.iconActionBtn}
+												aria-label="Edit connection privacy"
+												onClick={() => handleLegacyEdit(connection)}
+											>
+												<PencilSimpleIcon size={15} weight="bold" />
+											</button>
+											<button
+												type="button"
+												className={clsx(styles.iconActionBtn, styles.iconActionDanger)}
+												aria-label="Remove domain connection"
+												onClick={() => handleLegacyDelete(connection)}
+											>
+												<TrashIcon size={15} weight="bold" />
+											</button>
+										</div>
+									</div>
 								))}
 							</div>
-						</DndProvider>
-					)}
+						)}
+					</div>
+
+					{/* Integrations Marketplace Directory */}
+					<div className={styles.sectionBlock}>
+						<div className={styles.sectionHeader}>
+							<h3 className={styles.sectionHeading}>Integrations Directory</h3>
+							<span className={styles.connectedSub}>{providers.length} platforms</span>
+						</div>
+
+						<div className={styles.toolbar}>
+							<div className={styles.searchWrap}>
+								<MagnifyingGlassIcon size={15} weight="bold" className={styles.searchIcon} />
+								<input
+									type="search"
+									name="sync-integrations-search"
+									autoComplete="off"
+									className={styles.searchInput}
+									placeholder="Search integrations (Steam, Spotify, GitHub, YouTube…)"
+									value={searchQuery}
+									onChange={(e) => setSearchQuery(e.target.value)}
+								/>
+							</div>
+							<div className={styles.categoryRow} role="tablist" aria-label="Integration categories">
+								{CATEGORY_OPTIONS.map((opt) => (
+									<button
+										key={opt.id}
+										type="button"
+										role="tab"
+										aria-selected={category === opt.id}
+										className={clsx(styles.categoryPill, category === opt.id && styles.categoryPillActive)}
+										onClick={() => setCategory(opt.id)}
+									>
+										{opt.label}
+									</button>
+								))}
+							</div>
+						</div>
+
+						{filteredProviders.length === 0 ? (
+							<div className={styles.emptyState}>No integrations match your search.</div>
+						) : (
+							<div className={styles.directoryGrid}>
+								{filteredProviders.map((entry) => {
+									const colors = INTEGRATION_BRAND_COLORS[entry.id];
+									const existing = connectedByProvider.get(entry.id);
+									const isUnsupported = entry.availability === 'unsupported_no_public_api';
+									const isAwaitingCreds = entry.availability === 'awaiting_credentials';
+									const isExpanded = expandedSetupId === entry.id;
+
+									return (
+										<article
+											key={entry.id}
+											className={clsx(styles.providerCard, existing && styles.providerCardConnected)}
+										>
+											<div className={styles.providerTop}>
+												<div className={styles.providerIdentity}>
+													<div
+														className={styles.brandSquircle}
+														style={{backgroundColor: colors.bg, color: colors.fg}}
+													>
+														<IntegrationBrandIcon provider={entry.id} size={20} />
+													</div>
+													<div className={styles.providerTitles}>
+														<span className={styles.providerName}>{entry.name}</span>
+														<span className={styles.providerCategory}>{entry.category}</span>
+													</div>
+												</div>
+												{existing ? (
+													<span
+														className={clsx(
+															styles.statusBadge,
+															existing.status === 'expired' ? styles.statusExpired : styles.statusConnected,
+														)}
+													>
+														{existing.status === 'expired' ? 'Expired' : 'Connected'}
+													</span>
+												) : isUnsupported ? (
+													<span className={clsx(styles.statusBadge, styles.statusUnsupported)}>No public API</span>
+												) : isAwaitingCreds ? (
+													<span className={clsx(styles.statusBadge, styles.statusSetup)}>
+														{entry.requires_approval ? 'Approval req.' : 'Setup needed'}
+													</span>
+												) : (
+													<span className={clsx(styles.statusBadge, styles.statusReady)}>Ready</span>
+												)}
+											</div>
+
+											<p className={styles.providerDesc}>
+												{isUnsupported ? entry.unsupported_reason : entry.description}
+											</p>
+
+											{isExpanded && isAwaitingCreds && (
+												<div className={styles.setupDetails}>
+													<span>{entry.docs_note}</span>
+													{entry.missing_env.length > 0 && (
+														<>
+															<strong>Missing server credentials:</strong>
+															<div className={styles.monoBox}>{entry.missing_env.join(', ')}</div>
+														</>
+													)}
+													{entry.callback_url && (
+														<>
+															<div className={styles.recordLabelRow}>
+																<span>Callback URL</span>
+																<button
+																	type="button"
+																	className={styles.noticeClose}
+																	onClick={() => void handleCopy(`cb-${entry.id}`, entry.callback_url!)}
+																	aria-label={`Copy ${entry.name} callback URL`}
+																>
+																	{copiedKey === `cb-${entry.id}` ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+																</button>
+															</div>
+															<div className={styles.monoBox}>{entry.callback_url}</div>
+														</>
+													)}
+												</div>
+											)}
+
+											<div className={styles.providerFooter}>
+												{isUnsupported ? (
+													<button type="button" className={styles.connectBtn} disabled>
+														Unavailable
+													</button>
+												) : isAwaitingCreds ? (
+													<button
+														type="button"
+														className={styles.secondaryBtn}
+														style={{flex: 1}}
+														onClick={() => setExpandedSetupId((cur) => (cur === entry.id ? null : entry.id))}
+													>
+														<InfoIcon size={14} weight="bold" />
+														{isExpanded ? 'Hide setup info' : 'OAuth setup info'}
+													</button>
+												) : (
+													<button
+														type="button"
+														className={styles.connectBtn}
+														disabled={connectingProvider === entry.id}
+														onClick={() => void handleStartConnect(entry)}
+													>
+														{connectingProvider === entry.id
+															? 'Redirecting…'
+															: existing
+																? entry.id === 'domain'
+																	? 'Add another'
+																	: 'Reconnect'
+																: `Connect ${entry.name}`}
+													</button>
+												)}
+											</div>
+										</article>
+									);
+								})}
+							</div>
+						)}
+					</div>
 				</SettingsSection>
 			</SettingsTabContent>
 		</SettingsTabContainer>

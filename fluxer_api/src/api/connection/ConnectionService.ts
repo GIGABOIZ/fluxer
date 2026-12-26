@@ -11,6 +11,11 @@ import type {
 	UpdateConnectionParams,
 } from '@app/api/connection/ConnectionRepository';
 import {createDomainConnectionId} from '@app/api/connection/DomainConnectionId';
+import {
+	claimVerifiedDomainForUser,
+	isVerifiedDomainClaimedByOther,
+	releaseVerifiedDomainForUser,
+} from '@app/api/connection/SyncIntegrationsService';
 import {BlueskyOAuthNotEnabledError} from '@app/api/connection/errors/BlueskyOAuthNotEnabledError';
 import {ConnectionAlreadyExistsError} from '@app/api/connection/errors/ConnectionAlreadyExistsError';
 import {ConnectionInvalidTypeError} from '@app/api/connection/errors/ConnectionInvalidTypeError';
@@ -136,24 +141,43 @@ export class ConnectionService {
 		visibilityFlags: number,
 	): Promise<UserConnectionRow> {
 		await this.requireConnectionCreationAllowed(userId, type, identifier);
+		if (type === ConnectionTypes.DOMAIN) {
+			const claimedByOther = await isVerifiedDomainClaimedByOther(String(userId), identifier);
+			if (claimedByOther) {
+				throw new ConnectionAlreadyExistsError();
+			}
+		}
 		const isValid = await this.unfurler.verifyDomain(identifier, verificationCode);
 		if (!isValid) {
 			throw new ConnectionVerificationFailedError();
 		}
+		if (type === ConnectionTypes.DOMAIN) {
+			const claimed = await claimVerifiedDomainForUser(String(userId), identifier);
+			if (!claimed) {
+				throw new ConnectionAlreadyExistsError();
+			}
+		}
 		const connectionId = createDomainConnectionId(userId, identifier);
 		const now = new Date();
-		return this.createConnection({
-			user_id: userId,
-			connection_id: connectionId,
-			connection_type: type,
-			identifier,
-			name: identifier,
-			visibility_flags: visibilityFlags,
-			verification_token: verificationCode,
-			verified: true,
-			verified_at: now,
-			last_verified_at: now,
-		});
+		try {
+			return await this.createConnection({
+				user_id: userId,
+				connection_id: connectionId,
+				connection_type: type,
+				identifier,
+				name: identifier,
+				visibility_flags: visibilityFlags,
+				verification_token: verificationCode,
+				verified: true,
+				verified_at: now,
+				last_verified_at: now,
+			});
+		} catch (error) {
+			if (type === ConnectionTypes.DOMAIN) {
+				await releaseVerifiedDomainForUser(String(userId), identifier).catch(() => {});
+			}
+			throw error;
+		}
 	}
 
 	async updateConnection(
@@ -173,6 +197,9 @@ export class ConnectionService {
 		const snapshot = await this.requireConnection(userId, connectionType, connectionId);
 		const connection = await this.requireRevision(snapshot);
 		if (!(await this.repository.delete(connection))) return this.rejectSupersededConnection(connection);
+		if (connectionType === ConnectionTypes.DOMAIN) {
+			await releaseVerifiedDomainForUser(String(userId), snapshot.identifier).catch(() => {});
+		}
 		await this.dispatchConnectionsUpdate(userId);
 	}
 

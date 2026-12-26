@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {CustomStatusDisplay} from '@app/features/app/components/shared/custom_status_display/CustomStatusDisplay';
+import {fetchAccountLikes} from '@app/features/auth/utils/SyncAccountRecoveryClient';
+import {usePresenceCustomStatus} from '@app/features/presence/hooks/usePresenceCustomStatus';
 import Guilds from '@app/features/guild/state/Guilds';
 import type {GuildMember} from '@app/features/member/models/GuildMember';
 import {Button} from '@app/features/ui/button/Button';
@@ -15,10 +17,9 @@ import {
 	UserProfilePreviewBio,
 	UserProfileTimezoneInfo,
 } from '@app/features/user/components/popouts/UserProfileShared';
+import {ProfileConnectedAccounts} from '@app/features/user/components/profile/ProfileConnectedAccounts';
 import styles from '@app/features/user/components/profile/ProfilePreview.module.css';
 import {ProfileCardBanner} from '@app/features/user/components/profile/profile_card/ProfileCardBanner';
-import {ProfileCardContent} from '@app/features/user/components/profile/profile_card/ProfileCardContent';
-import {ProfileCardFooter} from '@app/features/user/components/profile/profile_card/ProfileCardFooter';
 import {ProfileCardLayout} from '@app/features/user/components/profile/profile_card/ProfileCardLayout';
 import {ProfileCardUserInfo} from '@app/features/user/components/profile/profile_card/ProfileCardUserInfo';
 import {useProfileCardDisplayState} from '@app/features/user/components/profile/useProfileCardDisplayState';
@@ -38,12 +39,32 @@ import {Trans, useLingui} from '@lingui/react/macro';
 import {ChatTeardropIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useMemo} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
 const PROFILE_PREVIEW_PRESS_ENTER_TO_OPEN_FULL_PREVIEW_DESCRIPTOR = msg({
 	message: 'Profile preview (press Enter to open full preview)',
 	comment: 'Label in the user settings profile preview.',
 });
+
+function formatCompactCount(count: number): string {
+	if (count >= 1_000_000) {
+		const m = count / 1_000_000;
+		return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}M`;
+	}
+	if (count >= 1_000) {
+		const k = count / 1_000;
+		return `${Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, '')}k`;
+	}
+	return String(count);
+}
+
+function formatShortAge(createdAt: Date): string {
+	const days = Math.max(0, Math.floor((Date.now() - createdAt.getTime()) / 86_400_000));
+	if (days >= 365) return `${Math.floor(days / 365)}y`;
+	if (days >= 30) return `${Math.floor(days / 30)}mo`;
+	if (days >= 1) return `${days}d`;
+	return 'New';
+}
 
 interface ProfilePreviewProps {
 	user: User;
@@ -96,6 +117,20 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 		onAvatarClick,
 	}) => {
 		const {i18n} = useLingui();
+		const [likesCount, setLikesCount] = useState<number | null>(null);
+		const [connectionsCount, setConnectionsCount] = useState<number>(0);
+
+		useEffect(() => {
+			let cancelled = false;
+			setLikesCount(null);
+			void fetchAccountLikes(user.id).then((summary) => {
+				if (!cancelled && summary) setLikesCount(summary.count);
+			});
+			return () => {
+				cancelled = true;
+			};
+		}, [user.id]);
+
 		const previewOverrides = useMemo<ProfilePreviewOverrides>(
 			() => ({
 				previewAvatarUrl,
@@ -219,16 +254,22 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 		const pronouns = previewPronouns !== undefined ? previewPronouns : user.pronouns;
 		const displayName =
 			previewNick || (guildId ? NicknameUtils.getNickname(previewUser, guildId) : previewUser.displayName);
-		const borderColor = accentColor;
-		const bannerColor = accentColor;
 		const selectedGuild = guildId ? Guilds.getGuild(guildId) : null;
 		const hasPreviewStatus = previewCustomStatus !== undefined;
+		const liveCustomStatus = usePresenceCustomStatus({userId: user.id, enabled: !hasPreviewStatus});
+		const effectiveCustomStatus = hasPreviewStatus ? previewCustomStatus : liveCustomStatus;
+		const effectiveBio = mockProfile.getEffectiveProfile()?.bio;
+		const hasBioOrMeta = Boolean(effectiveBio || mockProfile.timezoneOffset != null || showMembershipInfo);
+		const badgeCount = mockProfile.profileBadges.length;
+		const accountAgeShort = formatShortAge(user.createdAt);
+
 		const handlePreviewKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
 			if (event.key === 'Enter' || event.key === ' ') {
 				event.preventDefault();
 				openMockProfile();
 			}
 		};
+
 		return (
 			<FocusRing offset={-2} data-flx="user.profile.profile-preview.focus-ring">
 				<div
@@ -239,14 +280,15 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 					data-flx="user.profile.profile-preview.preview-interactive.preview-key-down"
 				>
 					<ProfileCardLayout
-						borderColor={borderColor}
+						borderColor={accentColor}
 						showPreviewLabel={showPreviewLabel}
+						className={styles.previewCard}
 						data-flx="user.profile.profile-preview.profile-card-layout"
 					>
 						<ProfileCardBanner
 							bannerUrl={finalBannerUrl}
 							hoverBannerUrl={finalHoverBannerUrl}
-							bannerColor={bannerColor}
+							bannerColor={accentColor}
 							user={user}
 							avatarUrl={finalAvatarUrl}
 							hoverAvatarUrl={finalHoverAvatarUrl}
@@ -258,47 +300,94 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 							badges={mockProfile.profileBadges}
 							data-flx="user.profile.profile-preview.user-profile-badges"
 						/>
-						<ProfileCardContent data-flx="user.profile.profile-preview.profile-card-content">
-							<ProfileCardUserInfo
-								displayName={displayName}
-								user={previewUser}
-								pronouns={pronouns}
-								showUsername={true}
-								isClickable={true}
-								onDisplayNameClick={openMockProfile}
-								onUsernameClick={openMockProfile}
-								data-flx="user.profile.profile-preview.profile-card-user-info"
-							/>
-							<div className={styles.profileCustomStatus} data-flx="user.profile.profile-preview.profile-custom-status">
-								<CustomStatusDisplay
-									userId={hasPreviewStatus ? undefined : user.id}
-									customStatus={hasPreviewStatus ? previewCustomStatus : undefined}
-									className={styles.profileCustomStatusText}
-									allowJumboEmoji
-									maxLines={0}
-									alwaysAnimate={shouldAutoplayProfileAnimations}
-									data-flx="user.profile.profile-preview.profile-custom-status-text"
-								/>
-							</div>
-							<UserProfilePreviewBio
-								profile={mockProfile}
-								onShowMore={openMockProfile}
-								data-flx="user.profile.profile-preview.user-profile-preview-bio"
-							/>
-							<UserProfileTimezoneInfo
-								profile={mockProfile}
-								data-flx="user.profile.profile-preview.user-profile-timezone-info"
-							/>
-							{showMembershipInfo && (
-								<UserProfileMembershipInfo
-									profile={{...mockProfile, guild: selectedGuild, guildMember} as Profile}
+
+						<div className={styles.bodySection}>
+							<div className={styles.identityBlock}>
+								<ProfileCardUserInfo
+									displayName={displayName}
 									user={previewUser}
-									data-flx="user.profile.profile-preview.user-profile-membership-info"
+									pronouns={pronouns}
+									showUsername={true}
+									isClickable={true}
+									onDisplayNameClick={openMockProfile}
+									onUsernameClick={openMockProfile}
+									data-flx="user.profile.profile-preview.profile-card-user-info"
 								/>
+								{effectiveCustomStatus && (
+									<div
+										className={styles.profileCustomStatus}
+										data-flx="user.profile.profile-preview.profile-custom-status"
+									>
+										<CustomStatusDisplay
+											customStatus={effectiveCustomStatus}
+											className={styles.profileCustomStatusText}
+											allowJumboEmoji
+											maxLines={2}
+											alwaysAnimate={shouldAutoplayProfileAnimations}
+											data-flx="user.profile.profile-preview.profile-custom-status-text"
+										/>
+									</div>
+								)}
+							</div>
+
+							{/* Compact real-data stats strip */}
+							<div className={styles.statsStrip} aria-label="Profile statistics">
+								<div className={styles.statPill}>
+									<span className={styles.statValue}>{accountAgeShort}</span>
+									<span className={styles.statLabel}>Joined</span>
+								</div>
+								<div className={styles.statPill}>
+									<span className={styles.statValue}>{badgeCount}</span>
+									<span className={styles.statLabel}>Badges</span>
+								</div>
+								<div className={styles.statPill}>
+									<span className={`${styles.statValue} ${styles.statValueAccent}`}>
+										{likesCount === null ? '—' : formatCompactCount(likesCount)}
+									</span>
+									<span className={styles.statLabel}>Likes</span>
+								</div>
+								{connectionsCount > 0 && (
+									<div className={styles.statPill}>
+										<span className={styles.statValue}>{connectionsCount}</span>
+										<span className={styles.statLabel}>Linked</span>
+									</div>
+								)}
+							</div>
+
+							{hasBioOrMeta && (
+								<div className={styles.infoSurface}>
+									<UserProfilePreviewBio
+										profile={mockProfile}
+										onShowMore={openMockProfile}
+										data-flx="user.profile.profile-preview.user-profile-preview-bio"
+									/>
+									{effectiveBio && (mockProfile.timezoneOffset != null || showMembershipInfo) && (
+										<div className={styles.metaDivider} />
+									)}
+									<UserProfileTimezoneInfo
+										profile={mockProfile}
+										data-flx="user.profile.profile-preview.user-profile-timezone-info"
+									/>
+									{showMembershipInfo && (
+										<UserProfileMembershipInfo
+											profile={{...mockProfile, guild: selectedGuild, guildMember} as Profile}
+											user={previewUser}
+											data-flx="user.profile.profile-preview.user-profile-membership-info"
+										/>
+									)}
+								</div>
 							)}
-						</ProfileCardContent>
+
+							<ProfileConnectedAccounts
+								userId={user.id}
+								variant="chips"
+								showHeading={true}
+								onLoadedCount={setConnectionsCount}
+							/>
+						</div>
+
 						{showMessageButton && (
-							<ProfileCardFooter data-flx="user.profile.profile-preview.profile-card-footer">
+							<div className={styles.footerRow}>
 								<Tooltip
 									text={i18n._(YOU_CAN_T_MESSAGE_YOURSELF_DESCRIPTOR)}
 									maxWidth="xl"
@@ -324,7 +413,10 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 										</Button>
 									</div>
 								</Tooltip>
-							</ProfileCardFooter>
+								<button type="button" className={styles.expandHint} onClick={openMockProfile}>
+									Full
+								</button>
+							</div>
 						)}
 					</ProfileCardLayout>
 				</div>

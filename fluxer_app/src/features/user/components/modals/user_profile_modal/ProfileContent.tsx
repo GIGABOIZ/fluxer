@@ -12,6 +12,7 @@ import {
 	UserProfileRoles,
 	UserProfileTimezoneInfo,
 } from '@app/features/user/components/popouts/UserProfileShared';
+import {ProfileConnectedAccounts} from '@app/features/user/components/profile/ProfileConnectedAccounts';
 import {ProfileHighlights} from '@app/features/user/components/profile/ProfileHighlights';
 import {VoiceActivitySection} from '@app/features/user/components/profile/VoiceActivitySection';
 import {resolveProfileGuildMembership} from '@app/features/user/utils/ProfileGuildMembership';
@@ -62,6 +63,9 @@ export const ProfileContent: React.FC<ProfileContentProps> = observer(
 						canManageRoles={canManageRoles}
 						data-flx="user.user-profile-modal.profile-content.user-profile-roles"
 					/>
+					{!user.bot && (
+						<ProfileConnectedAccounts userId={user.id} variant="cards" showHeading={true} />
+					)}
 					<UserProfileConnections
 						profile={profile}
 						variant="cards"
