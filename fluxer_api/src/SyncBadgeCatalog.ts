@@ -518,7 +518,7 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 			'b15',
 			'#2DD4BF',
 			'#0F766E',
-			'<path d="M8.5 12A2.5 2.5 0 1 1 12 14.2A2.5 2.5 0 1 1 15.5 12" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/><circle cx="8.5" cy="12" r="1" fill="#FFFFFF"/><circle cx="15.5" cy="12" r="1" fill="#FFFFFF"/>',
+			'<circle cx="9.5" cy="12" r="2.7" fill="none" stroke="#FFFFFF" stroke-width="1.65"/><circle cx="14.5" cy="12" r="2.7" fill="none" stroke="#CCFBF1" stroke-width="1.65"/><path d="M11.6 10.1A2.7 2.7 0 0 1 12.2 12" fill="none" stroke="#FFFFFF" stroke-width="1.65" stroke-linecap="round"/>',
 		),
 	},
 	{
@@ -600,7 +600,7 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 			'b20',
 			'#C4B5FD',
 			'#5B21B6',
-			'<path d="M7.5 16.5L15 9M14 6.5L15 8L16.5 9L15 10L14 11.5L13 10L11.5 9L13 8L14 6.5Z" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.5" cy="14" r="1.1" fill="#FDE047"/>',
+			'<path d="M7.6 16.4L13.2 10.8" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round"/><path d="M14.6 6.8L15.45 9.05L17.7 9.9L15.45 10.75L14.6 13.0L13.75 10.75L11.5 9.9L13.75 9.05L14.6 6.8Z" fill="#FFFFFF"/><circle cx="17.2" cy="14.6" r="1.05" fill="#FDE047"/>',
 		),
 	},
 	{

@@ -302,7 +302,7 @@ function isPrivateObjectKey(key: string): boolean {
 			resolved = {
 				buffer: Buffer.from(catalogBadge.svg, 'utf8'),
 				contentType: 'image/svg+xml',
-				etag: `"sync-badge-${catalogBadge.slug}-v3"`,
+				etag: `"sync-badge-${catalogBadge.slug}-v4"`,
 			};
 		}
 		if (!resolved && typeof storageService.resolveMediaBuffer === 'function') {
