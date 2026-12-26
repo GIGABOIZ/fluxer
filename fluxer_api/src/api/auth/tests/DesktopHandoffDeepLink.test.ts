@@ -28,7 +28,7 @@ interface HandoffStatusResponse {
 	user_id?: string | null;
 }
 
-const RETURN_URI = 'fluxer-canary://handoff';
+const RETURN_URI = 'sync-canary://handoff';
 
 describe('Auth desktop handoff deep link return', () => {
 	let harness: ApiTestHarness;
@@ -107,7 +107,7 @@ describe('Auth desktop handoff deep link return', () => {
 	});
 
 	it('rejects a return deep link outside the desktop app schemes', async () => {
-		for (const returnUri of ['https://evil.example/handoff', 'fluxer://handoff/extra', 'javascript://handoff']) {
+		for (const returnUri of ['https://evil.example/handoff', 'sync://handoff/extra', 'fluxer://handoff', 'javascript://handoff']) {
 			await createBuilderWithoutAuth(harness)
 				.post('/auth/handoff/initiate')
 				.body({return_uri: returnUri})

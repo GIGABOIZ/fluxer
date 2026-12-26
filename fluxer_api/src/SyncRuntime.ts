@@ -269,10 +269,29 @@ function registerSyncMediaAndRelayRoutes(
 	app.put('/relay/:key{.+}', handleUploadRelay);
 	app.post('/relay/:key{.+}', handleUploadRelay);
 
+const PRIVATE_BUCKET_FALLBACKS = new Set(['fluxer-harvests', 'fluxer-reports', 'harvests', 'reports']);
+
+function isPrivateStorageBucket(bucket: string): boolean {
+	const clean = bucket.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+	if (PRIVATE_BUCKET_FALLBACKS.has(clean)) return true;
+	const harvests = Config.s3.buckets.harvests?.trim().toLowerCase();
+	const reports = Config.s3.buckets.reports?.trim().toLowerCase();
+	return Boolean((harvests && clean === harvests) || (reports && clean === reports));
+}
+
+function isPrivateObjectKey(key: string): boolean {
+	const clean = key.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+	return clean.startsWith('exports/') || clean.startsWith('archives/') || clean.includes('/exports/') || clean.includes('/archives/');
+}
+
 	app.get('/media/:path{.+}', async (ctx) => {
 		const reqUrl = new URL(ctx.req.url);
 		const rawPath = decodeURIComponent(reqUrl.pathname.replace(/^\/(?:api\/v1|api|v1)?\/?media\/?/, ''));
-		if (!rawPath) {
+		if (!rawPath || isPrivateObjectKey(rawPath)) {
+			return ctx.body(null, 404);
+		}
+		const firstSlash = rawPath.indexOf('/');
+		if (firstSlash > 0 && isPrivateStorageBucket(rawPath.slice(0, firstSlash))) {
 			return ctx.body(null, 404);
 		}
 
@@ -284,9 +303,13 @@ function registerSyncMediaAndRelayRoutes(
 			const pathCandidates = expandMediaPathCandidates(rawPath);
 			const candidates: Array<{bucket: string; key: string}> = [];
 			for (const candidatePath of pathCandidates) {
+				if (isPrivateObjectKey(candidatePath)) continue;
 				const slashIdx = candidatePath.indexOf('/');
 				if (slashIdx > 0) {
-					candidates.push({bucket: candidatePath.slice(0, slashIdx), key: candidatePath.slice(slashIdx + 1)});
+					const b = candidatePath.slice(0, slashIdx);
+					if (!isPrivateStorageBucket(b)) {
+						candidates.push({bucket: b, key: candidatePath.slice(slashIdx + 1)});
+					}
 				}
 				candidates.push({bucket: Config.s3.buckets.cdn, key: candidatePath});
 				candidates.push({bucket: Config.s3.buckets.uploads, key: candidatePath});

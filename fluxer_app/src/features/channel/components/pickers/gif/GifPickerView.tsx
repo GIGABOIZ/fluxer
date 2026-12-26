@@ -97,7 +97,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 	const handleExportFavorites = useCallback(() => {
 		const urls = FavoriteGif.favoriteGifs.map((entry) => entry.url.trim()).filter((url) => url.length > 0);
 		if (urls.length === 0) return;
-		downloadTextFile(`${urls.join('\n')}\n`, 'fluxer-favorite-gifs.txt');
+		downloadTextFile(`${urls.join('\n')}\n`, 'sync-favorite-gifs.txt');
 	}, []);
 	const isSelectionMode = selectGif != null;
 	const header = (

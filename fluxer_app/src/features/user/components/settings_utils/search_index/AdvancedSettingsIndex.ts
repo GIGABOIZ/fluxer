@@ -80,7 +80,7 @@ const SEGOE_UI_DESCRIPTOR = msg({
 	comment: 'Settings search synonym. Segoe UI is the name of the Windows system font and must not be translated.',
 });
 const SHOW_TEXT_IN_THE_PREVIOUS_FONT_DESCRIPTOR = msg({
-	message: 'Show text in Fluxer Sans, the previous default font, instead of the Windows system font',
+	message: 'Show text in SYNC Sans, the previous default font, instead of the Windows system font',
 	comment:
 		'Settings search entry description. One-line summary of what the setting controls. Fluxer Sans is a font name and must not be translated.',
 });

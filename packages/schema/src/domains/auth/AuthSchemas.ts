@@ -337,7 +337,7 @@ export const UsernameAvailabilityResponse = z.object({
 
 export type UsernameAvailabilityResponse = z.infer<typeof UsernameAvailabilityResponse>;
 
-const DESKTOP_HANDOFF_RETURN_URI_PATTERN = /^fluxer(?:-canary|-development)?:\/\/handoff$/u;
+const DESKTOP_HANDOFF_RETURN_URI_PATTERN = /^sync(?:-canary|-development)?:\/\/handoff$/u;
 
 export const DesktopHandoffReturnMethod = z.enum(['deep_link', 'code']);
 

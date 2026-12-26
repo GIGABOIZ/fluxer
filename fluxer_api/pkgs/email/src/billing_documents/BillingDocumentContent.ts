@@ -141,7 +141,7 @@ export function formatBillingDocumentNumber(series: BillingDocumentSeries, numbe
 }
 
 export function billingDocumentFilename(number: string): string {
-	return `Fluxer-${number.replace(/[^\w-]/g, '')}.pdf`;
+	return `SYNC-${number.replace(/[^\w-]/g, '')}.pdf`;
 }
 
 export function isCreditDocument(kind: BillingDocumentKind): boolean {

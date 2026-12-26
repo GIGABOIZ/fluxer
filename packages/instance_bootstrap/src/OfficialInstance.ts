@@ -6,24 +6,24 @@ import {
 	normalizeCanonicalNetworkEndpoint,
 } from '@fluxer/instance_bootstrap/src/NetworkOrigin';
 
-export const OFFICIAL_INSTANCE_NAME = 'Fluxer';
+export const OFFICIAL_INSTANCE_NAME = 'SYNC';
 
-export const OFFICIAL_INSTANCE_DISPLAY_HOST = 'fluxer.com';
+export const OFFICIAL_INSTANCE_DISPLAY_HOST = 'app.synchat.cv';
 
-export const OFFICIAL_INSTANCE_DISPLAY_NAME = 'fluxer.com';
+export const OFFICIAL_INSTANCE_DISPLAY_NAME = 'app.synchat.cv';
 
-export const OFFICIAL_STABLE_MARKETING_ORIGIN = `https://${OFFICIAL_INSTANCE_DISPLAY_HOST}`;
+export const OFFICIAL_STABLE_MARKETING_ORIGIN = 'https://synchat.cv';
 
 export const OFFICIAL_CLIENT_API_ENDPOINTS = Object.freeze({
-	stable: 'https://web.fluxer.app/api',
-	canary: 'https://web.canary.fluxer.app/api',
+	stable: 'https://app.synchat.cv/api',
+	canary: 'https://app.synchat.cv/api',
 } as const);
 
 export type OfficialReleaseChannel = keyof typeof OFFICIAL_CLIENT_API_ENDPOINTS;
 
 const OFFICIAL_CLIENT_API_TRANSPORT_ENDPOINTS = Object.freeze({
-	stable: 'https://fluxer.com/api',
-	canary: 'https://canary.fluxer.com/api',
+	stable: 'https://app.synchat.cv/api',
+	canary: 'https://app.synchat.cv/api',
 } as const) satisfies Record<OfficialReleaseChannel, string>;
 
 export function officialClientApiTransportEndpoint(apiEndpoint: string): string | null {
@@ -37,7 +37,7 @@ export function officialClientApiTransportEndpoint(apiEndpoint: string): string 
 
 export const OFFICIAL_MARKETING_ORIGINS = Object.freeze({
 	stable: OFFICIAL_STABLE_MARKETING_ORIGIN,
-	canary: 'https://canary.fluxer.com',
+	canary: OFFICIAL_STABLE_MARKETING_ORIGIN,
 } as const) satisfies Record<OfficialReleaseChannel, string>;
 
 export function officialMarketingOrigin(releaseChannel: string | null | undefined): string {
@@ -45,8 +45,8 @@ export function officialMarketingOrigin(releaseChannel: string | null | undefine
 }
 
 const OFFICIAL_MIGRATED_WEB_APP_HOSTS = Object.freeze({
-	stable: 'fluxer.com',
-	canary: 'canary.fluxer.com',
+	stable: 'app.synchat.cv',
+	canary: 'synchat.cv',
 } as const) satisfies Record<OfficialReleaseChannel, string>;
 
 const OFFICIAL_CLIENT_API_PATH = '/api';
@@ -81,13 +81,7 @@ export function officialClientApiEndpointForAlias(apiEndpoint: string): string |
 
 export const OFFICIAL_INSTANCE_HOSTS: ReadonlyArray<string> = Object.freeze([
 	OFFICIAL_INSTANCE_DISPLAY_HOST,
-	'fluxer.app',
-	'web.fluxer.app',
-	'api.fluxer.app',
-	'canary.fluxer.app',
-	'web.canary.fluxer.app',
-	'api.canary.fluxer.app',
-	'canary.fluxer.com',
+	'synchat.cv',
 ]);
 
 const OFFICIAL_HOST_LOOKUP_RULE: CanonicalNetworkEndpointRule = Object.freeze({

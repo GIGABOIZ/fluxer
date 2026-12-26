@@ -140,7 +140,7 @@ export const ShareAndBackUpSection: React.FC = observer(() => {
 	};
 	const handleExportLibrary = () => {
 		void ThemeLibrary.buildExportPayload().then((payload) => {
-			downloadTextFile(JSON.stringify(payload, null, 2), 'fluxer-theme-library.json', 'application/json;charset=utf-8');
+			downloadTextFile(JSON.stringify(payload, null, 2), 'sync-theme-library.json', 'application/json;charset=utf-8');
 		});
 	};
 	const handleImportLibrary = (event: React.ChangeEvent<HTMLInputElement>) => {

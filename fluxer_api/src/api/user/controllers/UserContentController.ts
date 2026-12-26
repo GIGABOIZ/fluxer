@@ -310,8 +310,11 @@ export function UserContentController(app: HonoApp) {
 				const headers = new Headers();
 				headers.set('Content-Type', result.contentType ?? 'application/zip');
 				headers.set('Content-Disposition', `attachment; filename="${encodeURIComponent(result.filename)}"`);
+				headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
 				headers.set('Content-Length', String(result.contentLength));
 				headers.set('Cache-Control', 'private, no-store');
+				headers.set('X-Content-Type-Options', 'nosniff');
+				headers.set('Referrer-Policy', 'no-referrer');
 				headers.set('Accept-Ranges', 'bytes');
 				if (result.contentRange) {
 					headers.set('Content-Range', result.contentRange);

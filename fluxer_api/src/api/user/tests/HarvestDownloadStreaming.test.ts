@@ -50,19 +50,25 @@ describe('Harvest download streaming', () => {
 		harness = await createApiTestHarness();
 	});
 
-	test('defaults to presigned URLs and leaves the streaming route closed', async () => {
+	test('defaults to API streaming URLs and closes streaming route when presigned downloads are enabled', async () => {
 		const {account, harvestId, storageKey} = await completedHarvest(harness);
-		expect(getConfig().presignedHarvestDownloadsEnabled).toBe(true);
+		expect(getConfig().presignedHarvestDownloadsEnabled).toBe(false);
 
-		const download = await fetchHarvestDownload(harness, account.token, harvestId);
-		expect(download.download_url).toBe('https://presigned.url/test');
+		const original = getConfig().presignedHarvestDownloadsEnabled;
+		getConfig().presignedHarvestDownloadsEnabled = true;
+		try {
+			const download = await fetchHarvestDownload(harness, account.token, harvestId);
+			expect(download.download_url).toBe('https://presigned.url/test');
 
-		const token = signHarvestDownloadToken(
-			{userId: account.userId, harvestId, storageKey, expiresAt: Date.now() + MS_PER_MINUTE},
-			getConfig().auth.connectionInitiationSecret,
-		);
-		const response = await get(harness, `/harvest-downloads/${harvestId}?token=${encodeURIComponent(token)}`);
-		expect(response.status).toBe(HttpStatus.NOT_FOUND);
+			const token = signHarvestDownloadToken(
+				{userId: account.userId, harvestId, storageKey, expiresAt: Date.now() + MS_PER_MINUTE},
+				getConfig().auth.connectionInitiationSecret,
+			);
+			const response = await get(harness, `/harvest-downloads/${harvestId}?token=${encodeURIComponent(token)}`);
+			expect(response.status).toBe(HttpStatus.NOT_FOUND);
+		} finally {
+			getConfig().presignedHarvestDownloadsEnabled = original;
+		}
 	});
 
 	test('serves the archive through the API when presigned downloads are disabled', async () => {

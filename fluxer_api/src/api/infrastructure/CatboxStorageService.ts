@@ -373,21 +373,32 @@ export class CatboxStorageService implements IStorageService {
 		}
 	}
 
+	private isPrivateTarget(bucket: string, key: string): boolean {
+		const b = normalizeBucket(bucket).toLowerCase();
+		const k = normalizeKey(key).toLowerCase();
+		const harvests = Config.s3.buckets.harvests?.trim().toLowerCase();
+		const reports = Config.s3.buckets.reports?.trim().toLowerCase();
+		if (
+			b === 'fluxer-harvests' ||
+			b === 'fluxer-reports' ||
+			b === 'harvests' ||
+			b === 'reports' ||
+			(harvests && b === harvests) ||
+			(reports && b === reports)
+		) {
+			return true;
+		}
+		return k.startsWith('exports/') || k.startsWith('archives/') || k.includes('/exports/') || k.includes('/archives/');
+	}
+
 	private lookupInMemory(keyOrPath: string): CatboxStoredObject | null {
 		const clean = normalizeKey(keyOrPath);
+		if (this.isPrivateTarget('', clean)) return null;
 		for (const obj of this.objects.values()) {
 			if (obj.bucket === MULTIPART_PART_BUCKET) continue;
+			if (this.isPrivateTarget(obj.bucket, obj.key)) continue;
 			if (obj.key === clean || clean.endsWith(`/${obj.key}`) || obj.key.endsWith(`/${clean}`) || obj.key.endsWith(clean)) {
 				return obj;
-			}
-		}
-		const filename = path.posix.basename(clean);
-		if (filename) {
-			for (const obj of this.objects.values()) {
-				if (obj.bucket === MULTIPART_PART_BUCKET) continue;
-				if (obj.key === filename || obj.key.endsWith(`/${filename}`)) {
-					return obj;
-				}
 			}
 		}
 		return null;
@@ -445,12 +456,19 @@ export class CatboxStorageService implements IStorageService {
 
 		const lookups: Array<{ bucket: string; key: string }> = [];
 		for (const candidate of pathCandidates) {
+			if (this.isPrivateTarget('', candidate)) continue;
 			for (const bucket of bucketCandidates) {
-				lookups.push({ bucket, key: candidate });
+				if (!this.isPrivateTarget(bucket, candidate)) {
+					lookups.push({ bucket, key: candidate });
+				}
 			}
 			const slashIdx = candidate.indexOf('/');
 			if (slashIdx > 0) {
-				lookups.push({ bucket: candidate.slice(0, slashIdx), key: candidate.slice(slashIdx + 1) });
+				const b = candidate.slice(0, slashIdx);
+				const k = candidate.slice(slashIdx + 1);
+				if (!this.isPrivateTarget(b, k)) {
+					lookups.push({ bucket: b, key: k });
+				}
 			}
 		}
 
@@ -671,6 +689,9 @@ export class CatboxStorageService implements IStorageService {
 		const data = params.body instanceof Uint8Array ? params.body : await streamToBuffer(params.body);
 		const cleanBucket = normalizeBucket(params.bucket);
 		const cleanKey = normalizeKey(params.key);
+		if (this.isPrivateTarget(cleanBucket, cleanKey)) {
+			throw new Error('Refusing to upload private harvest/report archive to public Catbox storage.');
+		}
 		const filename = path.posix.basename(cleanKey) || 'attachment.bin';
 		const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
 		const inferred = inferMimeTypeFromBuffer(buffer, filename);
@@ -872,6 +893,9 @@ export class CatboxStorageService implements IStorageService {
 		responseContentType?: string;
 		responseContentDisposition?: string;
 	}): Promise<string> {
+		if (this.isPrivateTarget(params.bucket, params.key)) {
+			throw new Error('Presigned public download URLs are forbidden for private harvest/report archives.');
+		}
 		const obj = await this.getStoredObject(params.bucket, params.key);
 		if (obj && isRemoteHttpUrl(obj.url)) {
 			return obj.url;

@@ -700,7 +700,7 @@ const harvestUserData: ArchiveTaskHandler = async (payload, helpers, attempt) =>
 	const {user, totalMessages, archive} = prepared;
 	await progressReporter.markAsCompleted(archive.storageKey, archive.fileSize, archive.expiresAt);
 	Logger.debug({userId, harvestId}, 'Marked harvest as completed');
-	if (!isAdminArchive && user.email && (await instanceConfigRepository.isEmailEnabled())) {
+	if (!isAdminArchive && user.email && user.emailVerified && (await instanceConfigRepository.isEmailEnabled())) {
 		const sent = await emailService.send(
 			'harvest_completed',
 			user.email,
@@ -713,7 +713,17 @@ const harvestUserData: ArchiveTaskHandler = async (payload, helpers, attempt) =>
 			user.locale,
 		);
 		if (!sent) throw new Error(`Completion email for harvest ${harvestId} was not sent`);
-		Logger.debug({userId, harvestId, totalMessages}, 'Sent harvest completion email');
+		Logger.info(
+			{
+				audit: 'data_export',
+				action: 'email_sent',
+				dataOwnerId: userId,
+				harvestId,
+				deliveryMethod: 'email',
+				expiresAt: archive.expiresAt.toISOString(),
+			},
+			'Sent harvest completion email to verified owner address',
+		);
 	}
 	Logger.info(
 		{

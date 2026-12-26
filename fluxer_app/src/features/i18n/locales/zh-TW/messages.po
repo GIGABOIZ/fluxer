@@ -16,8 +16,8 @@ msgstr ""
 
 #. Problem shown in the quick CSS editor on var() of a CSS variable that does not exist. {name} is the variable name without its leading dashes.
 #: src/features/theme_settings/editor/CssLint.ts
-msgid "--{name} isn't a Fluxer variable and isn't set anywhere in your CSS."
-msgstr "--{name} 不是 Fluxer 變數，也沒有在你的 CSS 中設定。"
+msgid "--{name} isn't a SYNC variable and isn't set anywhere in your CSS."
+msgstr "--{name} isn't a SYNC variable and isn't set anywhere in your CSS."
 
 #. Description text in the messages tab.
 #: src/features/user/components/modals/tabs/appearance_tab/MessagesTab.tsx
@@ -1509,8 +1509,8 @@ msgstr "{displayName} 傳送了好友邀請給您"
 
 #. Instance selector error shown when the instance speaks a protocol generation this client does not know. Domain is interpolated.
 #: src/features/auth/flow/instance_selector/InstanceDiscoveryFailure.ts
-msgid "{domain} runs a newer version of Fluxer than this app. Update Fluxer, then try again."
-msgstr "{domain} 執行了比此應用程式更新版本的 Fluxer。請更新 Fluxer，然後再試一次。"
+msgid "{domain} runs a newer version of SYNC than this app. Update SYNC, then try again."
+msgstr "{domain} runs a newer version of SYNC than this app. Update SYNC, then try again."
 
 #. Profile timezone difference text. duration is a localized hours/minutes phrase for how far ahead the target user's local time is.
 #: src/features/user/components/popouts/UserProfileShared.tsx
@@ -1971,7 +1971,7 @@ msgstr "{productName} {version} 已推出。請從你的軟體中心進行更新
 msgid "{productName} {version} is available. Update it with your package manager, or download the new version."
 msgstr "{productName} {version} 已推出。請使用您的套件管理程式進行更新，或下載新版本。"
 
-#. Accessible label for the Fluxer application icon.
+#. Accessible label for the SYNC application icon.
 #: src/features/ui/components/icons/FluxerIconMark.tsx
 msgid "{productName} application icon"
 msgstr "{productName} 應用程式圖示"
@@ -2483,8 +2483,8 @@ msgstr "#operators"
 
 #. Heading of a slide in the Operator Pass checkout dialog about the #operators channel. #operators is the channel's literal name and Fluxer Labs is the name of the official community, keep both unchanged. No trailing punctuation.
 #: src/features/premium/components/operator_pass/checkout/OperatorPassShowcaseSlides.ts
-msgid "#operators in Fluxer Labs"
-msgstr "Fluxer Labs 中的 #operators"
+msgid "#operators in SYNC Labs"
+msgstr "#operators in SYNC Labs"
 
 #. Badge on the forward modal preview thumbnail. count is the number of other attachments that the thumbnail does not show.
 #. Short count of badges that are not shown next to a name or on a profile, such as +3. Pressing it opens the full list. Keep it as short as possible.
@@ -5409,6 +5409,11 @@ msgstr "至少要有一個頻道對{EVERYONE_MENTION}啟用「{viewChannelPermis
 msgid "Attach an image or a video to post in a media channel."
 msgstr "請附加圖片或影片才能在媒體頻道發文。"
 
+#. Button action label in the channel composer.
+#: src/features/channel/components/textarea/TextareaButtons.tsx
+msgid "Attach file"
+msgstr "Attach file"
+
 #. Permission name: allows uploading files to messages.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
 msgid "Attach files"
@@ -6880,8 +6885,8 @@ msgstr "含圖示的按鈕"
 
 #. Help text under the theme color picker in the setup wizard branding step.
 #: src/features/app/components/setup/SetupBrandingFields.tsx
-msgid "Buttons, links and highlights across the app use this color, and phone browsers use it for their toolbar. Reset it to keep Fluxer's indigo."
-msgstr "應用程式中的按鈕、連結和醒目標示都會使用此顏色，手機瀏覽器也會將它用作工具列顏色。重設後將保留 Fluxer 的靛藍色。"
+msgid "Buttons, links and highlights across the app use this color, and phone browsers use it for their toolbar. Reset it to keep SYNC's indigo."
+msgstr "Buttons, links and highlights across the app use this color, and phone browsers use it for their toolbar. Reset it to keep SYNC's indigo."
 
 #. Gift inventory empty-state description. premiumProductName is the premium tab name and product name.
 #: src/features/user/components/modals/tabs/GiftInventoryTab.tsx
@@ -7342,6 +7347,10 @@ msgid "category"
 msgstr "類別"
 
 #. Channel type chip label for a community category container.
+#. Label for the category selector in the channel create modal.
+#. Label of the category selector in the channel overview settings tab.
+#: src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+#: src/features/channel/components/modals/ChannelCreateModal.tsx
 #: src/features/channel/utils/ChannelUtils.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 msgid "Category"
@@ -7456,11 +7465,6 @@ msgstr "變更電子郵件"
 msgid "Change emoji"
 msgstr "變更表情符號"
 
-#. Completion in the quick CSS editor that inserts a :root rule, where theme variables are set.
-#: src/features/theme_settings/editor/CssCompletions.ts
-msgid "Change Fluxer variables"
-msgstr "變更 Fluxer 變數"
-
 #. Generic action label that opens the friend-nickname edit flow.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "Change friend nickname"
@@ -7563,6 +7567,11 @@ msgstr "變更串流"
 #: src/features/voice/components/modals/ScreenSharePickerModal.tsx
 msgid "Change stream source"
 msgstr "變更直播來源"
+
+#. Completion in the quick CSS editor that inserts a :root rule, where theme variables are set.
+#: src/features/theme_settings/editor/CssCompletions.ts
+msgid "Change SYNC variables"
+msgstr "Change SYNC variables"
 
 #. Settings search entry description. One-line summary of what the settings search entry controls.
 #: src/features/user/components/settings_utils/search_index/MyProfileIndex.ts
@@ -8661,6 +8670,7 @@ msgstr "讓您的麥克風更清晰地收音。"
 #: src/features/guild/components/modals/guild_tabs/GuildMembersDateRangeModal.tsx
 #: src/features/input/components/KeybindRecorder.tsx
 #: src/features/theme_settings/components/QuickCssFiles.tsx
+#: src/features/user/components/modals/CustomStatusBottomSheet.tsx
 msgid "Clear"
 msgstr "清除"
 
@@ -8760,6 +8770,10 @@ msgstr "清除搜尋輸入"
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Clear selection"
 msgstr "清除選取"
+
+#: src/features/user/components/modals/CustomStatusModal.tsx
+msgid "Clear status"
+msgstr "Clear status"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/ToolsMenu.tsx
@@ -9955,6 +9969,10 @@ msgstr "請連接顯示器後再試一次。"
 msgid "Connect a microphone and try again."
 msgstr "請連接麥克風後再試一次。"
 
+#: src/features/auth/flow/AuthRouteLoadError.tsx
+msgid "Connect server"
+msgstr "Connect server"
+
 #. Permission name: allows joining voice channels.
 #. Primary CTA in the mobile voice-channel lobby bottom sheet. Joins the voice channel.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -10888,10 +10906,10 @@ msgstr "無法連線至 {domain}。請再試一次。"
 msgid "Couldn't connect to {names}"
 msgstr "無法連線至 {names}"
 
-#. Instance selector error shown when no Fluxer instance answered at the address. Domain is interpolated.
+#. Instance selector error shown when no SYNC instance answered at the address. Domain is interpolated.
 #: src/features/auth/flow/instance_selector/InstanceDiscoveryFailure.ts
-msgid "Couldn't connect to a Fluxer instance at {domain}. Check the address and that the instance is online."
-msgstr "無法連線到 {domain} 的 Fluxer 執行個體。請檢查位址並確認執行個體已上線。"
+msgid "Couldn't connect to a SYNC server at {domain}. Check the address and that the server is online."
+msgstr "Couldn't connect to a SYNC server at {domain}. Check the address and that the server is online."
 
 #. Toast shown when joining a voice channel fails because the connection timed out or the transport dropped.
 #: src/features/voice/engine/media_engine_facade/shared.ts
@@ -11131,6 +11149,11 @@ msgstr "無法載入您的備份驗證碼。"
 #: src/features/premium/components/operator_pass/OperatorPassPurchasesSection.tsx
 msgid "Couldn't load your Operator Pass purchases."
 msgstr "無法載入您的 Operator Pass 購買紀錄。"
+
+#. Toast shown when moving a channel between categories fails.
+#: src/features/ui/action_menu/items/ChannelMenuData.tsx
+msgid "Couldn't move channel"
+msgstr "Couldn't move channel"
 
 #. Error message in the search result open failed modal.
 #: src/features/search/components/alerts/SearchResultOpenFailedModal.tsx
@@ -13453,6 +13476,12 @@ msgstr "來自好友的私訊"
 msgid "Direct messages from others"
 msgstr "來自其他人的私訊"
 
+#. Tooltip explaining why peer-to-peer voice audio is blocked.
+#: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+msgctxt "voice-connection-status"
+msgid "Direct peer-to-peer media failed (strict NAT or firewall). Check your network or configure a TURN relay."
+msgstr "Direct peer-to-peer media failed (strict NAT or firewall). Check your network or configure a TURN relay."
+
 #. Status pill shown in the upload drop modal when shift is currently held.
 #: src/features/messaging/components/modals/UploadDropModal.tsx
 msgid "Direct upload active"
@@ -13976,11 +14005,6 @@ msgstr "不刪除任何訊息"
 msgid "Don't have an account?"
 msgstr "還沒有帳號嗎？"
 
-#. Link under the Weblate line in the language settings. It opens a help article on fluxer.com about suggesting a new language and helping translate the app. Keep it a short question.
-#: src/features/user/components/modals/tabs/LanguageTab.tsx
-msgid "Don't see your language?"
-msgstr "找不到您的語言嗎？"
-
 #. Short label in the banner uploader. Keep it concise. Keep the tone plain and specific.
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Don't show"
@@ -14368,8 +14392,8 @@ msgstr "每個使用者名稱只屬於一個人。如果名稱已被使用，需
 
 #. Description under the switch that adds the Operators' wall name to the yearly Operators list. A Fluxer release is a published version of the app. Operators are the people who have an Operator Pass, keep the word Operators in English.
 #: src/features/user/components/modals/tabs/operator_pass_tab/OperatorPassWallSettings.tsx
-msgid "Each yearly list of Operators that we publish goes into the notes of a Fluxer release and a file in its source code. Your wall name is only on it if you turn this on. If you ask us to remove it later, we take it out of future lists, the release notes and that file, but earlier versions of the source code and copies others made can't be recalled."
-msgstr "我們發布的每份年度 Operators 名單都會寫入 Fluxer 某個版本的發行說明及其原始碼中的一個檔案。只有開啟此選項，您在牆上的名字才會出現在名單中。如果您之後要求我們刪除，我們會將其從今後的名單、發行說明和該檔案中移除，但原始碼的早期版本和他人製作的副本無法收回。"
+msgid "Each yearly list of Operators that we publish goes into the notes of a SYNC release and a file in its source code. Your wall name is only on it if you turn this on. If you ask us to remove it later, we take it out of future lists, the release notes and that file, but earlier versions of the source code and copies others made can't be recalled."
+msgstr "Each yearly list of Operators that we publish goes into the notes of a SYNC release and a file in its source code. Your wall name is only on it if you turn this on. If you ask us to remove it later, we take it out of future lists, the release notes and that file, but earlier versions of the source code and copies others made can't be recalled."
 
 #. Plutonium page comparison row label for early access.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
@@ -16812,81 +16836,6 @@ msgctxt "us-state"
 msgid "Florida"
 msgstr "佛羅里達州"
 
-#. Description of the shared usernames option in the setup wizard. Keep the example alex#4821 as it is.
-#: src/features/app/components/setup/SetupIdentitySteps.tsx
-msgid "Fluxer adds a random number to each username, like alex#4821, so many people can use the same name."
-msgstr "Fluxer 會在每個使用者名稱後加上一組隨機編號，例如 alex#4821，讓許多人可以使用相同名稱。"
-
-#. Problem shown in the quick CSS editor on a web address that the app is not allowed to load. Assets are files uploaded under "Assets".
-#: src/features/theme_settings/editor/CssLint.ts
-msgid "Fluxer blocked loading {url}. Upload it as an asset."
-msgstr "Fluxer 已封鎖載入 {url}。請將其上傳為素材。"
-
-#. Problem shown in the quick CSS editor on an image address on a site the person has not trusted. Assets are files uploaded under "Assets". Trusting a site lets quick CSS and themes load images from it.
-#: src/features/theme_settings/editor/CssLint.ts
-msgid "Fluxer blocked loading {url}. Upload the file as an asset, or trust the site it's on."
-msgstr "Fluxer 已封鎖載入 {url}。請將檔案上傳為素材，或信任檔案所在的網站。"
-
-#. Problem shown in the quick CSS editor on a reference to an uploaded theme asset that does not exist.
-#: src/features/theme_settings/editor/CssLint.ts
-msgid "Fluxer can't find the asset \"{name}\"."
-msgstr "Fluxer 找不到素材「{name}」。"
-
-#. Problem shown in the quick CSS editor on a reference to a file on the computer that Fluxer cannot read.
-#: src/features/theme_settings/editor/CssLint.ts
-msgid "Fluxer can't find the file \"{path}\"."
-msgstr "Fluxer 找不到檔案「{path}」。"
-
-#. Shown for a watched theme folder in Settings > Themes when the folder was moved, deleted or disconnected.
-#: src/features/theme_settings/components/YourThemesSection.tsx
-msgid "Fluxer can't find this folder. It will load the themes again when the folder is back."
-msgstr "Fluxer 找不到這個資料夾。當資料夾回來時會重新載入主題。"
-
-#. Shown for a watched theme folder in Settings > Themes when the desktop app no longer has permission to read it.
-#: src/features/theme_settings/components/YourThemesSection.tsx
-msgid "Fluxer can't open this folder. Import it again to keep watching it."
-msgstr "Fluxer 無法開啟這個資料夾。請重新匯入以繼續監控。"
-
-#. Error toast in "Your themes" when the chosen theme folder cannot be opened.
-#: src/features/theme_settings/components/YourThemesSection.tsx
-msgid "Fluxer can't read this folder."
-msgstr "Fluxer 無法讀取這個資料夾。"
-
-#. Problem shown at the top of the quick CSS editor when the whole sheet was left out.
-#: src/features/theme_settings/editor/CssLint.ts
-msgid "Fluxer couldn't apply this CSS. Check it for a broken comment, string or bracket."
-msgstr "Fluxer 無法套用此 CSS。請檢查是否有損壞的註解、字串或括號。"
-
-#. Alert when the SMTP check fails and the mail server sent no reply. host is the mail server address.
-#: src/features/app/components/setup/SetupEmailSteps.tsx
-msgid "Fluxer couldn't connect to {host}."
-msgstr "Fluxer 無法連線到 {host}。"
-
-#. Alert when the SMTP check fails. host is the mail server address and error is its reply.
-#: src/features/app/components/setup/SetupEmailSteps.tsx
-msgid "Fluxer couldn't connect to {host}. The server said: \"{error}\""
-msgstr "Fluxer 無法連線到 {host}。伺服器回應：「{error}」"
-
-#. Status shown in the desktop app when it stopped checking the browser sign-in because the instance could not be reached. instanceName is the server name, such as Fluxer. "Try again" is the label of the button below and must match its translation.
-#: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx
-msgid "Fluxer couldn't connect to {instanceName} to check whether your browser approved this sign-in. Check your connection, then select \"Try again\"."
-msgstr "Fluxer 無法連線到 {instanceName} 來檢查瀏覽器是否已核准此登入。請檢查網路連線，然後選取「再試一次」。"
-
-#. Name of the section in the Operator Pass settings tab about the Fluxer Labs community. Fluxer Labs is the name of a community, keep it as is.
-#: src/features/premium/utils/PremiumMessageDescriptors.ts
-msgid "Fluxer Labs"
-msgstr "Fluxer Labs"
-
-#. Status shown when browser sign-in status polling gives up after repeated failures.
-#: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx
-msgid "Fluxer stopped checking whether the browser approved this sign-in. It didn't lose your code."
-msgstr "Fluxer 已停止檢查瀏覽器是否核准此登入。您的驗證碼並未遺失。"
-
-#. Shown in the modal that applies a shared theme when the theme points at files the app will not load.
-#: src/features/theme/components/modals/ThemeAcceptModal.tsx
-msgid "Fluxer won't load {count, plural, one {# file} other {# files}} that this theme links to on other sites."
-msgstr "Fluxer 不會載入此主題連結到其他網站上的 {count, plural, other {# 個檔案}}。"
-
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AccessibilitySections.ts
 msgid "Focus"
@@ -18574,10 +18523,6 @@ msgstr "說明中心"
 msgid "Help center button in the sidebar"
 msgstr "說明中心按鈕"
 
-#: src/features/user/components/modals/tabs/LanguageTab.tsx
-msgid "Help translate {PRODUCT_NAME} into your language on <0>{I18N_WEBLATE_DOMAIN}</0>."
-msgstr "協助將 {PRODUCT_NAME} 翻譯成您的語言，請前往 <0>{I18N_WEBLATE_DOMAIN}</0>。"
-
 #. Settings search synonym. Codec name; keep literal. Used to match this term in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/VoiceVideoIndex.ts
 msgid "HEVC"
@@ -19170,10 +19115,10 @@ msgstr "如果有人面臨立即危險，請先聯絡當地緊急救援單位。
 msgid "If someone told you to paste something here, it is a scam that can hand them your {productName} account."
 msgstr "如果有人要求您將某些內容貼到這裡，那就是詐騙，可能會讓對方取得您的 {productName} 帳號。"
 
-#. Hint in the desktop app while it waits for the browser, for people with more than one Fluxer app installed. "Signing in on another device?" is the label of the button below and must match its translation.
+#. Hint in the desktop app while it waits for the browser, for people with more than one SYNC app installed. "Signing in on another device?" is the label of the button below and must match its translation.
 #: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx
-msgid "If the link opens a different Fluxer app, select \"Signing in on another device?\" and type the code in your browser instead."
-msgstr "如果連結開啟了另一個 Fluxer 應用程式，請選取「在其他裝置上登入？」，然後在瀏覽器中輸入驗證碼。"
+msgid "If the link opens a different SYNC app, select \"Signing in on another device?\" and type the code in your browser instead."
+msgstr "If the link opens a different SYNC app, select \"Signing in on another device?\" and type the code in your browser instead."
 
 #. Helper text under the Explain the problem field on the details step of the DSA report form.
 #: src/features/moderation/components/report/ReportStepDetails.tsx
@@ -19206,8 +19151,8 @@ msgstr "如果您的帳單地址在巴西或以巴西雷亞爾付款，您可於
 
 #. Help on the setup token screen, followed by a terminal command. rexctl is a name that must not be translated.
 #: src/features/app/components/setup/SetupTokenStep.tsx
-msgid "If you installed Fluxer with rexctl, it printed the token when it finished. Run this on your server to show it again."
-msgstr "如果你是使用 rexctl 安裝 Fluxer，它會在完成時顯示 token。在你的伺服器上執行此指令以再次顯示它。"
+msgid "If you installed SYNC with rexctl, it printed the token when it finished. Run this on your server to show it again."
+msgstr "If you installed SYNC with rexctl, it printed the token when it finished. Run this on your server to show it again."
 
 #. What the app shows when no symbol is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
@@ -19216,8 +19161,8 @@ msgstr "留空時，清單會使用您的應用程式圖示或 Logo，如果兩�
 
 #. What the app shows when no wordmark is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
-msgid "If you leave it empty, the product name shows as plain text, or as the Fluxer wordmark while the product name is Fluxer."
-msgstr "留空時，產品名稱會以純文字顯示。產品名稱為 Fluxer 時，則顯示 Fluxer 文字標誌。"
+msgid "If you leave it empty, the product name shows as plain text, or as the SYNC wordmark while the product name is SYNC."
+msgstr "If you leave it empty, the product name shows as plain text, or as the SYNC wordmark while the product name is SYNC."
 
 #. What the app shows when no sign-in background is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
@@ -19226,8 +19171,8 @@ msgstr "留空時，登入頁面會使用深色星空背景。"
 
 #. What the app shows when no logo is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
-msgid "If you leave it empty, the sign-in page uses your app icon or symbol. Without those, it shows the Fluxer logo while the product name is Fluxer, and no image for any other name."
-msgstr "留空時，登入頁面會使用您的應用程式圖示或符號。如果兩者都沒有，產品名稱為 Fluxer 時會顯示 Fluxer Logo，其他名稱則不顯示圖片。"
+msgid "If you leave it empty, the sign-in page uses your app icon or symbol. Without those, it shows the SYNC logo while the product name is SYNC, and no image for any other name."
+msgstr "If you leave it empty, the sign-in page uses your app icon or symbol. Without those, it shows the SYNC logo while the product name is SYNC, and no image for any other name."
 
 #. What the app shows when no dark mode favicon is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
@@ -19236,18 +19181,18 @@ msgstr "留空時，分頁在淺色和深色主題下會顯示同一個網站圖
 
 #. What the app shows when no favicon is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
-msgid "If you leave it empty, the tab uses your app icon, or the Fluxer icon if that is empty too."
-msgstr "留空時，分頁會使用您的應用程式圖示，如果應用程式圖示也是空的，則使用 Fluxer 圖示。"
+msgid "If you leave it empty, the tab uses your app icon, or the SYNC icon if that is empty too."
+msgstr "If you leave it empty, the tab uses your app icon, or the SYNC icon if that is empty too."
 
 #. What the app shows when no app icon is set, in the setup wizard.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
-msgid "If you leave it empty, those places show the Fluxer icon."
-msgstr "留空時，這些位置會顯示 Fluxer 圖示。"
+msgid "If you leave it empty, those places show the SYNC icon."
+msgstr "If you leave it empty, those places show the SYNC icon."
 
-#. Help on the setup token screen for someone who installed Fluxer without rexctl. FLUXER_SETUP_TOKEN and rexctl must not be translated.
+#. Help on the setup token screen for someone who installed SYNC without rexctl. FLUXER_SETUP_TOKEN and rexctl must not be translated.
 #: src/features/app/components/setup/SetupTokenStep.tsx
-msgid "If you run Fluxer without rexctl, set FLUXER_SETUP_TOKEN to a value of at least 32 characters that you choose, restart Fluxer, and enter that value here."
-msgstr "如果你在沒有 rexctl 的情況下執行 Fluxer，請將 FLUXER_SETUP_TOKEN 設定為至少 32 個字元的值，然後重新啟動 Fluxer，並在此處輸入該值。"
+msgid "If you run SYNC without rexctl, set FLUXER_SETUP_TOKEN to a value of at least 32 characters that you choose, restart SYNC, and enter that value here."
+msgstr "If you run SYNC without rexctl, set FLUXER_SETUP_TOKEN to a value of at least 32 characters that you choose, restart SYNC, and enter that value here."
 
 #: src/features/user/components/modals/FluxerTagChangeModal.tsx
 msgid "If you save this username, your tag will reroll randomly when your {PREMIUM_PRODUCT_NAME} expires on <0>{premiumExpiresAtLabel}</0>, unless it renews."
@@ -21239,8 +21184,8 @@ msgstr "讓「按鍵通話」和快捷鍵能在其他應用程式中運作。"
 
 #. Helper text under the "Allow 18+ content on iPhone and iPad" switch. "Show" is the sensitive media option name and must match its translation.
 #: src/features/user/components/modals/tabs/privacy_safety_tab/SensitiveContentTab.tsx
-msgid "Lets you open communities and channels marked 18+ in the Fluxer app for iPhone and iPad, and choose \"Show\" for sensitive media there. You can only change this on the web or on desktop."
-msgstr "讓您可以在 iPhone 和 iPad 版 Fluxer 應用程式中開啟標示為 18+ 的社群和頻道，並在那裡將敏感媒體設為「顯示」。此設定只能在網頁版或桌面版中變更。"
+msgid "Lets you open communities and channels marked 18+ in the SYNC app for iPhone and iPad, and choose \"Show\" for sensitive media there. You can only change this on the web or on desktop."
+msgstr "Lets you open communities and channels marked 18+ in the SYNC app for iPhone and iPad, and choose \"Show\" for sensitive media there. You can only change this on the web or on desktop."
 
 #: src/features/user/components/modals/tabs/account_security_tab/RecoveryKitSettings.tsx
 msgid "Lets you reset your password if you forget it."
@@ -22169,6 +22114,11 @@ msgctxt "code-editor"
 msgid "Match case"
 msgstr "區分大小寫"
 
+#. Short label in the theme tab content. Keep it concise.
+#: src/features/theme_settings/components/ThemeSelector.tsx
+msgid "Matcha Cream theme"
+msgstr "Matcha Cream theme"
+
 #: src/features/channel/components/MatureContentChannelGate.tsx
 msgid "Mature category"
 msgstr "成人內容類別"
@@ -23007,6 +22957,11 @@ msgstr "麥克風 ({deviceLabel})"
 msgid "Microphone access was denied. Enable it in your system settings and try again."
 msgstr "麥克風存取遭拒。請在系統設定中啟用後再試一次。"
 
+#. Tooltip on the mic button when no microphone device is connected or the active capture device disconnected.
+#: src/features/voice/components/VoiceControlBar.tsx
+msgid "Microphone disconnected — check audio input"
+msgstr "Microphone disconnected — check audio input"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/VoiceVideoIndex.ts
 msgid "Microphone gain"
@@ -23016,6 +22971,11 @@ msgstr "麥克風增益"
 #: src/features/permissions/system/components/MediaPermissionBlockedModal.tsx
 msgid "Microphone permission required"
 msgstr "需要麥克風權限"
+
+#. Tooltip on the mic button when microphone permission has been revoked or denied by the browser or OS.
+#: src/features/voice/components/VoiceControlBar.tsx
+msgid "Microphone permission revoked — click to retry"
+msgstr "Microphone permission revoked — click to retry"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/VoiceVideoSections.ts
@@ -23088,6 +23048,10 @@ msgstr "鏡像相機"
 #: src/features/user/components/modals/tabs/keybinds_tab/DefaultKeybindsList.tsx
 msgid "Miscellaneous"
 msgstr "其他"
+
+#: src/features/channel/components/CallMessage.tsx
+msgid "Missed call from <0/>."
+msgstr "Missed call from <0/>."
 
 #. Short label in the authentication authorize flow. Keep the tone plain and specific.
 #: src/features/auth/components/pages/oauth_authorize_page/state/useAuthorizeFlow.ts
@@ -23361,8 +23325,8 @@ msgstr "將所有裝置移至…"
 
 #. Button in the quick CSS editor window that moves the editor back into a panel inside the app.
 #: src/features/theme_settings/components/QuickCssWorkspace.tsx
-msgid "Move back into Fluxer"
-msgstr "移回 Fluxer"
+msgid "Move back into SYNC"
+msgstr "Move back into SYNC"
 
 #. Label in the keybinds tab.
 #: src/features/user/components/modals/tabs/keybinds_tab/AssignableActionOptions.ts
@@ -23441,6 +23405,11 @@ msgstr "游標不在數字上時上下移動該行"
 msgid "Move to"
 msgstr "移至"
 
+#. Context-menu submenu label for moving a channel into another category or uncategorized.
+#: src/features/ui/action_menu/items/ChannelMenuData.tsx
+msgid "Move to category"
+msgstr "Move to category"
+
 #. Submenu label that moves the selected participant or content into another channel.
 #. Submenu label that moves the selected participant or content into another channel.
 #: src/features/ui/action_menu/items/MoveToChannelSubmenu.tsx
@@ -23457,6 +23426,11 @@ msgstr "向上移動"
 #: src/features/auth/components/accounts/account_switcher/AccountSwitcherMessages.ts
 msgid "Moved {displayName} to position {position} of {count}"
 msgstr "已將 {displayName} 移動到位置 {position}，總共 {count} 個帳號"
+
+#. Toast confirming a channel was moved into another category.
+#: src/features/ui/action_menu/items/ChannelMenuData.tsx
+msgid "Moved channel to {categoryName}"
+msgstr "Moved channel to {categoryName}"
 
 #. Activity log detail under a changed webhook that was moved to a different channel. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldChannel} is the channel the webhook posted in before the move and {newChannel} is the channel it posts in after the move, both shown as channel chips.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogInviteWebhookMessages.ts
@@ -24445,6 +24419,15 @@ msgstr "找不到任何擷取裝置"
 #: src/features/invite/components/InviteListItem.tsx
 msgid "No category"
 msgstr "無類別"
+
+#. Option in the category selector that moves a channel out of any category.
+#. Option in the category selector that places a channel outside any category.
+#. Option in the move-to-category submenu that removes a channel from any category.
+#: src/features/channel/components/modals/channel_tabs/ChannelOverviewTab.tsx
+#: src/features/channel/components/modals/ChannelCreateModal.tsx
+#: src/features/ui/action_menu/items/ChannelMenuData.tsx
+msgid "No category (Uncategorized)"
+msgstr "No category (Uncategorized)"
 
 #. Empty-state text in the application detail.
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
@@ -25719,8 +25702,8 @@ msgstr "僅限選取的社群"
 
 #. Warning in Settings > Themes and in the modal that applies a shared theme. Trusting a site lets quick CSS and themes load images from it, and CSS can make the browser load different images depending on what the app shows.
 #: src/features/theme_settings/utils/ThemeSettingsMessageDescriptors.ts
-msgid "Only trust sites you know. A site you trust can see your IP address, when you have Fluxer open and some of what's on your screen."
-msgstr "只信任你了解的網站。你信任的網站可以看到你的 IP 位址、你何時開啟 Fluxer，以及你螢幕上的部分內容。"
+msgid "Only trust sites you know. A site you trust can see your IP address, when you have SYNC open and some of what's on your screen."
+msgstr "Only trust sites you know. A site you trust can see your IP address, when you have SYNC open and some of what's on your screen."
 
 #. Body of the error modal shown when a non-Visionary user tries to rejoin a gated Plutonium community.
 #: src/features/app/components/dialogs/components/plutonium/hooks/useCommunityActions.tsx
@@ -26377,10 +26360,15 @@ msgstr "{date} 的 Operator Pass 購買項目。"
 msgid "Operator Pass terms"
 msgstr "Operator Pass 條款"
 
+#. Sentence after the privacy sentence in the Operator Pass checkout dialog that names the operator.
+#: src/features/app/components/dialogs/components/PurchaseDisclaimer.tsx
+msgid "Operator: GIGABOIZ, {SUPPORT_EMAIL}."
+msgstr "Operator: GIGABOIZ, {SUPPORT_EMAIL}."
+
 #. Alternative text of the screenshot on a slide in the Operator Pass checkout dialog, read out by screen readers. The screenshot shows a short chat in the #operators channel. Operators are the people who have an Operator Pass, keep the word Operators in English. Fluxer Labs is the name of the official community, keep it unchanged. #operators is the channel's literal name, keep it unchanged. Talking means chatting with each other, never asking for or giving support. No trailing punctuation.
 #: src/features/premium/components/operator_pass/checkout/OperatorPassShowcaseSlides.ts
-msgid "Operators and the Fluxer Team talking about self-hosting in the #operators channel of Fluxer Labs"
-msgstr "Operators 和 Fluxer 團隊在 Fluxer Labs 的 #operators 頻道裡聊自託管"
+msgid "Operators and the SYNC Team talking about self-hosting in the #operators channel of SYNC Labs"
+msgstr "Operators and the SYNC Team talking about self-hosting in the #operators channel of SYNC Labs"
 
 #. Heading of the Operators' wall section in the Operator Pass settings tab. Operators' wall is the name of a section of the homepage.
 #: src/features/premium/utils/PremiumMessageDescriptors.ts
@@ -27073,6 +27061,12 @@ msgstr "付款服務暫時無法使用。請稍後再試。"
 msgid "Payments are unavailable"
 msgstr "無法使用付款功能"
 
+#. Voice connection status when connected to signaling but P2P ICE media failed between participants.
+#: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
+msgctxt "voice-connection-status"
+msgid "Peer audio blocked"
+msgstr "Peer audio blocked"
+
 #. Status badge for the application to Explore, shown in the "Explore" tab in community settings. The application is awaiting staff review.
 #. Tab label in the DM friends view showing pending friend requests.
 #: src/features/channel/components/direct_message/DMFriendsView.tsx
@@ -27172,8 +27166,8 @@ msgstr "大家使用電子郵件地址註冊。若要透過電子郵件重設忘
 
 #. Description of leaving the push relay off in the setup wizard.
 #: src/features/app/components/setup/SetupPolicySteps.tsx
-msgid "People using the Fluxer mobile apps won't get notifications from your instance. You can turn this on later in the admin panel."
-msgstr "使用 Fluxer 行動應用程式的人將不會收到您的實例的通知。您之後可以在管理面板中開啟。"
+msgid "People using the SYNC mobile apps won't get notifications from your instance. You can turn this on later in the admin panel."
+msgstr "People using the SYNC mobile apps won't get notifications from your instance. You can turn this on later in the admin panel."
 
 #. Description under the "Anyone in my communities" privacy setup option.
 #: src/features/user/components/modals/PrivacySetupModal.tsx
@@ -28811,11 +28805,6 @@ msgstr "讀取成員開啟此頻道前就已傳送到這裡的訊息。沒有此
 msgid "Read the community's activity log of changes and moderation actions."
 msgstr "讀取社群的變更與管理操作活動紀錄。"
 
-#. Developer applications link label. domain is the documentation domain.
-#: src/features/user/components/modals/tabs/applications_tab/index.tsx
-msgid "Read the documentation ({domain})"
-msgstr "閱讀說明文件（{domain}）"
-
 #. Link to the push relay privacy notice in the setup wizard.
 #: src/features/app/components/setup/SetupPolicySteps.tsx
 msgid "Read the push relay privacy notice"
@@ -28913,6 +28902,13 @@ msgstr "最近的搜尋"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogForumPresentation.ts
 msgid "Recently active"
 msgstr "最近活躍"
+
+#. Short label in the channel and chat emoji picker category list. Keep it concise.
+#. Short label in the use virtual rows hook. Keep it concise.
+#: src/features/channel/components/emoji_picker/EmojiPickerCategoryList.tsx
+#: src/features/channel/components/emoji_picker/hooks/useVirtualRows.ts
+msgid "Recently used"
+msgstr "Recently used"
 
 #. placeholder {0}: ChannelUtils.getIcon(channel, {size: 16, className: styles.channelIcon})
 #. placeholder {1}: channel.name
@@ -30247,6 +30243,10 @@ msgstr "重設密碼"
 #: src/features/channel/components/channel_header_components/developer_tools/ToolsMenu.tsx
 msgid "Reset premium state"
 msgstr "重設付費狀態"
+
+#: src/features/auth/flow/AuthRouteLoadError.tsx
+msgid "Reset saved server"
+msgstr "Reset saved server"
 
 #. Accessible label for a button that resets a slider to its default value.
 #: src/features/ui/components/Slider.tsx
@@ -32055,11 +32055,6 @@ msgstr "自託管模式覆寫"
 msgid "Self-serve refunds are available within 3 days of payment, once every 30 days. Refunding a subscription cancels it. If you are a consumer in the EU, the EEA, the UK or Brazil, you can <0>withdraw</0> until your withdrawal period ends, even after {premiumProductName} starts. Please ask for a refund before you dispute a charge. A dispute about a wrong or unauthorized charge never leads to action against your account, and <1>our terms</1> list the only cases where a dispute can. {PAYMENT_PROVIDER_NAME} handles payment securely. We never see your full card number."
 msgstr "您可在付款後 3 天內自行申請退款，每 30 天限一次。為訂閱退款會同時取消該訂閱。如果您是歐盟、歐洲經濟區、英國或巴西的消費者，即使 {premiumProductName} 已經啟用，您仍可在撤回期結束前<0>撤回購買</0>。請先申請退款，再對款項提出爭議。針對錯誤或未經授權收費的爭議絕不會導致對您的帳號採取任何措施，只有在我們的<1>條款</1>列出的情況下，爭議才可能導致措施。付款由 {PAYMENT_PROVIDER_NAME} 安全處理。我們絕不會看到您的完整卡號。"
 
-#. Sentence after the privacy sentence in the Operator Pass checkout dialog that names the company selling the pass. Fluxer Platform AB is the company name and 559537-3993 its Swedish organization number, keep both as is. Haninge is the Swedish municipality where the company is registered and stays as is. Translate registered office with the legal term your language uses for the registered seat of a company, and keep the Swedish word säte in parentheses. The address, phone number and email address are filled in and stay as is. Use the same word for seller as on a receipt.
-#: src/features/app/components/dialogs/components/PurchaseDisclaimer.tsx
-msgid "Seller: Fluxer Platform AB, 559537-3993, registered office (säte) Haninge, Sweden, {OPERATOR_PASS_SELLER_ADDRESS}, {OPERATOR_PASS_SELLER_PHONE}, {SUPPORT_EMAIL}."
-msgstr "賣方：Fluxer Platform AB，559537-3993，登記所在地（säte）Haninge，瑞典，{OPERATOR_PASS_SELLER_ADDRESS}，{OPERATOR_PASS_SELLER_PHONE}，{SUPPORT_EMAIL}。"
-
 #. Button or menu action label in the share theme modal. Keep it concise.
 #. Send-message button label in the voice message composer modal.
 #: src/features/theme/components/modals/ShareThemeModal.tsx
@@ -32228,8 +32223,8 @@ msgstr "傳送訊息、圖片、GIF 和表情符號"
 
 #. Setup wizard title for the push relay consent.
 #: src/features/app/components/setup/SetupPolicySteps.tsx
-msgid "Send notifications to the Fluxer mobile apps?"
-msgstr "要傳送通知到 Fluxer 行動應用程式嗎？"
+msgid "Send notifications to the SYNC mobile apps?"
+msgstr "Send notifications to the SYNC mobile apps?"
 
 #. Button that confirms offering an Operator Pass to someone. They can then accept or decline it.
 #: src/features/premium/components/operator_pass/OperatorPassPassItOnModal.tsx
@@ -32387,6 +32382,7 @@ msgstr "設定自訂身分組圖示"
 
 #: src/features/app/components/floating/UserAreaPopout.tsx
 #: src/features/app/components/shared/custom_status_display/CustomStatusDisplay.tsx
+#: src/features/user/components/modals/StatusChangeBottomSheet.tsx
 msgid "Set a custom status"
 msgstr "設定自訂狀態"
 
@@ -32626,11 +32622,6 @@ msgstr "可顯示訊息動作列的訊息會設定此屬性。"
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
-msgid "Set on messages that Fluxer sends, such as when someone joins."
-msgstr "Fluxer 發送的訊息（如有人加入時）會設定此屬性。"
-
-#. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
-#: src/features/theme_settings/editor/AppSelectors.ts
 msgid "Set on messages that mention you."
 msgstr "提及你的訊息會設定此屬性。"
 
@@ -32638,6 +32629,11 @@ msgstr "提及你的訊息會設定此屬性。"
 #: src/features/theme_settings/editor/AppSelectors.ts
 msgid "Set on messages that reply to another message."
 msgstr "回覆其他訊息的訊息會設定此屬性。"
+
+#. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
+#: src/features/theme_settings/editor/AppSelectors.ts
+msgid "Set on messages that SYNC sends, such as when someone joins."
+msgstr "Set on messages that SYNC sends, such as when someone joins."
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
@@ -32852,7 +32848,7 @@ msgstr "正在設定您的帳號"
 msgid "Settings"
 msgstr "設定"
 
-#. Type chip suffix in tooltips for inline rendered fluxer://settings/user deep links. Lowercase.
+#. Type chip suffix in tooltips for inline rendered sync://settings/user deep links. Lowercase.
 #: src/features/messaging/components/markdown/renderers/LinkRenderer.tsx
 msgid "settings link"
 msgstr "設定連結"
@@ -33573,8 +33569,8 @@ msgstr "顯示系統匣圖示"
 
 #. Settings search entry description. One-line summary of what the setting controls. Fluxer Sans is a font name and must not be translated.
 #: src/features/user/components/settings_utils/search_index/AdvancedSettingsIndex.ts
-msgid "Show text in Fluxer Sans, the previous default font, instead of the Windows system font"
-msgstr "以 Fluxer Sans（先前預設字體）顯示文字，而非 Windows 系統字體"
+msgid "Show text in SYNC Sans, the previous default font, instead of the Windows system font"
+msgstr "Show text in SYNC Sans, the previous default font, instead of the Windows system font"
 
 #. Desktop setting description under the colored tray icon toggle on Windows and Linux.
 #: src/features/user/components/modals/tabs/DesktopSettingsTab.tsx
@@ -35682,8 +35678,8 @@ msgstr "切換帳號"
 
 #. Nagbar button that opens the setting for switching the app font back to Fluxer Sans. Fluxer Sans is a font name and must not be translated.
 #: src/features/app/components/layout/app_layout/nagbars/WindowsFontNagbar.tsx
-msgid "Switch back to Fluxer Sans"
-msgstr "切換回 Fluxer Sans"
+msgid "Switch back to SYNC Sans"
+msgstr "Switch back to SYNC Sans"
 
 #. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
 #: src/features/input/state/input_keybind/shared.ts
@@ -35878,6 +35874,66 @@ msgstr "符號"
 msgid "Sync"
 msgstr "同步"
 
+#. Description of the shared usernames option in the setup wizard. Keep the example alex#4821 as it is.
+#: src/features/app/components/setup/SetupIdentitySteps.tsx
+msgid "SYNC adds a random number to each username, like alex#4821, so many people can use the same name."
+msgstr "SYNC adds a random number to each username, like alex#4821, so many people can use the same name."
+
+#. Problem shown in the quick CSS editor on a web address that the app is not allowed to load. Assets are files uploaded under "Assets".
+#: src/features/theme_settings/editor/CssLint.ts
+msgid "SYNC blocked loading {url}. Upload it as an asset."
+msgstr "SYNC blocked loading {url}. Upload it as an asset."
+
+#. Problem shown in the quick CSS editor on an image address on a site the person has not trusted. Assets are files uploaded under "Assets". Trusting a site lets quick CSS and themes load images from it.
+#: src/features/theme_settings/editor/CssLint.ts
+msgid "SYNC blocked loading {url}. Upload the file as an asset, or trust the site it's on."
+msgstr "SYNC blocked loading {url}. Upload the file as an asset, or trust the site it's on."
+
+#. Problem shown in the quick CSS editor on a reference to an uploaded theme asset that does not exist.
+#: src/features/theme_settings/editor/CssLint.ts
+msgid "SYNC can't find the asset \"{name}\"."
+msgstr "SYNC can't find the asset \"{name}\"."
+
+#. Problem shown in the quick CSS editor on a reference to a file on the computer that SYNC cannot read.
+#: src/features/theme_settings/editor/CssLint.ts
+msgid "SYNC can't find the file \"{path}\"."
+msgstr "SYNC can't find the file \"{path}\"."
+
+#. Shown for a watched theme folder in Settings > Themes when the folder was moved, deleted or disconnected.
+#: src/features/theme_settings/components/YourThemesSection.tsx
+msgid "SYNC can't find this folder. It will load the themes again when the folder is back."
+msgstr "SYNC can't find this folder. It will load the themes again when the folder is back."
+
+#. Shown for a watched theme folder in Settings > Themes when the desktop app no longer has permission to read it.
+#: src/features/theme_settings/components/YourThemesSection.tsx
+msgid "SYNC can't open this folder. Import it again to keep watching it."
+msgstr "SYNC can't open this folder. Import it again to keep watching it."
+
+#. Error toast in "Your themes" when the chosen theme folder cannot be opened.
+#: src/features/theme_settings/components/YourThemesSection.tsx
+msgid "SYNC can't read this folder."
+msgstr "SYNC can't read this folder."
+
+#. Problem shown at the top of the quick CSS editor when the whole sheet was left out.
+#: src/features/theme_settings/editor/CssLint.ts
+msgid "SYNC couldn't apply this CSS. Check it for a broken comment, string or bracket."
+msgstr "SYNC couldn't apply this CSS. Check it for a broken comment, string or bracket."
+
+#. Alert when the SMTP check fails and the mail server sent no reply. host is the mail server address.
+#: src/features/app/components/setup/SetupEmailSteps.tsx
+msgid "SYNC couldn't connect to {host}."
+msgstr "SYNC couldn't connect to {host}."
+
+#. Alert when the SMTP check fails. host is the mail server address and error is its reply.
+#: src/features/app/components/setup/SetupEmailSteps.tsx
+msgid "SYNC couldn't connect to {host}. The server said: \"{error}\""
+msgstr "SYNC couldn't connect to {host}. The server said: \"{error}\""
+
+#. Status shown in the desktop app when it stopped checking the browser sign-in because the instance could not be reached. instanceName is the server name, such as SYNC. "Try again" is the label of the button below and must match its translation.
+#: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx
+msgid "SYNC couldn't connect to {instanceName} to check whether your browser approved this sign-in. Check your connection, then select \"Try again\"."
+msgstr "SYNC couldn't connect to {instanceName} to check whether your browser approved this sign-in. Check your connection, then select \"Try again\"."
+
 #. Confirm button that turns on custom CSS sync in Settings > Themes.
 #: src/features/theme_settings/components/QuickCssSection.tsx
 msgid "Sync CSS text"
@@ -35898,6 +35954,11 @@ msgstr "要同步自訂 CSS 嗎？"
 msgid "Sync keybinds"
 msgstr "同步快速鍵"
 
+#. Name of the section in the Operator Pass settings tab about the Fluxer Labs community. Fluxer Labs is the name of a community, keep it as is.
+#: src/features/premium/utils/PremiumMessageDescriptors.ts
+msgid "SYNC Labs"
+msgstr "SYNC Labs"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Sync motion"
@@ -35913,6 +35974,11 @@ msgstr "同步減少動態效果"
 msgid "Sync reduced motion setting with system"
 msgstr "與系統同步減少動態效果設定"
 
+#. Status shown when browser sign-in status polling gives up after repeated failures.
+#: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx
+msgid "SYNC stopped checking whether the browser approved this sign-in. It didn't lose your code."
+msgstr "SYNC stopped checking whether the browser approved this sign-in. It didn't lose your code."
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/ThemesSections.ts
 msgid "Sync theme"
@@ -35926,6 +35992,11 @@ msgstr "跨裝置同步主題"
 #: src/features/channel/components/modals/channel_tabs/channel_permissions_tab/SyncWithParentBanner.tsx
 msgid "Sync with category"
 msgstr "與類別同步"
+
+#. Shown in the modal that applies a shared theme when the theme points at files the app will not load.
+#: src/features/theme/components/modals/ThemeAcceptModal.tsx
+msgid "SYNC won't load {count, plural, one {# file} other {# files}} that this theme links to on other sites."
+msgstr "SYNC won't load {count, plural, one {# file} other {# files}} that this theme links to on other sites."
 
 #. Short label in the channel and chat textual attachment language popout. Keep it concise.
 #: src/features/channel/components/embeds/attachments/TextualAttachmentLanguageCombobox.tsx
@@ -36271,8 +36342,8 @@ msgstr "啟用透明度時，文字會以灰階反鋸齒而非 ClearType 呈現�
 
 #. Nagbar message shown once to existing Windows users after the default app font changed to the Windows system font. Fluxer Sans is a font name and must not be translated.
 #: src/features/app/components/layout/app_layout/nagbars/WindowsFontNagbar.tsx
-msgid "Text on Windows now uses the system font. You can switch back to Fluxer Sans in settings."
-msgstr "現在 Windows 上的文字會使用系統字體。你可以在設定中切換回 Fluxer Sans。"
+msgid "Text on Windows now uses the system font. You can switch back to SYNC Sans in settings."
+msgstr "Text on Windows now uses the system font. You can switch back to SYNC Sans in settings."
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
@@ -36473,8 +36544,8 @@ msgstr "應用程式當機了。正在檢查更新，或許能解決這個問題
 
 #. Text under the heading The Operator badge on a slide in the Operator Pass checkout dialog. The quoted example is the text on the badge, translate it the way the app shows it in your language. Operator badge is a name, keep Operator in English. Never add a word that says how long the badge lasts.
 #: src/features/premium/components/operator_pass/checkout/OperatorPassShowcaseSlides.ts
-msgid "The badge on your Fluxer profile shows when you got your pass, like \"Operator Pass since November 2026\". You can hide it, or just its date, in your settings at any time."
-msgstr "您 Fluxer 個人檔案上的徽章會顯示您取得通行證的時間，例如「自 2026 年 11 月起擁有 Operator Pass」。您可以隨時在設定中隱藏徽章，或只隱藏其日期。"
+msgid "The badge on your SYNC profile shows when you got your pass, like \"Operator Pass since November 2026\". You can hide it, or just its date, in your settings at any time."
+msgstr "The badge on your SYNC profile shows when you got your pass, like \"Operator Pass since November 2026\". You can hide it, or just its date, in your settings at any time."
 
 #. Activity log detail line under a lifted ban, for a temporary ban that had already ended on its own before it was lifted. A ban is the community ban, not the feature that blocks a user. {date} is when the ban ended, shown as a formatted date and time.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
@@ -36541,11 +36612,6 @@ msgstr "此檔案包含我們將從 <0>{dnsUrl}</0> 擷取的驗證權杖。"
 #: src/features/messaging/components/alerts/FileSizeTooLargeModal.tsx
 msgid "The file you're trying to upload exceeds the maximum size limit of {maxSizeFormatted}."
 msgstr "您嘗試上傳的檔案大小超過 {maxSizeFormatted} 的上限。"
-
-#. Setup wizard body explaining the push relay.
-#: src/features/app/components/setup/SetupPolicySteps.tsx
-msgid "The Fluxer apps for iOS and Android get notifications through a push relay that Fluxer runs, which passes them to Apple and Google. To use it, you accept the push relay privacy notice."
-msgstr "Fluxer 的 iOS 和 Android 應用程式透過 Fluxer 營運的推播中繼接收通知，中繼再將通知轉交給 Apple 和 Google。若要使用，您需要接受推播中繼隱私權聲明。"
 
 #: src/features/channel/components/modals/UnaddableRecipientsConfirmModal.tsx
 msgid "The following people can't be added to this group DM:"
@@ -36622,8 +36688,8 @@ msgstr "社群中最常用的語言。用於篩選探索中的結果。"
 
 #. Where the logo branding image appears and the recommended format, in the setup wizard. size is a file size such as 10 MB.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
-msgid "The large image next to the sign-in form, which is always dark. On a phone it only shows next to the name, when there is no wordmark and the product name is not Fluxer. Use a square or wide PNG or SVG in light colors with a transparent background, at least 256 pixels tall and up to {size}."
-msgstr "顯示在一律為深色的登入表單旁邊的大圖。在手機上，只有在沒有文字標誌且產品名稱不是 Fluxer 時，才會顯示在名稱旁邊。請使用背景透明、顏色較淺的方形或橫向 PNG 或 SVG，高度至少 256 像素，最大 {size}。"
+msgid "The large image next to the sign-in form, which is always dark. On a phone it only shows next to the name, when there is no wordmark and the product name is not SYNC. Use a square or wide PNG or SVG in light colors with a transparent background, at least 256 pixels tall and up to {size}."
+msgstr "The large image next to the sign-in form, which is always dark. On a phone it only shows next to the name, when there is no wordmark and the product name is not SYNC. Use a square or wide PNG or SVG in light colors with a transparent background, at least 256 pixels tall and up to {size}."
 
 #. Error modal body shown when revoking an invite fails; warns the user that the link may still be live.
 #. Error modal body shown when revoking an invite fails; warns the user that the link may still be live.
@@ -36772,8 +36838,8 @@ msgstr "電腦瀏覽器中的登入頁面。桌面應用程式顯示的也是同
 
 #. Caption under the phone preview in the setup wizard branding step.
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
-msgid "The sign-in page on a phone, in a mobile browser or the Fluxer mobile app."
-msgstr "在手機的行動瀏覽器或 Fluxer 行動應用程式中顯示的登入頁面。"
+msgid "The sign-in page on a phone, in a mobile browser or the SYNC mobile app."
+msgstr "The sign-in page on a phone, in a mobile browser or the SYNC mobile app."
 
 #. Error shown in the desktop app when a browser sign-in request expires before it is approved in the browser.
 #: src/features/auth/flow/browser_handoff/BrowserHandoffDescriptors.ts
@@ -36804,6 +36870,11 @@ msgstr "頭像顯示的狀態，例如上線或閒置。"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "The sticker was uploaded by {user}"
 msgstr "貼圖由 {user} 上傳"
+
+#. Setup wizard body explaining the push relay.
+#: src/features/app/components/setup/SetupPolicySteps.tsx
+msgid "The SYNC apps for iOS and Android get notifications through a push relay, which passes them to Apple and Google. To use it, you accept the push relay privacy notice."
+msgstr "The SYNC apps for iOS and Android get notifications through a push relay, which passes them to Apple and Google. To use it, you accept the push relay privacy notice."
 
 #. Activity log summary for a role that the app gave a member on its own, with no person involved, for example after a purchase. "The system" is the app itself acting automatically. The role goes to the member, not the other way round. {target} is the member who got the role, shown as a clickable user chip. {role} is the role, shown as a role chip with its name.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
@@ -37040,8 +37111,8 @@ msgstr "載入 Webhook 時發生錯誤。請再試一次。"
 
 #. Shown above the list of CSS attributes in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/components/QuickCssReference.tsx
-msgid "These attributes don't change between Fluxer updates."
-msgstr "這些屬性在 Fluxer 更新時不會改變。"
+msgid "These attributes don't change between SYNC updates."
+msgstr "These attributes don't change between SYNC updates."
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/MyProfileIndex.ts
@@ -37076,8 +37147,8 @@ msgstr "第三方"
 
 #. Error in the import-template form when the desktop app loaded the template from the third-party platform named by {theOtherPlatform} but its contents were not in the expected shape.
 #: src/features/guild/components/modals/add_guild_modal/shared.ts
-msgid "This {theOtherPlatform} template couldn't be read. It may use a format Fluxer doesn't support yet."
-msgstr "這個 {theOtherPlatform} 範本無法讀取。它可能使用了 Fluxer 尚未支援的格式。"
+msgid "This {theOtherPlatform} template couldn't be read. It may use a format SYNC doesn't support yet."
+msgstr "This {theOtherPlatform} template couldn't be read. It may use a format SYNC doesn't support yet."
 
 #. Section title in Settings > Themes on the desktop app, for choosing whether the current account uses the theme shared by every account.
 #: src/features/user/components/settings_utils/section_registry/ThemesSections.ts
@@ -37176,8 +37247,8 @@ msgstr "這個瀏覽器無法裁切動態的 {avifFormatLabel} 檔案。請改�
 
 #. Notice shown when the browser refuses to store app data and the app keeps it in memory for this tab.
 #: src/features/platform/hooks/useAppStorageDegradedNotice.ts
-msgid "This browser can't save Fluxer's data. You'll need to sign in again after you close it."
-msgstr "此瀏覽器無法儲存 Fluxer 的資料。關閉瀏覽器後，你需要重新登入。"
+msgid "This browser can't save SYNC's data. You'll need to sign in again after you close it."
+msgstr "This browser can't save SYNC's data. You'll need to sign in again after you close it."
 
 #. Console warning line explaining that the browser console is meant for developers.
 #: src/features/devtools/utils/SelfXssNotice.ts
@@ -37299,8 +37370,8 @@ msgstr "此頻道已不存在。它可能已被刪除。"
 
 #. Problem shown in the quick CSS editor on a generated class name. [data-flx] is CSS code and stays in English.
 #: src/features/theme_settings/editor/CssLint.ts
-msgid "This class name changes with every Fluxer update. Use a [data-flx] selector."
-msgstr "此類別名稱每次 Fluxer 更新都會變。請使用 [data-flx] 選擇器。"
+msgid "This class name changes with every SYNC update. Use a [data-flx] selector."
+msgstr "This class name changes with every SYNC update. Use a [data-flx] selector."
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/ToolsMenu.tsx
@@ -37652,8 +37723,8 @@ msgstr "此伺服器尚未完成單一登入設定。請詢問管理員啟用它
 
 #. Setup wizard explanation of why the sign-in method is fixed: the instance is older than username sign-in.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
-msgid "This instance was upgraded from a version of Fluxer that used email sign-in, so it stays on email."
-msgstr "此實例是從使用電子郵件登入的 Fluxer 版本升級而來，因此仍使用電子郵件。"
+msgid "This instance was upgraded from a version of SYNC that used email sign-in, so it stays on email."
+msgstr "This instance was upgraded from a version of SYNC that used email sign-in, so it stays on email."
 
 #. Helper text shown on an invite embed while streaming privacy is active.
 #: src/features/channel/components/InviteEmbed.tsx
@@ -38031,10 +38102,10 @@ msgstr "此重設連結已過期或已被使用。請向管理員索取新的連
 msgid "This reset link has expired. Reset links last 1 hour. Please request a new one."
 msgstr "此重設連結已過期。重設連結有效時間為 1 小時。請重新申請一個。"
 
-#. Body of the first setup wizard screen. An instance is one installation of Fluxer run by the person reading this.
+#. Body of the first setup wizard screen. An instance is one installation of SYNC run by the person reading this.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
-msgid "This sets up your instance, the copy of Fluxer you installed, and creates your account on it. It takes about five minutes. You can change most choices later in the admin panel, and a screen tells you when you can't."
-msgstr "這裡會設定您的實例，也就是您安裝的 Fluxer，並在其中建立您的帳號。大約需要五分鐘。大多數選項之後都可以在管理面板中變更，無法變更的會在對應頁面上說明。"
+msgid "This sets up your instance, the copy of SYNC you installed, and creates your account on it. It takes about five minutes. You can change most choices later in the admin panel, and a screen tells you when you can't."
+msgstr "This sets up your instance, the copy of SYNC you installed, and creates your account on it. It takes about five minutes. You can change most choices later in the admin panel, and a screen tells you when you can't."
 
 #. Label in the accessibility tab. Preserve {linkPreviewExampleUrl}; it is inserted by code.
 #: src/features/user/components/modals/tabs/AccessibilityTab.tsx
@@ -38932,7 +39003,6 @@ msgstr "稍後再試。"
 msgid "Try again or go back to the applications list."
 msgstr "請再試一次，或返回應用程式清單。"
 
-#: src/features/auth/flow/AuthRouteLoadError.tsx
 #: src/features/auth/flow/AuthRuntimeTargetBoundary.tsx
 msgid "Try again, or refresh {productName} if the problem continues."
 msgstr "請再試一次，如果問題持續發生，請重新整理 {productName}。"
@@ -40701,11 +40771,6 @@ msgstr "使用外部貼圖"
 msgid "Use filters or enter keywords to find messages"
 msgstr "使用篩選條件或輸入關鍵字來尋找訊息"
 
-#. Toggle label and settings search entry for showing app text in the Fluxer Sans font instead of the Windows system font. Fluxer Sans is a font name and must not be translated.
-#: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
-msgid "Use Fluxer Sans on Windows"
-msgstr "在 Windows 上使用 Fluxer Sans"
-
 #. Short label in the banner uploader. Keep it concise. Keep the tone plain and specific.
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Use global profile"
@@ -40725,6 +40790,11 @@ msgstr "使用舊版深色主題（原始中性灰色調色盤）"
 #: src/features/theme_settings/components/ThemeSelector.tsx
 msgid "Use light theme"
 msgstr "使用淺色主題"
+
+#. Label in the theme tab content.
+#: src/features/theme_settings/components/ThemeSelector.tsx
+msgid "Use Matcha Cream theme (cute pastel matcha & marshmallow)"
+msgstr "Use Matcha Cream theme (cute pastel matcha & marshmallow)"
 
 #. Settings search entry label. Names the settings search entry in the settings UI.
 #: src/features/user/utils/UserMessageDescriptors.ts
@@ -40762,6 +40832,11 @@ msgstr "透過 {premiumProductName} 使用其他社群的貼圖"
 msgid "Use stickers from other communities."
 msgstr "使用其他社群的貼圖。"
 
+#. Toggle label and settings search entry for showing app text in the Fluxer Sans font instead of the Windows system font. Fluxer Sans is a font name and must not be translated.
+#: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
+msgid "Use SYNC Sans on Windows"
+msgstr "Use SYNC Sans on Windows"
+
 #. Label in the language tab.
 #: src/features/user/components/modals/tabs/LanguageTab.tsx
 msgid "Use system locale for time format"
@@ -40772,10 +40847,10 @@ msgstr "使用系統地區設定來顯示時間格式"
 msgid "Use the desktop app theme for this account"
 msgstr "在此帳號使用桌面版應用程式的主題"
 
-#. Accessible label for the official Fluxer instance option.
+#. Accessible label for the official SYNC instance option.
 #: src/features/auth/flow/instance_selector/InstancePickerRows.tsx
-msgid "Use the official Fluxer instance"
-msgstr "使用官方 Fluxer 伺服器"
+msgid "Use the official SYNC instance"
+msgstr "Use the official SYNC instance"
 
 #. Settings search entry description. One-line summary of what the settings search entry controls.
 #: src/features/user/components/settings_utils/search_index/DesktopSettingsIndex.ts
@@ -40828,6 +40903,11 @@ msgstr "使用此裝置的系統減少動態偏好設定，或在下方自訂。
 #: src/features/theme_settings/components/QuickCssFiles.tsx
 msgid "Use this theme"
 msgstr "使用這個主題"
+
+#. Label in the theme tab content.
+#: src/features/theme_settings/components/ThemeSelector.tsx
+msgid "Use Vision Glass theme (spatial frosted translucent glass)"
+msgstr "Use Vision Glass theme (spatial frosted translucent glass)"
 
 #. Permission name: allows voice activation instead of requiring push-to-talk.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -41630,6 +41710,11 @@ msgstr "維吉尼亞州"
 msgid "Visibility"
 msgstr "可見度"
 
+#. Short label in the theme tab content. Keep it concise.
+#: src/features/theme_settings/components/ThemeSelector.tsx
+msgid "Vision Glass theme"
+msgstr "Vision Glass theme"
+
 #. Name of the Visionary plan, shown as the heading of the Subscriptions settings tab for a Visionary. Keep it as is.
 #: src/features/app/components/dialogs/components/plutonium/SubscriptionCard.tsx
 msgid "Visionary"
@@ -42044,13 +42129,13 @@ msgstr "Wayland 的 xdg-desktop-portal 擁有選取器，並會同時顯示所�
 
 #. Hint under the checkbox "Welcome me in #operators" in the dialog where a Visionary turns on the Operator Pass that comes with Visionary. Turn on your pass means the button in that dialog that switches the pass on, nothing is bought. Fluxer Labs is the name of a community on Fluxer, keep it as is. #operators is a channel there, keep it as is. Left or were removed from Fluxer Labs before means the person left the Fluxer Labs community, or was removed from it, at any time in the past.
 #: src/features/premium/components/operator_pass/OperatorPassLabsGreetingField.tsx
-msgid "We add you to Fluxer Labs when you turn on your pass, unless you left or were removed from Fluxer Labs before. With this on, we welcome you by name in #operators soon after."
-msgstr "開啟通行證後，我們會將您加入 Fluxer Labs，除非您以前退出過或被移出過 Fluxer Labs。開啟此選項後，我們會隨後在 #operators 點名歡迎您。"
+msgid "We add you to SYNC Labs when you turn on your pass, unless you left or were removed from SYNC Labs before. With this on, we welcome you by name in #operators soon after."
+msgstr "We add you to SYNC Labs when you turn on your pass, unless you left or were removed from SYNC Labs before. With this on, we welcome you by name in #operators soon after."
 
 #. Hint under the checkbox or switch "Welcome me in #operators". Fluxer Labs is the name of a community on Fluxer, keep it as is. #operators is a channel there, keep it as is. Left or were removed from Fluxer Labs before means the person left the Fluxer Labs community, or was removed from it, at any time in the past.
 #: src/features/premium/components/operator_pass/OperatorPassLabsGreetingField.tsx
-msgid "We add you to Fluxer Labs when your pass is delivered, unless you left or were removed from Fluxer Labs before. With this on, we welcome you by name in #operators soon after."
-msgstr "通行證送達後，我們會將您加入 Fluxer Labs，除非您以前退出過或被移出過 Fluxer Labs。開啟此選項後，我們會隨後在 #operators 點名歡迎您。"
+msgid "We add you to SYNC Labs when your pass is delivered, unless you left or were removed from SYNC Labs before. With this on, we welcome you by name in #operators soon after."
+msgstr "We add you to SYNC Labs when your pass is delivered, unless you left or were removed from SYNC Labs before. With this on, we welcome you by name in #operators soon after."
 
 #. Error under the certificate name fields when the server turned a name down, for example because it looks like it comes from Fluxer or another brand, or because it has characters such as emoji that the certificate cannot print. Never say which rule matched.
 #: src/features/premium/components/operator_pass/OperatorPassCertificateNamesField.tsx
@@ -43199,6 +43284,11 @@ msgstr "你隨時可以在你的隱私設定中更改此選項，也可以針對
 msgid "You can change your spot on the Operators' wall and your welcome in #operators in <0><1>your {OPERATOR_PASS_NAME} settings</1></0>."
 msgstr "您可以在<0><1>您的 {OPERATOR_PASS_NAME} 設定</1></0>中變更您在 Operators 牆上的位置和在 #operators 的歡迎。"
 
+#. Shown in Settings > Look and feel. "Themes" is a link to the Themes settings tab.
+#: src/features/user/components/modals/tabs/appearance_tab/ThemesLinkContent.tsx
+msgid "You can choose from our curated built-in themes in <0><1>\"Themes\"</1></0>."
+msgstr "You can choose from our curated built-in themes in <0><1>\"Themes\"</1></0>."
+
 #. Informational text in the favorite GIF import modal while import is running.
 #: src/features/channel/components/pickers/gif/ImportFavoriteGifsModal.tsx
 msgid "You can close this modal. The import will continue in the background."
@@ -43249,18 +43339,13 @@ msgstr "你只能將通行證贈送給朋友。請先將對方加為好友，然
 
 #. Error when you try to pass an Operator Pass on to someone you are not friends with.
 #: src/features/premium/components/operator_pass/OperatorPassPassItOnModal.tsx
-msgid "You can only pass this on to one of your friends on Fluxer."
-msgstr "只能將此傳送給您在 Fluxer 上的朋友。"
+msgid "You can only pass this on to one of your friends on SYNC."
+msgstr "You can only pass this on to one of your friends on SYNC."
 
 #. Footnote on the Plutonium page about custom username tags. Keep Mina#4821, mina#4821 and #0000 unchanged. visionaryLink is a link whose text is "Learn more about Visionary".
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "You can only pick a tag that nobody else with the same username already has. Usernames aren't case sensitive, so Mina#4821 and mina#4821 count as the same. The #0000 tag is reserved for {productName} Visionary members. {visionaryLink}."
 msgstr "你只能選擇一個沒有其他相同使用者名稱的人已經擁有的標籤。使用者名稱不區分大小寫，所以 Mina#4821 和 mina#4821 算作相同。#0000 標籤保留給 {productName} Visionary 成員。{visionaryLink}。"
-
-#. Shown in Settings > Look and feel. "Themes" is a link to the Themes settings tab.
-#: src/features/user/components/modals/tabs/appearance_tab/ThemesLinkContent.tsx
-msgid "You can pick a dark or light theme and change colors and quick CSS in <0><1>\"Themes\"</1></0>."
-msgstr "你可以在「<0><1>外觀</1></0>」中選擇深色或淺色主題，並更改顏色和快速 CSS。"
 
 #. Hint in the forum tag picker. count is the maximum number of tags per post.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -43690,10 +43775,6 @@ msgstr "您已無法存取此已儲存的訊息。要移除嗎？"
 #: src/features/channel/components/CallMessage.tsx
 msgid "You missed a call from <0/> that lasted {durationText}."
 msgstr "您錯過了來自 <0/> 的通話，通話時間為 {durationText}。"
-
-#: src/features/channel/components/CallMessage.tsx
-msgid "You missed a call from <0/>."
-msgstr "您錯過了來自 <0/> 的通話。"
 
 #. Inline error on the details step of the DSA report flow when the user has not completed email verification.
 #: src/features/moderation/components/pages/ReportPage.tsx

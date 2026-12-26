@@ -59,7 +59,7 @@ const DEFAULT_AVATAR_ASSET_COUNT = DEFAULT_AVATARS.length;
 
 function brandingReplacesDefaultAvatars(snapshot: RuntimeConfigSnapshot): boolean {
 	const {icon_url, symbol_url, product_name} = snapshot.appPublic.branding;
-	return icon_url !== null || symbol_url !== null || product_name.trim().toLowerCase() !== 'fluxer';
+	return icon_url !== null || symbol_url !== null || product_name.trim().toLowerCase() !== 'sync';
 }
 
 function usesNeutralDefaultAvatars(): boolean {

@@ -115,7 +115,7 @@ function defaultConfig(): MasterConfig {
 				donation_proxy_key: '',
 				trusted_callers: [],
 				presigned_attachment_uploads_enabled: false,
-				presigned_harvest_downloads_enabled: true,
+				presigned_harvest_downloads_enabled: false,
 				unfurl_ignored_hosts: [],
 				app_origin_aliases: [],
 				discovery_public_endpoint: '',

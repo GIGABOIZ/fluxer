@@ -8,7 +8,6 @@ import {openExternalUrl} from '@app/features/ui/utils/NativeUtils';
 import * as UserCommands from '@app/features/user/commands/UserCommands';
 import styles from '@app/features/user/components/modals/tabs/privacy_safety_tab/DataDeletionTab.module.css';
 import {
-	accountGetsEmail,
 	DataRequestModal,
 	EXPORT_TAB_DESCRIPTION,
 } from '@app/features/user/components/modals/tabs/privacy_safety_tab/data_request_modal/DataRequestModal';
@@ -100,7 +99,7 @@ const DataExportStatus = observer(
 
 export const DataExportTabContent: React.FC = observer(() => {
 	const {i18n} = useLingui();
-	const showInAppStatus = !accountGetsEmail();
+	const showInAppStatus = true;
 	const [harvest, setHarvest] = useState<HarvestStatusResponse | null>(null);
 	const [refreshToken, setRefreshToken] = useState(0);
 	const [downloading, setDownloading] = useState(false);

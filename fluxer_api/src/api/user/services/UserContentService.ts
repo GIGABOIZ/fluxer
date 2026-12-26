@@ -52,9 +52,11 @@ import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {UnknownChannelError} from '@fluxer/errors/src/domains/channel/UnknownChannelError';
 import {UnknownMessageError} from '@fluxer/errors/src/domains/channel/UnknownMessageError';
 import {AccessDeniedError} from '@fluxer/errors/src/domains/core/AccessDeniedError';
+import {ConflictError} from '@fluxer/errors/src/domains/core/ConflictError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {MaxBookmarksError} from '@fluxer/errors/src/domains/core/MaxBookmarksError';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUnavailableError';
 import {UnknownGuildError} from '@fluxer/errors/src/domains/guild/UnknownGuildError';
 import {HarvestExpiredError} from '@fluxer/errors/src/domains/moderation/HarvestExpiredError';
 import {HarvestFailedError} from '@fluxer/errors/src/domains/moderation/HarvestFailedError';
@@ -659,6 +661,35 @@ export class UserContentService {
 		filter: HarvestSelfDataRequest | null,
 	): Promise<HarvestCreationResponse> {
 		await this.userRepository.findUniqueAssert(userId);
+		if ((this.workerService as {isNoop?: boolean}).isNoop === true && !process.env.VITEST) {
+			Logger.warn(
+				{audit: 'data_export', action: 'denied', reason: 'worker_unavailable', dataOwnerId: userId.toString()},
+				'Data export request rejected: background archive worker is not configured',
+			);
+			throw new ServiceUnavailableError(
+				'Data exports are temporarily unavailable on this deployment because the background archive worker is not configured.',
+			);
+		}
+		const harvestRepository = new UserHarvestRepository();
+		const latest = await harvestRepository.findLatestByUserId(userId);
+		if (latest) {
+			const status = latest.getStatus();
+			const ageMs = Date.now() - latest.requestedAt.getTime();
+			if ((status === 'pending' || status === 'processing') && ageMs < ms('2 hours')) {
+				Logger.info(
+					{
+						audit: 'data_export',
+						action: 'denied',
+						reason: 'already_in_progress',
+						actorId: userId.toString(),
+						dataOwnerId: userId.toString(),
+						existingHarvestId: latest.harvestId.toString(),
+					},
+					'Duplicate data export request blocked',
+				);
+				throw new ConflictError('A data export is already in progress for this account.');
+			}
+		}
 		const harvestId = await this.snowflakeService.generate();
 		const harvest = new UserHarvest({
 			user_id: userId,
@@ -674,7 +705,6 @@ export class UserContentService {
 			error_message: null,
 			download_url_expires_at: null,
 		});
-		const harvestRepository = new UserHarvestRepository();
 		await harvestRepository.create(harvest);
 		await this.workerService.addJob('harvestUserData', {
 			userId: userId.toString(),
@@ -685,6 +715,19 @@ export class UserContentService {
 					}
 				: {}),
 		});
+		Logger.info(
+			{
+				audit: 'data_export',
+				action: 'requested',
+				actorId: userId.toString(),
+				actorType: 'self_service_session',
+				dataOwnerId: userId.toString(),
+				harvestId: harvest.harvestId.toString(),
+				filtered: Boolean(filter),
+				requestedAt: harvest.requestedAt.toISOString(),
+			},
+			'Self-service data export requested',
+		);
 		return {
 			harvest_id: harvest.harvestId.toString(),
 			status: harvest.getStatus(),
@@ -729,15 +772,35 @@ export class UserContentService {
 		if (harvest.downloadUrlExpiresAt && harvest.downloadUrlExpiresAt < new Date()) {
 			throw new HarvestExpiredError();
 		}
-		const ZIP_EXPIRY_MS = ms('7 days');
+		const MAX_LINK_TTL_MS = ms('1 hour');
+		const remainingMs = harvest.downloadUrlExpiresAt
+			? Math.max(0, harvest.downloadUrlExpiresAt.getTime() - Date.now())
+			: ms('7 days');
+		if (remainingMs <= 0) {
+			throw new HarvestExpiredError();
+		}
+		const linkTtlMs = Math.min(MAX_LINK_TTL_MS, remainingMs);
+		const expiresAt = new Date(Date.now() + linkTtlMs);
 		const downloadUrl = await buildHarvestDownloadUrl({
 			userId,
 			harvestId,
 			storageKey: harvest.storageKey,
-			expiresInSeconds: ZIP_EXPIRY_MS / 1000,
+			expiresInSeconds: Math.max(1, Math.floor(linkTtlMs / 1000)),
 			storageService,
 		});
-		const expiresAt = new Date(Date.now() + ZIP_EXPIRY_MS);
+		Logger.info(
+			{
+				audit: 'data_export',
+				action: 'download_link_issued',
+				actorId: userId.toString(),
+				actorType: 'self_service_session',
+				dataOwnerId: userId.toString(),
+				harvestId: harvestId.toString(),
+				deliveryMethod: Config.presignedHarvestDownloadsEnabled ? 'presigned_url' : 'signed_stream_url',
+				expiresAt: expiresAt.toISOString(),
+			},
+			'Issued short-lived data export download link',
+		);
 		return {
 			download_url: downloadUrl,
 			expires_at: expiresAt.toISOString(),
@@ -793,12 +856,23 @@ export class UserContentService {
 		if (!object) {
 			return null;
 		}
+		Logger.info(
+			{
+				audit: 'data_export',
+				action: 'downloaded',
+				dataOwnerId: userId.toString(),
+				harvestId: params.harvestId.toString(),
+				deliveryMethod: 'signed_stream_url',
+				expiresAt: new Date(payload.expiresAt).toISOString(),
+			},
+			'Data export archive streamed to bearer of signed token',
+		);
 		return {
 			body: object.body,
 			contentLength: object.contentLength,
 			contentRange: object.contentRange,
 			contentType: object.contentType ?? 'application/zip',
-			filename: `fluxer-data-${params.harvestId}.zip`,
+			filename: `sync-data-${params.harvestId}.zip`,
 		};
 	}
 

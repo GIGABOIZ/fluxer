@@ -20,7 +20,7 @@ async function startDevServer(): Promise<void> {
 
 	const port = Number(process.env.PORT) || 3000;
 	server.listen(port, '0.0.0.0', () => {
-		const msg = `[SYNC] Fluxer API listening on http://0.0.0.0:${port}`;
+		const msg = `[SYNC] API listening on http://0.0.0.0:${port}`;
 		console.log(msg);
 		Logger.info({port}, msg);
 	});

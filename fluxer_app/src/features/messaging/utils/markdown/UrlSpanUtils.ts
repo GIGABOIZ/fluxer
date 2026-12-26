@@ -2,7 +2,7 @@
 
 const HTTP_PREFIX = 'http://';
 const HTTPS_PREFIX = 'https://';
-const APP_PROTOCOL_SCHEME = 'fluxer:';
+const APP_PROTOCOL_SCHEME = 'sync:';
 const TRIMMED_AUTOLINK_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?']);
 
 export interface TextSpan {

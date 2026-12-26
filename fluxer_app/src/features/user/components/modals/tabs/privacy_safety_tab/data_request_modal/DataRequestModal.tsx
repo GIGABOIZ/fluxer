@@ -325,7 +325,11 @@ interface VariantConfig {
 }
 
 export function accountGetsEmail(): boolean {
-	return RuntimeConfig.emailDeliveryState === EmailDeliveryStates.ON && Boolean(Users.currentUser?.email);
+	return (
+		RuntimeConfig.emailDeliveryState === EmailDeliveryStates.ON &&
+		Boolean(Users.currentUser?.email) &&
+		Boolean(Users.currentUser?.verified)
+	);
 }
 
 function deletionNotice(): DeletionNotice {

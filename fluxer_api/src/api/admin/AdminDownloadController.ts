@@ -4,6 +4,7 @@ import {Readable} from 'node:stream';
 import {ADMIN_DOWNLOAD_PATH, verifyAdminDownloadToken} from '@app/api/admin/AdminSignedDownloads';
 import {Config} from '@app/api/Config';
 import {StorageObjectRangeNotSatisfiableError} from '@app/api/infrastructure/IStorageService';
+import {Logger} from '@app/api/Logger';
 import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
 import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
@@ -58,10 +59,22 @@ export function AdminDownloadController(app: HonoApp) {
 				headers.set('Content-Length', String(object.contentLength));
 				headers.set('Cache-Control', 'private, no-store');
 				headers.set('X-Content-Type-Options', 'nosniff');
+				headers.set('Referrer-Policy', 'no-referrer');
 				headers.set('Accept-Ranges', 'bytes');
 				if (object.contentRange) {
 					headers.set('Content-Range', object.contentRange);
 				}
+				Logger.info(
+					{
+						audit: 'admin_archive_download',
+						action: 'downloaded',
+						bucket: payload.bucket,
+						storageKey: payload.key,
+						filename: ctx.req.valid('param').filename,
+						expiresAt: new Date(payload.expiresAt).toISOString(),
+					},
+					'Admin signed archive downloaded',
+				);
 				return new Response(Readable.toWeb(object.body) as ReadableStream, {
 					status: object.contentRange ? 206 : 200,
 					headers,

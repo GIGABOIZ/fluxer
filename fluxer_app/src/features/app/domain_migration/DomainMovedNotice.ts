@@ -7,7 +7,6 @@ import {
 import {
 	DOMAIN_MIGRATION_MARKER_KEY,
 	DOMAIN_MIGRATION_MOVED_DISMISSED_KEY,
-	DOMAIN_MIGRATION_SOURCE_TO_TARGET,
 	type DomainMigrationInstallKind,
 	type DomainMigrationMarker,
 	type DomainMigrationSide,
@@ -19,7 +18,7 @@ import DomainMigrationRollout from '@app/features/app/domain_migration/DomainMig
 import {getProtectedLocalStorage} from '@app/features/platform/state/ProtectedWebStorage';
 import {makeAutoObservable} from 'mobx';
 
-const FALLBACK_TARGET = DOMAIN_MIGRATION_SOURCE_TO_TARGET['https://web.fluxer.app'];
+const FALLBACK_TARGET = 'https://app.synchat.cv';
 
 function readDismissedAt(): number | null {
 	try {

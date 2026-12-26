@@ -480,6 +480,18 @@ export class LocalStorageService implements IStorageService {
 		responseContentType?: string;
 		responseContentDisposition?: string;
 	}): Promise<string> {
+		const b = params.bucket.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+		const k = params.key.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+		if (
+			b === 'fluxer-harvests' ||
+			b === 'fluxer-reports' ||
+			b === 'harvests' ||
+			b === 'reports' ||
+			k.startsWith('exports/') ||
+			k.startsWith('archives/')
+		) {
+			throw new Error('Unauthenticated local /media download URLs are forbidden for private harvest/report archives.');
+		}
 		return `http://localhost:3000/media/${params.key}`;
 	}
 

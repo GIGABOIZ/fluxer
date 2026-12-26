@@ -36,7 +36,7 @@ export const SHOW_NEKO_DESCRIPTOR = msg({
 	comment: 'Toggle label and settings search entry for showing the Neko sprite that chases the cursor.',
 });
 export const USE_FLUXER_SANS_ON_WINDOWS_DESCRIPTOR = msg({
-	message: 'Use Fluxer Sans on Windows',
+	message: 'Use SYNC Sans on Windows',
 	comment:
 		'Toggle label and settings search entry for showing app text in the Fluxer Sans font instead of the Windows system font. Fluxer Sans is a font name and must not be translated.',
 });

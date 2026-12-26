@@ -3,6 +3,8 @@
 import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 
 export class NoopWorkerService implements IWorkerService {
+	readonly isNoop = true;
+
 	async addJob(): Promise<bigint> {
 		return 0n;
 	}

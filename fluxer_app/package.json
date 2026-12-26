@@ -2,9 +2,9 @@
 	"name": "fluxer_app",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Fluxer is a free and open source instant messaging and VoIP chat app built for friends, groups, and communities.",
-	"homepage": "https://fluxer.com",
-	"author": "Fluxer Platform AB <support@fluxer.com>",
+	"description": "SYNC is a fast, modern communication platform built for friends, groups, and communities.",
+	"homepage": "https://app.synchat.cv",
+	"author": "GIGABOIZ <teamgigaboiz@gmail.com>",
 	"sideEffects": [
 		"*.css",
 		"**/*.css",

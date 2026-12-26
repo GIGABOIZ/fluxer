@@ -5,16 +5,8 @@ import UserSettings from '@app/features/user/state/UserSettings';
 import {makeAutoObservable} from 'mobx';
 
 const BUILT_IN_TRUST_PATTERNS = [
-	'fluxer.app',
-	'*.fluxer.app',
-	'fluxer.com',
-	'*.fluxer.com',
-	'fluxer.dev',
-	'*.fluxer.dev',
-	'fluxerstatus.com',
-	'*.fluxerstatus.com',
-	'fluxer.gg',
-	'fluxer.gift',
+	'synchat.cv',
+	'*.synchat.cv',
 ] as const;
 const TRUST_EVERYTHING_PATTERN = '*';
 type DomainPattern = (typeof BUILT_IN_TRUST_PATTERNS)[number] | string;

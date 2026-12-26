@@ -154,7 +154,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 		url.searchParams.set('contentfilter', DEFAULT_CONTENT_FILTER);
 
 		const response = await fetch(url.toString(), {
-			headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+			headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 		});
 		if (!response.ok) {
 			throw new ServiceUnavailableError({message: `Klipy search request failed with status ${response.status}`});
@@ -176,7 +176,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 		url.searchParams.set('contentfilter', DEFAULT_CONTENT_FILTER);
 
 		const response = await fetch(url.toString(), {
-			headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+			headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 		});
 		if (!response.ok) {
 			throw new ServiceUnavailableError({message: `Klipy featured request failed with status ${response.status}`});
@@ -210,7 +210,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 
 		try {
 			const response = await fetch(url.toString(), {
-				headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+				headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 			});
 			if (!response.ok) return [];
 			const json = (await response.json()) as {tags?: any[]};
@@ -240,7 +240,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 
 		try {
 			const response = await fetch(url.toString(), {
-				headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+				headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 			});
 			if (!response.ok) return [];
 			const json = (await response.json()) as {results?: string[]};
@@ -262,7 +262,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 		url.searchParams.set('client_key', CLIENT_KEY);
 
 		void fetch(url.toString(), {
-			headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+			headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 		}).catch(() => {});
 	}
 
@@ -277,7 +277,7 @@ export class DirectKlipyGifProvider implements IGifProvider {
 				: `slugs=${encodeURIComponent(slug)}`;
 			const directUrl = `https://api.klipy.com/api/v1/${encodeURIComponent(apiKey)}/gifs/items?${queryParam}`;
 			const response = await fetch(directUrl, {
-				headers: {'User-Agent': 'Fluxerbot/1.0 (+https://fluxer.com)'},
+				headers: {'User-Agent': 'SYNCbot/1.0 (+https://app.synchat.cv)'},
 			});
 			if (response.ok) {
 				const json = (await response.json()) as {data?: {data?: any[]}};

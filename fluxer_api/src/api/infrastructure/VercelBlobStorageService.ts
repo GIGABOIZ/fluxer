@@ -219,15 +219,41 @@ export class VercelBlobStorageService implements IStorageService {
 			'attachments',
 		].filter((value, index, self) => Boolean(value) && self.indexOf(value) === index);
 
+		const isPrivate = (bucket: string, key: string): boolean => {
+			const b = bucket.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+			const k = key.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+			const harvests = Config.s3.buckets.harvests?.trim().toLowerCase();
+			const reports = Config.s3.buckets.reports?.trim().toLowerCase();
+			return (
+				b === 'fluxer-harvests' ||
+				b === 'fluxer-reports' ||
+				b === 'harvests' ||
+				b === 'reports' ||
+				Boolean(harvests && b === harvests) ||
+				Boolean(reports && b === reports) ||
+				k.startsWith('exports/') ||
+				k.startsWith('archives/') ||
+				k.includes('/exports/') ||
+				k.includes('/archives/')
+			);
+		};
+
 		const blobPathSet = new Set<string>();
 		for (const candidate of pathCandidates) {
+			if (isPrivate('', candidate)) continue;
 			blobPathSet.add(`${MEDIA_BLOB_PREFIX}${candidate}`);
 			for (const bucket of bucketCandidates) {
-				blobPathSet.add(blobPathFor(bucket, candidate));
+				if (!isPrivate(bucket, candidate)) {
+					blobPathSet.add(blobPathFor(bucket, candidate));
+				}
 			}
 			const slashIdx = candidate.indexOf('/');
 			if (slashIdx > 0) {
-				blobPathSet.add(blobPathFor(candidate.slice(0, slashIdx), candidate.slice(slashIdx + 1)));
+				const b = candidate.slice(0, slashIdx);
+				const k = candidate.slice(slashIdx + 1);
+				if (!isPrivate(b, k)) {
+					blobPathSet.add(blobPathFor(b, k));
+				}
 			}
 		}
 
@@ -248,11 +274,16 @@ export class VercelBlobStorageService implements IStorageService {
 		}
 
 		const listed = await listBlobs({ prefix: MEDIA_BLOB_PREFIX, limit: 200 }).catch(() => ({ blobs: [] }));
-		const matched = listed.blobs.find((item) =>
-			pathCandidates.some(
+		const matched = listed.blobs.find((item) => {
+			const rel = item.pathname.slice(MEDIA_BLOB_PREFIX.length);
+			const slashIdx = rel.indexOf('/');
+			const b = slashIdx > 0 ? rel.slice(0, slashIdx) : '';
+			const k = slashIdx > 0 ? rel.slice(slashIdx + 1) : rel;
+			if (isPrivate(b, k)) return false;
+			return pathCandidates.some(
 				(candidate) => item.pathname.endsWith(`/${candidate}`) || item.pathname === `${MEDIA_BLOB_PREFIX}${candidate}`,
-			),
-		);
+			);
+		});
 		if (matched) {
 			const res = await getBlobBuffer(matched.pathname, { useCache: true }).catch(() => null);
 			if (res?.statusCode === 200 && res.buffer) {
@@ -432,6 +463,22 @@ export class VercelBlobStorageService implements IStorageService {
 	}
 
 	async getPresignedDownloadURL(params: { bucket: string; key: string }): Promise<string> {
+		const b = params.bucket.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+		const k = params.key.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+		const harvests = Config.s3.buckets.harvests?.trim().toLowerCase();
+		const reports = Config.s3.buckets.reports?.trim().toLowerCase();
+		if (
+			b === 'fluxer-harvests' ||
+			b === 'fluxer-reports' ||
+			b === 'harvests' ||
+			b === 'reports' ||
+			(harvests && b === harvests) ||
+			(reports && b === reports) ||
+			k.startsWith('exports/') ||
+			k.startsWith('archives/')
+		) {
+			throw new Error('Unauthenticated /media download URLs are forbidden for private harvest/report archives.');
+		}
 		const base = Config.endpoints.media.replace(/\/+$/, '');
 		return `${base}/${params.key.replace(/^\/+/, '')}`;
 	}

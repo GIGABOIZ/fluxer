@@ -4,14 +4,8 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import * as CodeLinkUtils from '@app/features/messaging/utils/CodeLinkUtils';
 
 const OFFICIAL_GIFT_URL_BASES = Object.freeze([
-	'https://fluxer.app/gift',
-	'https://canary.fluxer.app/gift',
-	'https://web.fluxer.app/gift',
-	'https://web.canary.fluxer.app/gift',
-	'https://fluxer.com/gift',
-	'https://canary.fluxer.com/gift',
-	'https://fluxer.gift',
-	'https://fluxer.gift/gift',
+	'https://app.synchat.cv/gift',
+	'https://synchat.cv/gift',
 ]);
 const GIFT_CONFIG: CodeLinkUtils.CodeLinkConfig = {
 	path: 'gift',
