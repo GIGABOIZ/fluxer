@@ -72,43 +72,61 @@
 	.printing .printSheet {
 		display: block;
 		background: #ffffff;
-		color: #111827;
+		color: #09090c;
 		font-family: var(--font-sans, sans-serif);
-		font-size: 11pt;
+		font-size: 10.5pt;
 		line-height: 1.4;
+		border-top: 8pt solid #09090c;
+		padding-top: 12pt;
 	}
 }
 
 .printTitle {
-	margin: 0 0 0.5rem;
+	margin: 0 0 0.45rem;
 	font-size: 20pt;
-	font-weight: 700;
+	font-weight: 800;
+	color: #09090c;
+	border-bottom: 3pt solid #ffe600;
+	padding-bottom: 0.45rem;
 }
 
 .printIntro {
-	margin: 0 0 1.25rem;
-	color: #4b5563;
+	margin: 0.75rem 0 1.25rem;
+	padding: 0.65rem 0.9rem;
+	background: #fffbe8;
+	border-left: 3pt solid #09090c;
+	color: #18181b;
+	font-size: 9.5pt;
 }
 
 .printTop {
 	display: flex;
 	justify-content: space-between;
-	gap: 1.5rem;
+	gap: 1.25rem;
+	margin-bottom: 1.25rem;
 }
 
 .printDetails {
 	margin: 0;
+	flex: 1;
+	padding: 0.8rem 1rem;
+	border: 1pt solid #d6dbe3;
+	background: #f8f9fb;
 }
 
 .printDetailLabel {
-	font-size: 9pt;
+	font-size: 7.5pt;
 	font-weight: 700;
-	color: #4b5563;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: #5c6370;
 }
 
 .printDetailValue {
 	margin: 0 0 0.6rem;
-	font-size: 12pt;
+	font-size: 11pt;
+	font-weight: 700;
+	color: #09090c;
 	word-break: break-all;
 }
 
@@ -117,43 +135,64 @@
 	width: 40mm;
 	flex-shrink: 0;
 	flex-direction: column;
-	gap: 0.25rem;
-	font-size: 8pt;
-	color: #4b5563;
+	align-items: center;
+	text-align: center;
+	gap: 0.3rem;
+	padding: 0.5rem;
+	border: 1.2pt solid #09090c;
+	font-size: 7.5pt;
+	color: #5c6370;
 }
 
 .printQrImage {
-	width: 40mm;
-	height: 40mm;
+	width: 34mm;
+	height: 34mm;
 }
 
 .printSectionTitle {
-	margin: 1.25rem 0 0.4rem;
-	font-size: 13pt;
-	font-weight: 700;
+	margin: 1.25rem 0 0.5rem;
+	padding-bottom: 0.25rem;
+	border-bottom: 2pt solid #ffe600;
+	font-size: 11pt;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: #09090c;
 }
 
 .printKey {
-	border: 1pt solid #d1d5db;
+	border: 1.5pt dashed #09090c;
 	border-radius: 4pt;
-	background: #f3f4f6;
-	padding: 0.75rem;
+	background: #f8f9fb;
+	padding: 1rem;
 	text-align: center;
 	font-family: var(--font-mono, ui-monospace, monospace);
 	font-size: 16pt;
 	font-weight: 700;
-	letter-spacing: 0.05em;
+	letter-spacing: 0.08em;
+	color: #09090c;
 }
 
 .printSteps {
-	margin: 0;
-	padding-inline-start: 1.25rem;
+	margin: 0.4rem 0 0;
+	padding-inline-start: 1.4rem;
+}
+
+.printSteps li {
+	margin-bottom: 0.35rem;
 }
 
 .printCodes {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.3rem 1.5rem;
+	gap: 0.4rem 0.75rem;
 	font-family: var(--font-mono, ui-monospace, monospace);
-	font-size: 12pt;
+	font-size: 11pt;
+	font-weight: 700;
+}
+
+.printCodes span {
+	padding: 0.3rem 0.6rem;
+	border: 0.75pt solid #d6dbe3;
+	background: #f8f9fb;
 }
