@@ -66,7 +66,9 @@ interface CapacitorSyncNativePlugin {
 	addListener?: (
 		eventName: 'callAction' | 'backPressed',
 		cb: (data: Record<string, unknown>) => void,
-	) => Promise<{remove: () => Promise<void>}>;
+	) =>
+		| {remove: () => Promise<void> | void}
+		| Promise<{remove: () => Promise<void> | void}>;
 }
 
 function getDesktopBridge(): ElectronSyncDesktopBridge | null {
@@ -229,9 +231,17 @@ export function subscribeNativeCallActions(cb: (event: SyncNativeCallActionEvent
 	const android = getAndroidNativePlugin();
 	if (android?.addListener) {
 		let disposed = false;
-		let handle: {remove: () => Promise<void>} | null = null;
-		void android
-			.addListener('callAction', (data) => {
+		let handle: {remove: () => Promise<void> | void} | null = null;
+		const cleanupHandle = (h: {remove: () => Promise<void> | void} | null | undefined) => {
+			if (!h || typeof h.remove !== 'function') return;
+			try {
+				void Promise.resolve(h.remove()).catch(() => {});
+			} catch {
+				// Ignore listener teardown errors
+			}
+		};
+		try {
+			const maybeHandle = android.addListener('callAction', (data) => {
 				const action = String(data.action ?? '');
 				if (action === 'accept' || action === 'decline' || action === 'mute' || action === 'end' || action === 'return') {
 					cb({
@@ -240,20 +250,23 @@ export function subscribeNativeCallActions(cb: (event: SyncNativeCallActionEvent
 						muted: typeof data.muted === 'boolean' ? data.muted : undefined,
 					});
 				}
-			})
-			.then((h) => {
-				if (disposed) {
-					void h.remove();
-				} else {
-					handle = h;
-				}
-			})
-			.catch(() => {});
+			});
+			void Promise.resolve(maybeHandle)
+				.then((h) => {
+					if (disposed) {
+						cleanupHandle(h);
+					} else {
+						handle = h;
+					}
+				})
+				.catch(() => {});
+		} catch {
+			// Ignore unavailable native listener registration
+		}
 		unsubscribers.push(() => {
 			disposed = true;
-			if (handle) {
-				void handle.remove();
-			}
+			cleanupHandle(handle);
+			handle = null;
 		});
 	}
 	return () => {
