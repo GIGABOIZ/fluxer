@@ -55,7 +55,8 @@ function getAuthHeaders(includeAuth = true): Record<string, string> {
 	if (includeAuth) {
 		const token = SessionManager.token;
 		if (token) {
-			headers.Authorization = `Bearer ${token}`;
+			// Fluxer API UserMiddleware expects raw session token (matching RestTransport.ts:605)
+			headers.Authorization = token;
 		}
 	}
 	return headers;

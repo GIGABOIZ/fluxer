@@ -354,6 +354,10 @@ async function showNotificationViaSwOrWindow(params: {
 
 export async function notifyIncomingCallBackground(params: IncomingCallNotificationParams): Promise<boolean> {
 	const callKey = buildCallKey(params.channelId, params.messageId);
+	if (!isTabInBackground()) {
+		dismissNativeIncomingCall();
+		return false;
+	}
 	if (
 		notifyNativeIncomingCall({
 			channelId: params.channelId,
@@ -362,7 +366,6 @@ export async function notifyIncomingCallBackground(params: IncomingCallNotificat
 	) {
 		return true;
 	}
-	if (!isTabInBackground()) return false;
 	if (!tryClaimCrossTabNotification(callKey)) return false;
 
 	const shown = await showNotificationViaSwOrWindow({

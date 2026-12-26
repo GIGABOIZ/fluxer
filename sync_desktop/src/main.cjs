@@ -73,6 +73,7 @@ function applyZoom(nextFactor) {
 let mainWindow = null;
 let splashWindow = null;
 let incomingCallWindow = null;
+let pendingIncomingCall = null;
 let tray = null;
 let isQuitting = false;
 let isInActiveCall = false;
@@ -296,42 +297,51 @@ function focusMainWindow(navigatePath) {
 	}
 }
 
-function dismissIncomingCallWindow() {
+function isMainWindowActive() {
+	return Boolean(
+		mainWindow &&
+			!mainWindow.isDestroyed() &&
+			mainWindow.isVisible() &&
+			!mainWindow.isMinimized() &&
+			mainWindow.isFocused(),
+	);
+}
+
+function emitWindowVisibility() {
+	if (!mainWindow || mainWindow.isDestroyed()) return;
+	const active = isMainWindowActive();
+	try {
+		mainWindow.webContents.send('sync:window-visibility', {active});
+	} catch {
+		// Ignore while loading
+	}
+}
+
+function dismissIncomingCallWindow(clearPending = false) {
+	if (clearPending) {
+		pendingIncomingCall = null;
+	}
 	if (incomingCallWindow && !incomingCallWindow.isDestroyed()) {
 		incomingCallWindow.close();
 	}
 	incomingCallWindow = null;
 }
 
-function showIncomingCallAlert(payload) {
+function openIncomingCallPopupWindow(payload) {
 	if (!payload || !payload.channelId) return;
-	dismissIncomingCallWindow();
+	dismissIncomingCallWindow(false);
 	const callerName = String(payload.callerName || 'Incoming call').slice(0, 64);
 	const channelId = String(payload.channelId);
 
-	if (Notification.isSupported() && settings.notificationsEnabled) {
-		const n = new Notification({
-			title: `${callerName} — Incoming SYNC Call`,
-			body: 'Click to answer or decline.',
-			icon: ICON_PATH,
-			urgency: 'critical',
-			silent: !settings.soundEnabled,
-		});
-		n.on('click', () => {
-			dismissIncomingCallWindow();
-			focusMainWindow(`/channels/@me/${encodeURIComponent(channelId)}`);
-		});
-		n.show();
-	}
-
 	incomingCallWindow = new BrowserWindow({
-		width: 340,
-		height: 185,
+		width: 348,
+		height: 192,
 		frame: false,
+		transparent: false,
 		alwaysOnTop: true,
 		resizable: false,
 		skipTaskbar: false,
-		backgroundColor: '#050507',
+		backgroundColor: '#070709',
 		icon: ICON_PATH,
 		webPreferences: {
 			preload: path.join(__dirname, 'preload.cjs'),
@@ -341,25 +351,46 @@ function showIncomingCallAlert(payload) {
 		},
 	});
 
-	const safeName = callerName.replace(
-		/[<>&"']/g,
-		(c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'})[c],
-	);
-	const safeChannelId = encodeURIComponent(channelId);
-	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;border:2px solid #FFE600;border-radius:12px;height:100vh;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;padding:16px;-webkit-app-region:drag;user-select:none}
-.top{display:flex;align-items:center;gap:12px}.tag{font-size:10px;font-weight:800;letter-spacing:.1em;color:#FFE600;text-transform:uppercase}.name{font-size:18px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
-.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;-webkit-app-region:no-drag}
-button{border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:800;cursor:pointer}
-.accept{background:#FFE600;color:#000}.decline{background:#2a1518;color:#ff8f99;border:1px solid #ff4d5a}
-</style></head><body>
-<div class="top"><div><div class="tag">Incoming SYNC Call</div><div class="name">${safeName}</div></div></div>
-<div class="btns"><button class="decline" onclick="window.syncDesktop.respondCall(decodeURIComponent('${safeChannelId}'),'decline')">Decline</button><button class="accept" onclick="window.syncDesktop.respondCall(decodeURIComponent('${safeChannelId}'),'accept')">Accept</button></div>
-</body></html>`;
-	void incomingCallWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+	// Load real local HTML file so Electron preload attaches window.syncDesktop reliably (data: URLs break preload IPC)
+	const popupFile = path.join(__dirname, 'incoming-call.html');
+	void incomingCallWindow.loadFile(popupFile, {
+		query: {channelId, callerName},
+	});
+	incomingCallWindow.setAlwaysOnTop(true, 'screen-saver');
 	incomingCallWindow.on('closed', () => {
 		incomingCallWindow = null;
 	});
+}
+
+function showIncomingCallAlert(payload) {
+	if (!payload || !payload.channelId) return;
+	pendingIncomingCall = {
+		channelId: String(payload.channelId),
+		callerName: String(payload.callerName || 'Incoming call').slice(0, 64),
+	};
+
+	// Never stack the yellow native popup over the focused frosted-glass in-app call card
+	if (isMainWindowActive()) {
+		dismissIncomingCallWindow(false);
+		return;
+	}
+
+	if (Notification.isSupported() && settings.notificationsEnabled) {
+		const n = new Notification({
+			title: `${pendingIncomingCall.callerName} — Incoming SYNC Call`,
+			body: 'Click to answer or decline.',
+			icon: ICON_PATH,
+			urgency: 'critical',
+			silent: !settings.soundEnabled,
+		});
+		n.on('click', () => {
+			dismissIncomingCallWindow(false);
+			focusMainWindow();
+		});
+		n.show();
+	}
+
+	openIncomingCallPopupWindow(pendingIncomingCall);
 }
 
 function buildTrayMenu() {
@@ -564,6 +595,37 @@ function createMainWindow() {
 		}
 	});
 
+	mainWindow.on('focus', () => {
+		dismissIncomingCallWindow(false);
+		emitWindowVisibility();
+	});
+	mainWindow.on('restore', () => {
+		dismissIncomingCallWindow(false);
+		emitWindowVisibility();
+	});
+	mainWindow.on('show', () => {
+		dismissIncomingCallWindow(false);
+		emitWindowVisibility();
+	});
+	mainWindow.on('blur', () => {
+		emitWindowVisibility();
+		if (pendingIncomingCall && !isMainWindowActive()) {
+			openIncomingCallPopupWindow(pendingIncomingCall);
+		}
+	});
+	mainWindow.on('minimize', () => {
+		emitWindowVisibility();
+		if (pendingIncomingCall) {
+			openIncomingCallPopupWindow(pendingIncomingCall);
+		}
+	});
+	mainWindow.on('hide', () => {
+		emitWindowVisibility();
+		if (pendingIncomingCall) {
+			openIncomingCallPopupWindow(pendingIncomingCall);
+		}
+	});
+
 	mainWindow.on('close', (event) => {
 		if (!isQuitting && settings.minimizeToTray) {
 			event.preventDefault();
@@ -651,6 +713,7 @@ if (!gotLock) {
 		ipcMain.handle('sync:step-zoom', (_e, delta) => applyZoom(clampZoom(settings.zoomFactor) + (Number(delta) || 0)));
 		ipcMain.handle('sync:set-zoom', (_e, factor) => applyZoom(factor));
 		ipcMain.handle('sync:get-zoom', () => clampZoom(settings.zoomFactor));
+		ipcMain.handle('sync:is-window-active', () => isMainWindowActive());
 		ipcMain.on('sync:call-state', (_e, payload) => {
 			const active = Boolean(payload && payload.active);
 			const muted = Boolean(payload && payload.muted);
@@ -665,9 +728,7 @@ if (!gotLock) {
 					active ? `SYNC — In Call${label ? ` (${label})` : ''}${muted ? ' [Muted]' : ''}` : 'SYNC',
 				);
 			}
-			if (!active) {
-				dismissIncomingCallWindow();
-			}
+			dismissIncomingCallWindow(true);
 		});
 		ipcMain.handle('sync:update-settings', (_e, patch) => {
 			if (patch && typeof patch === 'object') {
@@ -708,11 +769,12 @@ if (!gotLock) {
 		});
 
 		ipcMain.on('sync:incoming-call', (_e, payload) => showIncomingCallAlert(payload));
-		ipcMain.on('sync:dismiss-call', () => dismissIncomingCallWindow());
+		ipcMain.on('sync:dismiss-call', () => dismissIncomingCallWindow(true));
 		ipcMain.on('sync:call-response', (_e, payload) => {
-			dismissIncomingCallWindow();
-			if (payload && payload.action === 'accept' && payload.channelId) {
-				focusMainWindow(`/channels/@me/${encodeURIComponent(String(payload.channelId))}`);
+			dismissIncomingCallWindow(true);
+			// Focus WITHOUT reloading the page so the live renderer handles accept/decline immediately
+			if (payload && payload.action === 'accept') {
+				focusMainWindow();
 			}
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				mainWindow.webContents.send('sync:call-action', payload);

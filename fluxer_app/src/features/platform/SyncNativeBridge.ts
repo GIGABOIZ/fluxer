@@ -34,11 +34,13 @@ interface ElectronSyncDesktopBridge {
 		height: number;
 		displays: ReadonlyArray<{displayFrequency: number}>;
 	}>;
+	isWindowActive?: () => Promise<boolean>;
 	setCallState?: (payload: {active: boolean; muted?: boolean; label?: string}) => void;
 	notify?: (payload: {id?: string; title: string; body: string; path?: string; silent?: boolean}) => void;
 	showIncomingCall?: (payload: {channelId: string; callerName: string}) => void;
 	dismissIncomingCall?: () => void;
 	onCallAction?: (cb: (payload: {channelId?: string; action?: string}) => void) => () => void;
+	onWindowVisibility?: (cb: (payload: {active: boolean}) => void) => () => void;
 }
 
 interface CapacitorSyncNativePlugin {
@@ -138,6 +140,29 @@ export function notifyNativeMessage(payload: {
 		return true;
 	}
 	return false;
+}
+
+export function subscribeDesktopWindowVisibility(cb: (active: boolean) => void): () => void {
+	const desktop = getDesktopBridge();
+	if (!desktop?.onWindowVisibility) {
+		return () => {};
+	}
+	return desktop.onWindowVisibility((payload) => {
+		cb(Boolean(payload?.active));
+	});
+}
+
+export async function getDesktopWindowActive(): Promise<boolean> {
+	const desktop = getDesktopBridge();
+	if (!desktop?.isWindowActive) {
+		if (typeof document === 'undefined') return true;
+		return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+	}
+	try {
+		return await desktop.isWindowActive();
+	} catch {
+		return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+	}
 }
 
 export function notifyNativeIncomingCall(payload: {

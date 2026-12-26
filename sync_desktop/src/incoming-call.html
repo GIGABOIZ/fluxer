@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Incoming SYNC Call</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #070709;
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  .frame {
+    height: 100%;
+    border: 2px solid #FFE600;
+    border-radius: 14px;
+    background: radial-gradient(circle at top right, rgba(255, 230, 0, 0.14), transparent 55%), #09090d;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .drag-bar {
+    -webkit-app-region: drag;
+    cursor: move;
+    padding-bottom: 8px;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: #FFE600;
+    text-transform: uppercase;
+  }
+  .name {
+    font-size: 19px;
+    font-weight: 900;
+    margin-top: 4px;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sub {
+    font-size: 12px;
+    color: #a1a1aa;
+    margin-top: 2px;
+  }
+  .btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    position: relative;
+    z-index: 20;
+    -webkit-app-region: no-drag;
+  }
+  button {
+    -webkit-app-region: no-drag;
+    position: relative;
+    z-index: 21;
+    border: none;
+    border-radius: 9px;
+    padding: 11px 12px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 100ms ease, filter 120ms ease;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(0.97); }
+  .decline {
+    background: #2b1417;
+    color: #ff99a2;
+    border: 1px solid #ff4d5a;
+  }
+  .accept {
+    background: #FFE600;
+    color: #000000;
+  }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="drag-bar">
+      <div class="tag">Incoming SYNC Call</div>
+      <div id="caller" class="name">Incoming call</div>
+      <div class="sub">Voice call</div>
+    </div>
+    <div class="btns">
+      <button id="declineBtn" class="decline" type="button">Decline</button>
+      <button id="acceptBtn" class="accept" type="button">Accept</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var channelId = params.get('channelId') || '';
+      var callerName = params.get('callerName') || 'Incoming call';
+      var callerEl = document.getElementById('caller');
+      if (callerEl) callerEl.textContent = callerName;
+
+      function respond(action) {
+        if (window.syncDesktop && typeof window.syncDesktop.respondCall === 'function') {
+          window.syncDesktop.respondCall(channelId, action);
+        }
+      }
+
+      var declineBtn = document.getElementById('declineBtn');
+      var acceptBtn = document.getElementById('acceptBtn');
+      if (declineBtn) {
+        declineBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          respond('decline');
+        });
+      }
+      if (acceptBtn) {
+        acceptBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          respond('accept');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

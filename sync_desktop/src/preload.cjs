@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('syncDesktop', {
 	getZoom: () => ipcRenderer.invoke('sync:get-zoom'),
 	setZoom: (factor) => ipcRenderer.invoke('sync:set-zoom', factor),
 	stepZoom: (delta) => ipcRenderer.invoke('sync:step-zoom', delta),
+	isWindowActive: () => ipcRenderer.invoke('sync:is-window-active'),
 	setCallState: (payload) => ipcRenderer.send('sync:call-state', payload),
 	notify: (payload) => ipcRenderer.send('sync:notify', payload),
 	showIncomingCall: (payload) => ipcRenderer.send('sync:incoming-call', payload),
@@ -36,5 +37,10 @@ contextBridge.exposeInMainWorld('syncDesktop', {
 		const listener = (_e, payload) => cb(payload);
 		ipcRenderer.on('sync:call-action', listener);
 		return () => ipcRenderer.removeListener('sync:call-action', listener);
+	},
+	onWindowVisibility: (cb) => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on('sync:window-visibility', listener);
+		return () => ipcRenderer.removeListener('sync:window-visibility', listener);
 	},
 });

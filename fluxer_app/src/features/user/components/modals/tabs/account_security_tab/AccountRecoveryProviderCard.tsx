@@ -191,18 +191,37 @@ export const AccountRecoveryProviderCard = observer(() => {
 						</div>
 					)}
 
-					<label className={styles.fieldLabel}>
-						<span>Current SYNC password (required to link, replace, or unlink)</span>
+					<form
+						autoComplete="off"
+						onSubmit={(e) => e.preventDefault()}
+						style={{display: 'contents'}}
+					>
+						{/* Hidden decoy prevents browsers from autofilling saved usernames into the Settings search bar */}
 						<input
-							type="password"
-							autoComplete="current-password"
-							className={styles.input}
-							value={currentPassword}
-							onChange={(e) => setCurrentPassword(e.target.value)}
-							placeholder="Enter your current SYNC password"
-							data-flx="user.account-recovery-provider-card.password-input"
+							type="text"
+							name="sync-recovery-username-decoy"
+							autoComplete="username"
+							tabIndex={-1}
+							aria-hidden="true"
+							style={{position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none'}}
 						/>
-					</label>
+						<label className={styles.fieldLabel}>
+							<span>Current SYNC password (required to link, replace, or unlink)</span>
+							<input
+								type="password"
+								name="sync-recovery-stepup-password"
+								autoComplete="new-password"
+								data-lpignore="true"
+								data-1p-ignore="true"
+								data-form-type="other"
+								className={styles.input}
+								value={currentPassword}
+								onChange={(e) => setCurrentPassword(e.target.value)}
+								placeholder="Enter your current SYNC password"
+								data-flx="user.account-recovery-provider-card.password-input"
+							/>
+						</label>
+					</form>
 
 					{linked && (
 						<label className={styles.checkboxRow}>

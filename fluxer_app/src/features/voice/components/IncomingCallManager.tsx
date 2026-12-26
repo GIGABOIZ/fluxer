@@ -5,6 +5,13 @@ import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import {SoundType} from '@app/features/notification/utils/SoundUtils';
+import {
+	dismissNativeIncomingCall,
+	getDesktopWindowActive,
+	hasSyncNativeDesktop,
+	subscribeDesktopWindowVisibility,
+	subscribeNativeCallActions,
+} from '@app/features/platform/SyncNativeBridge';
 import AppStorage from '@app/features/platform/state/PersistentStorage';
 import Sound from '@app/features/ui/state/Sound';
 import type {User} from '@app/features/user/models/User';
@@ -119,6 +126,10 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 	const currentUserId = Authentication.currentUserId;
 	const [managerSnapshot, setManagerSnapshot] = useState(createIncomingCallManagerSnapshot);
 	const [windowSize, setWindowSize] = useState<WindowSize>(() => getWindowSize());
+	const [isWindowActive, setIsWindowActive] = useState<boolean>(() => {
+		if (typeof document === 'undefined') return true;
+		return !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+	});
 	const [basePosition, setBasePosition] = useState<Position>(() => {
 		const stored = AppStorage.getJSON<Position>(INCOMING_CALL_OVERLAY_STORAGE_KEY);
 		if (stored?.x != null && stored?.y != null) return stored;
@@ -212,6 +223,34 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 	}, [hasRingingCalls, stableIncomingCallIds, isVoiceConnected, isVoiceConnecting]);
 	const managerModel = selectIncomingCallManagerModel(managerSnapshot);
 	useEffect(() => {
+		const updateActive = () => {
+			const active = !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+			setIsWindowActive(active);
+			if (active) {
+				dismissNativeIncomingCall();
+			}
+		};
+		if (hasSyncNativeDesktop()) {
+			void getDesktopWindowActive().then((active) => {
+				setIsWindowActive(active);
+				if (active) dismissNativeIncomingCall();
+			});
+		}
+		const unsubDesktop = subscribeDesktopWindowVisibility((active) => {
+			setIsWindowActive(active);
+			if (active) dismissNativeIncomingCall();
+		});
+		document.addEventListener('visibilitychange', updateActive);
+		window.addEventListener('focus', updateActive);
+		window.addEventListener('blur', updateActive);
+		return () => {
+			unsubDesktop();
+			document.removeEventListener('visibilitychange', updateActive);
+			window.removeEventListener('focus', updateActive);
+			window.removeEventListener('blur', updateActive);
+		};
+	}, []);
+	useEffect(() => {
 		const handleResize = () => setWindowSize(getWindowSize());
 		window.addEventListener('resize', handleResize);
 		return () => window.removeEventListener('resize', handleResize);
@@ -274,13 +313,18 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		}
 		previousRingingRef.current = currentMap;
 
-		if (backgroundNotifyModels.length === 0) return;
+		if (backgroundNotifyModels.length === 0) {
+			dismissNativeIncomingCall();
+			return;
+		}
 		const onBackgroundChange = () => triggerBackgroundNotifications();
 		document.addEventListener('visibilitychange', onBackgroundChange);
 		window.addEventListener('blur', onBackgroundChange);
+		window.addEventListener('focus', onBackgroundChange);
 		return () => {
 			document.removeEventListener('visibilitychange', onBackgroundChange);
 			window.removeEventListener('blur', onBackgroundChange);
+			window.removeEventListener('focus', onBackgroundChange);
 		};
 	}, [backgroundNotifyModels, isInCurrentCall]);
 	const maxOverlayX = Math.max(0, windowSize.width - INCOMING_CALL_OVERLAY_WIDTH);
@@ -313,6 +357,16 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		}
 		CallCommands.ignoreCall(channelId);
 	}, []);
+	useEffect(() => {
+		return subscribeNativeCallActions((event) => {
+			if (!event.callId) return;
+			if (event.action === 'accept') {
+				handleAccept(event.callId);
+			} else if (event.action === 'decline') {
+				handleReject(event.callId);
+			}
+		});
+	}, [handleAccept, handleReject]);
 	const handleDragEnd = useCallback(
 		(x: number, y: number) => {
 			const clamped = clampPositionToWindow({x, y}, windowSize);
@@ -365,6 +419,8 @@ export const IncomingCallManager: React.FC = observer(function IncomingCallManag
 		maxOverlayX,
 		maxOverlayY,
 	]);
+	// On standalone desktop, hide the in-app frosted-glass popup while minimized/unfocused so only the yellow native popup shows.
+	if (hasSyncNativeDesktop() && !isWindowActive) return null;
 	if (renderedCalls.length === 0 || !portalRoot) return null;
 	return createPortal(
 		<AnimatePresence data-flx="voice.incoming-call-manager.animate-presence">{renderedCalls}</AnimatePresence>,

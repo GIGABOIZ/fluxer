@@ -102,6 +102,14 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = observer(
 					<Input
 						ref={searchInputRef}
 						type="text"
+						name="sync-settings-filter"
+						autoComplete="off"
+						autoCorrect="off"
+						autoCapitalize="none"
+						spellCheck={false}
+						data-lpignore="true"
+						data-1p-ignore="true"
+						data-form-type="other"
 						value={query}
 						className={styles.searchInput}
 						onChange={(e) => handleQueryChange(e.target.value)}

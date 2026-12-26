@@ -58,25 +58,33 @@ function getClientIp(request: Request): string {
 }
 
 async function resolveSessionUser(app: HonoApp<HonoEnv>, request: Request): Promise<User | null> {
-	const authHeader = request.headers.get('authorization');
-	if (!authHeader) return null;
-	try {
-		const meRes = await app.fetch(
-			new Request('http://internal/api/v1/users/@me', {
-				method: 'GET',
-				headers: {Authorization: authHeader},
-			}),
-		);
-		if (meRes.status !== 200) return null;
-		const meJson = (await meRes.json()) as {id?: string};
-		if (!meJson?.id || !isValidSnowflakeId(meJson.id)) return null;
-		const userRepo = getUserRepository();
-		const user = await userRepo.findUnique(createUserID(BigInt(meJson.id)));
-		if (!user || user.isBot || user.isSystem || user.pendingDeletionAt !== null) return null;
-		return user;
-	} catch {
-		return null;
+	const rawHeader = request.headers.get('authorization')?.trim();
+	if (!rawHeader) return null;
+	// Fluxer UserMiddleware expects raw session tokens without "Bearer "; also retry stripped for older cached clients.
+	const candidates = rawHeader.startsWith('Bearer ')
+		? [rawHeader.slice('Bearer '.length).trim(), rawHeader]
+		: [rawHeader];
+	for (const headerValue of candidates) {
+		if (!headerValue) continue;
+		try {
+			const meRes = await app.fetch(
+				new Request('http://internal/api/v1/users/@me', {
+					method: 'GET',
+					headers: {Authorization: headerValue},
+				}),
+			);
+			if (meRes.status !== 200) continue;
+			const meJson = (await meRes.json()) as {id?: string};
+			if (!meJson?.id || !isValidSnowflakeId(meJson.id)) continue;
+			const userRepo = getUserRepository();
+			const user = await userRepo.findUnique(createUserID(BigInt(meJson.id)));
+			if (!user || user.isBot || user.isSystem || user.pendingDeletionAt !== null) continue;
+			return user;
+		} catch {
+			// Try next candidate
+		}
 	}
+	return null;
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
