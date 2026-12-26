@@ -688,12 +688,29 @@ export class SyncRuntime {
 			reqUrl.pathname.startsWith('/api/v1/sync/users/') ||
 			reqUrl.pathname.startsWith('/api/v1/sync/recovery/')
 		) {
-			const featureRes = await handleSyncAccountFeaturesRequest(request, reqUrl, this.app);
-			if (featureRes) {
-				if (MUTATION_METHODS.has(request.method.toUpperCase())) {
-					await this.flushPersistence();
+			try {
+				const featureRes = await handleSyncAccountFeaturesRequest(request, reqUrl, this.app);
+				if (featureRes) {
+					if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+						await this.flushPersistence();
+					}
+					return withCorsHeaders(featureRes, reqOrigin);
 				}
-				return withCorsHeaders(featureRes, reqOrigin);
+			} catch (error) {
+				Logger.error({error, path: reqUrl.pathname}, '[SYNC Account Features] Request handler failed');
+				return withCorsHeaders(
+					new Response(
+						JSON.stringify({
+							code: 'SYNC_FEATURE_UNAVAILABLE',
+							message: 'Account feature service is temporarily unavailable. Please try again.',
+						}),
+						{
+							status: 503,
+							headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+						},
+					),
+					reqOrigin,
+				);
 			}
 		}
 

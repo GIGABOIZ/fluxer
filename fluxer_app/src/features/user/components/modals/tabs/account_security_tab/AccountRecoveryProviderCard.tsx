@@ -22,6 +22,7 @@ export const AccountRecoveryProviderCard = observer(() => {
 	const [config, setConfig] = useState<RecoveryConfigResponse | null>(null);
 	const [status, setStatus] = useState<RecoveryStatusResponse | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
 	const [currentPassword, setCurrentPassword] = useState('');
 	const [confirmReplace, setConfirmReplace] = useState(false);
 	const [acknowledgeOnlyMethod, setAcknowledgeOnlyMethod] = useState(false);
@@ -32,10 +33,24 @@ export const AccountRecoveryProviderCard = observer(() => {
 
 	const loadState = useCallback(async () => {
 		setLoading(true);
+		setLoadError(null);
 		try {
 			const [cfgRes, stRes] = await Promise.all([fetchRecoveryConfig(), fetchRecoveryStatus()]);
-			if (cfgRes.ok) setConfig(cfgRes.data);
-			if (stRes.ok) setStatus(stRes.data);
+			if (cfgRes.ok) {
+				setConfig(cfgRes.data);
+			}
+			if (stRes.ok) {
+				setStatus(stRes.data);
+			}
+			if (!cfgRes.ok && !stRes.ok) {
+				setLoadError(cfgRes.message || stRes.message || 'Could not load account recovery settings.');
+			} else if (!cfgRes.ok) {
+				setLoadError(cfgRes.message);
+			} else if (!stRes.ok) {
+				setLoadError(stRes.message);
+			}
+		} catch {
+			setLoadError('Could not load account recovery settings. Please try again.');
 		} finally {
 			setLoading(false);
 		}
@@ -141,6 +156,19 @@ export const AccountRecoveryProviderCard = observer(() => {
 				<div className={styles.notice}>Loading recovery provider settings…</div>
 			) : (
 				<>
+					{loadError && (
+						<div className={styles.notice} role="alert" data-flx="user.account-recovery-provider-card.load-error">
+							<div>{loadError}</div>
+							<button
+								type="button"
+								className={styles.providerBtn}
+								style={{marginTop: '0.5rem', height: '2rem'}}
+								onClick={() => void loadState()}
+							>
+								Retry
+							</button>
+						</div>
+					)}
 					{linked && (
 						<div className={styles.statusBox} data-flx="user.account-recovery-provider-card.linked-status">
 							<div className={styles.statusText}>

@@ -63,36 +63,53 @@ function getAuthHeaders(includeAuth = true): Record<string, string> {
 
 async function apiRequest<T>(
 	path: string,
-	options: RequestInit & {auth?: boolean} = {},
+	options: RequestInit & {auth?: boolean; timeoutMs?: number} = {},
 ): Promise<{ok: true; status: number; data: T} | {ok: false; status: number; code: string; message: string; data?: T}> {
-	const {auth = true, ...init} = options;
-	const res = await fetch(path, {
-		...init,
-		headers: {
-			...getAuthHeaders(auth),
-			...((init.headers as Record<string, string> | undefined) ?? {}),
-		},
-	});
-	let body: unknown = null;
+	const {auth = true, timeoutMs = 10_000, ...init} = options;
+	const controller = new AbortController();
+	const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 	try {
-		body = await res.json();
-	} catch {
-		body = null;
+		const res = await fetch(path, {
+			...init,
+			signal: init.signal ?? controller.signal,
+			headers: {
+				...getAuthHeaders(auth),
+				...((init.headers as Record<string, string> | undefined) ?? {}),
+			},
+		});
+		let body: unknown = null;
+		try {
+			body = await res.json();
+		} catch {
+			body = null;
+		}
+		if (res.ok) {
+			return {ok: true, status: res.status, data: body as T};
+		}
+		const errObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+		return {
+			ok: false,
+			status: res.status,
+			code: typeof errObj.code === 'string' ? errObj.code : `HTTP_${res.status}`,
+			message:
+				typeof errObj.message === 'string'
+					? errObj.message
+					: `Request failed (${res.status}). Please try again.`,
+			data: body as T | undefined,
+		};
+	} catch (err) {
+		const isAbort = err instanceof DOMException && err.name === 'AbortError';
+		return {
+			ok: false,
+			status: 0,
+			code: isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+			message: isAbort
+				? 'Request timed out while contacting the server. Click Retry to try again.'
+				: 'Network error while contacting the server. Please try again.',
+		};
+	} finally {
+		window.clearTimeout(timer);
 	}
-	if (res.ok) {
-		return {ok: true, status: res.status, data: body as T};
-	}
-	const errObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-	return {
-		ok: false,
-		status: res.status,
-		code: typeof errObj.code === 'string' ? errObj.code : `HTTP_${res.status}`,
-		message:
-			typeof errObj.message === 'string'
-				? errObj.message
-				: `Request failed (${res.status}). Please try again.`,
-		data: body as T | undefined,
-	};
 }
 
 export function getProviderDisplayName(provider: RecoveryProviderSlug): string {
