@@ -184,7 +184,11 @@ public class SyncNativePlugin extends Plugin {
                     height = current.getPhysicalHeight();
                     for (Display.Mode mode : display.getSupportedModes()) {
                         if (mode.getPhysicalWidth() == width && mode.getPhysicalHeight() == height) {
-                            supported.put(Math.round(mode.getRefreshRate() * 100f) / 100f);
+                            try {
+                                supported.put((double) Math.round(mode.getRefreshRate() * 100f) / 100d);
+                            } catch (org.json.JSONException ignored) {
+                                // Ignore non-finite display mode rate
+                            }
                         }
                     }
                 }
