@@ -835,6 +835,7 @@ html.reduced-motion *::after {
 }
 
 .syncRgbAvatarGlow {
+	border-radius: 50%;
 	box-shadow: 0 0 8px rgba(155, 92, 255, 0.48);
 	animation: syncRgbAvatarPulse 5s ease-in-out infinite;
 }
@@ -921,6 +922,7 @@ html.reduced-motion *::after {
 }
 
 .syncFounderAvatarGlow {
+	border-radius: 50%;
 	box-shadow: 0 0 10px rgba(255, 184, 0, 0.65);
 	animation: syncFounderPulseGlow 2.8s ease-in-out infinite;
 }

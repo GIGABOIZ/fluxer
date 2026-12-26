@@ -186,7 +186,32 @@ const CustomStatusSection = observer(({onOpenEditor}: CustomStatusSectionProps) 
 	const hasExistingStatus = Boolean(normalizedExisting);
 	const [isSaving, setIsSaving] = useState(false);
 	if (!hasExistingStatus || !normalizedExisting) {
-		return null;
+		return (
+			<div
+				className={styles.customStatusSection}
+				data-flx="user.status-change-bottom-sheet.custom-status-section.custom-status-section"
+			>
+				<div
+					className={styles.customStatusHeader}
+					data-flx="user.status-change-bottom-sheet.custom-status-section.custom-status-header"
+				>
+					<span
+						className={styles.customStatusTitle}
+						data-flx="user.status-change-bottom-sheet.custom-status-section.custom-status-title"
+					>
+						<Trans>Custom status</Trans>
+					</span>
+				</div>
+				<button
+					type="button"
+					className={styles.customStatusButton}
+					onClick={onOpenEditor}
+					data-flx="user.status-change-bottom-sheet.custom-status-section.custom-status-button.open-editor"
+				>
+					<Trans>Set a custom status</Trans>
+				</button>
+			</div>
+		);
 	}
 	const handleClear = async () => {
 		if (isSaving) return;

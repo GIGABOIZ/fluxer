@@ -49,6 +49,20 @@ export const DiscoveryEmptyState = observer(function DiscoveryEmptyState({onRetr
 	const failed = Discovery.error;
 	const resolveContent = (): DiscoveryEmptyStateContent => {
 		if (failed) {
+			if (Discovery.errorCode === 'FEATURE_TEMPORARILY_DISABLED' || Discovery.errorCode === 'DISCOVERY_DISABLED') {
+				return {
+					icon: WarningCircleIcon,
+					heading: 'Communities are temporarily unavailable',
+					description: 'Discovery is disabled on this server right now. Please try again later.',
+				};
+			}
+			if (Discovery.errorCode === 'RATE_LIMITED') {
+				return {
+					icon: WarningCircleIcon,
+					heading: 'Too many requests',
+					description: 'Please wait a few seconds, then try loading communities again.',
+				};
+			}
 			return {
 				icon: WarningCircleIcon,
 				heading: i18n._(COULD_NOT_LOAD_COMMUNITIES_DESCRIPTOR),

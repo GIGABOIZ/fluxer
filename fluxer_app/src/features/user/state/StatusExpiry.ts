@@ -13,6 +13,7 @@ class StatusExpiry {
 	private logger = new Logger('StatusExpiry');
 	activeUserId: string | null = null;
 	private timer: NodeJS.Timeout | null = null;
+	private customStatusTimer: NodeJS.Timeout | null = null;
 
 	constructor() {
 		makeAutoObservable(this);
@@ -33,6 +34,13 @@ class StatusExpiry {
 				() => {
 					this.scheduleTimer();
 				},
+			);
+			reaction(
+				() => UserSettings.customStatus?.expiresAt ?? null,
+				() => {
+					this.scheduleCustomStatusTimer();
+				},
+				{fireImmediately: true},
 			);
 		});
 	}
@@ -104,6 +112,49 @@ class StatusExpiry {
 	handleActiveUserChange(userId: string | null): void {
 		this.activeUserId = userId;
 		this.scheduleTimer();
+		this.scheduleCustomStatusTimer();
+	}
+
+	private scheduleCustomStatusTimer(): void {
+		if (this.customStatusTimer) {
+			clearTimeout(this.customStatusTimer);
+			this.customStatusTimer = null;
+		}
+		if (!this.activeUserId) {
+			return;
+		}
+		const expiresAtRaw = UserSettings.customStatus?.expiresAt;
+		if (!expiresAtRaw) {
+			return;
+		}
+		const expiresAt = Date.parse(expiresAtRaw);
+		if (!Number.isFinite(expiresAt)) {
+			return;
+		}
+		const delay = expiresAt - Date.now();
+		if (delay <= 0) {
+			void this.handleCustomStatusExpiry();
+			return;
+		}
+		const MAX_TIMEOUT_MS = 2_147_483_647;
+		this.customStatusTimer = setTimeout(
+			() => {
+				if (delay > MAX_TIMEOUT_MS) {
+					this.scheduleCustomStatusTimer();
+					return;
+				}
+				void this.handleCustomStatusExpiry();
+			},
+			Math.min(delay, MAX_TIMEOUT_MS),
+		);
+	}
+
+	private async handleCustomStatusExpiry(): Promise<void> {
+		try {
+			await UserSettingsCommands.update({customStatus: null});
+		} catch (error) {
+			this.logger.error('Failed to clear custom status after expiry:', error);
+		}
 	}
 
 	private scheduleTimer(): void {

@@ -18,6 +18,7 @@ import {
 	hasCustomStatusEmojiPreview,
 	useCustomStatusDraft,
 } from '@app/features/user/hooks/useCustomStatusDraft';
+import * as UserSettingsCommands from '@app/features/user/commands/UserSettingsCommands';
 import {normalizeCustomStatus} from '@app/features/user/state/CustomStatus';
 import Users from '@app/features/user/state/Users';
 import {
@@ -192,6 +193,19 @@ export const CustomStatusBottomSheet = observer(({isOpen, onClose}: CustomStatus
 							))}
 						</select>
 					</div>
+					{normalizedExisting && (
+						<Button
+							variant="secondary"
+							onClick={async () => {
+								await UserSettingsCommands.update({customStatus: null});
+								onClose();
+							}}
+							disabled={isSaving}
+							data-flx="user.custom-status-bottom-sheet.clear-button"
+						>
+							<Trans>Clear</Trans>
+						</Button>
+					)}
 					<Button
 						variant="primary"
 						onClick={handleSave}

@@ -16,6 +16,7 @@ class Discovery {
 	total = 0;
 	loading = false;
 	error = false;
+	errorCode: string | null = null;
 	query = '';
 	category: number | null = null;
 	language: string | null = null;
@@ -91,6 +92,8 @@ class Discovery {
 				this.total = result.total;
 				this.categoryCounts = result.categoryCounts;
 				this.loading = false;
+				this.error = false;
+				this.errorCode = null;
 			});
 		} catch (error) {
 			runInAction(() => {
@@ -99,6 +102,9 @@ class Discovery {
 				}
 				this.loading = false;
 				this.error = true;
+				const errObj = error as {code?: unknown; body?: {code?: unknown}; response?: {data?: {code?: unknown}}} | null;
+				const code = errObj?.code ?? errObj?.body?.code ?? errObj?.response?.data?.code;
+				this.errorCode = typeof code === 'string' ? code : null;
 				if (!isAbortError(error)) {
 					logger.warn('Failed to load discovery search results', {offset, limit, error});
 				}
@@ -157,6 +163,7 @@ class Discovery {
 		this.categoryCounts = null;
 		this.loading = false;
 		this.error = false;
+		this.errorCode = null;
 		this.query = '';
 		this.category = null;
 		this.language = null;

@@ -5,7 +5,11 @@ import Authentication from '@app/features/auth/state/Authentication';
 import Presence from '@app/features/presence/state/Presence';
 import Relationships from '@app/features/relationship/state/Relationships';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {modal} from '@app/features/ui/commands/ModalCommands';
+import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {openUserSettingsModal} from '@app/features/user/commands/UserSettingsModalCommands';
+import {CustomStatusBottomSheet} from '@app/features/user/components/modals/CustomStatusBottomSheet';
+import {CustomStatusModal} from '@app/features/user/components/modals/CustomStatusModal';
 import {getMutualGroupChannels} from '@app/features/user/components/modals/user_profile_modal/MutualItemsUtils';
 import type {ProfileTab} from '@app/features/user/components/modals/user_profile_modal/UserProfileModalShared';
 import styles from '@app/features/user/components/profile/ProfileHighlights.module.css';
@@ -34,6 +38,7 @@ import {
 	PencilSimpleIcon,
 	ShareNetworkIcon,
 	ShieldStarIcon,
+	SmileyIcon,
 	UsersIcon,
 	UsersThreeIcon,
 } from '@phosphor-icons/react';
@@ -120,6 +125,7 @@ export const ProfileHighlights: React.FC<ProfileHighlightsProps> = observer(
 	({user, profile, memberRolesCount = 0, onNavigateTab, compact = false}) => {
 		const {i18n} = useLingui();
 		const [copiedKey, setCopiedKey] = useState<string | null>(null);
+		const [statusSheetOpen, setStatusSheetOpen] = useState(false);
 		const copyTimerRef = useRef<number | null>(null);
 
 		useEffect(() => {
@@ -168,6 +174,14 @@ export const ProfileHighlights: React.FC<ProfileHighlightsProps> = observer(
 		const handleEditProfile = useCallback(() => {
 			ModalCommands.pop();
 			openUserSettingsModal();
+		}, []);
+
+		const handleEditStatus = useCallback(() => {
+			if (MobileLayout.isMobileLayout()) {
+				setStatusSheetOpen(true);
+				return;
+			}
+			ModalCommands.push(modal(() => <CustomStatusModal />));
 		}, []);
 
 		const isCurrentUser = user.id === Authentication.currentUserId;
@@ -227,46 +241,56 @@ export const ProfileHighlights: React.FC<ProfileHighlightsProps> = observer(
 
 		return (
 			<section className={styles.root} aria-label="Profile highlights">
-				{/* One-tap quick action bar */}
-				<div className={styles.actionsBar}>
+				{/* Unified Profile ID Action Bar */}
+				<div className={styles.actionsShell}>
 					{isCurrentUser && (
+						<div className={styles.selfActionsRow}>
+							<button type="button" className={styles.editProfileBtn} onClick={handleEditProfile}>
+								<PencilSimpleIcon size={14} weight="bold" />
+								<span>Edit Profile</span>
+							</button>
+							<button type="button" className={styles.statusBtn} onClick={handleEditStatus}>
+								<SmileyIcon size={14} weight="bold" />
+								<span>Set Status</span>
+							</button>
+						</div>
+					)}
+					<div className={styles.actionsBar} role="group" aria-label="Profile quick actions">
 						<button
 							type="button"
-							className={clsx(styles.actionChip, styles.actionChipPrimary)}
-							onClick={handleEditProfile}
+							className={clsx(styles.actionChip, copiedKey === 'tag' && styles.actionChipSuccess)}
+							data-sync-copied={copiedKey === 'tag' ? 'true' : undefined}
+							title={`Copy @${user.tag}`}
+							onClick={() => void handleCopy('tag', user.tag)}
 						>
-							<PencilSimpleIcon size={13} weight="bold" />
-							Edit Profile
+							{copiedKey === 'tag' ? <CheckIcon size={14} weight="bold" /> : <CopyIcon size={14} weight="bold" />}
+							<span className={styles.actionChipLabel}>{copiedKey === 'tag' ? 'Copied' : 'Username'}</span>
 						</button>
-					)}
-					<button
-						type="button"
-						className={clsx(styles.actionChip, copiedKey === 'tag' && styles.actionChipSuccess)}
-						onClick={() => void handleCopy('tag', user.tag)}
-					>
-						{copiedKey === 'tag' ? <CheckIcon size={13} weight="bold" /> : <CopyIcon size={13} weight="bold" />}
-						{copiedKey === 'tag' ? 'Copied!' : 'Copy Username'}
-					</button>
-					<button
-						type="button"
-						className={clsx(styles.actionChip, copiedKey === 'id' && styles.actionChipSuccess)}
-						onClick={() => void handleCopy('id', user.id)}
-					>
-						{copiedKey === 'id' ? <CheckIcon size={13} weight="bold" /> : <HashIcon size={13} weight="bold" />}
-						{copiedKey === 'id' ? 'ID Copied!' : 'Copy ID'}
-					</button>
-					<button
-						type="button"
-						className={clsx(styles.actionChip, copiedKey === 'share' && styles.actionChipSuccess)}
-						onClick={() => void handleShare()}
-					>
-						{copiedKey === 'share' ? (
-							<CheckIcon size={13} weight="bold" />
-						) : (
-							<ShareNetworkIcon size={13} weight="bold" />
-						)}
-						{copiedKey === 'share' ? 'Link Copied!' : 'Share'}
-					</button>
+						<button
+							type="button"
+							className={clsx(styles.actionChip, copiedKey === 'id' && styles.actionChipSuccess)}
+							data-sync-copied={copiedKey === 'id' ? 'true' : undefined}
+							title={`Copy ID ${user.id}`}
+							onClick={() => void handleCopy('id', user.id)}
+						>
+							{copiedKey === 'id' ? <CheckIcon size={14} weight="bold" /> : <HashIcon size={14} weight="bold" />}
+							<span className={styles.actionChipLabel}>{copiedKey === 'id' ? 'Copied' : 'Copy ID'}</span>
+						</button>
+						<button
+							type="button"
+							className={clsx(styles.actionChip, copiedKey === 'share' && styles.actionChipSuccess)}
+							data-sync-copied={copiedKey === 'share' ? 'true' : undefined}
+							title="Share profile link"
+							onClick={() => void handleShare()}
+						>
+							{copiedKey === 'share' ? (
+								<CheckIcon size={14} weight="bold" />
+							) : (
+								<ShareNetworkIcon size={14} weight="bold" />
+							)}
+							<span className={styles.actionChipLabel}>{copiedKey === 'share' ? 'Copied' : 'Share'}</span>
+						</button>
+					</div>
 				</div>
 
 				{/* Official SYNC distinction highlight cards */}
@@ -441,6 +465,9 @@ export const ProfileHighlights: React.FC<ProfileHighlightsProps> = observer(
 							))}
 						</div>
 					</div>
+				)}
+				{isCurrentUser && (
+					<CustomStatusBottomSheet isOpen={statusSheetOpen} onClose={() => setStatusSheetOpen(false)} />
 				)}
 			</section>
 		);

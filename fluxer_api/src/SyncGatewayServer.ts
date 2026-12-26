@@ -27,6 +27,30 @@ import {GatewayCloseCodes, GatewayErrorCodes, GatewayOpcodes} from '@fluxer/cons
 import {AccessToken} from 'livekit-server-sdk';
 import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
+function sanitizeCustomStatusPayload(raw: unknown): Record<string, unknown> | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const obj = raw as Record<string, unknown>;
+	const expiresAt = typeof obj.expires_at === 'string' && obj.expires_at.length > 0 ? obj.expires_at : null;
+	if (expiresAt !== null) {
+		const ts = Date.parse(expiresAt);
+		if (!Number.isFinite(ts) || ts <= Date.now()) {
+			return null;
+		}
+	}
+	const text = typeof obj.text === 'string' ? obj.text.trim().slice(0, 128) : null;
+	const emojiId = typeof obj.emoji_id === 'string' && obj.emoji_id.length > 0 ? obj.emoji_id : null;
+	const emojiName = typeof obj.emoji_name === 'string' && obj.emoji_name.length > 0 ? obj.emoji_name.slice(0, 64) : null;
+	const emojiAnimated = typeof obj.emoji_animated === 'boolean' ? obj.emoji_animated : undefined;
+	if (!text && !emojiId && !emojiName) return null;
+	const out: Record<string, unknown> = {};
+	if (text) out.text = text;
+	if (emojiId) out.emoji_id = emojiId;
+	if (emojiName) out.emoji_name = emojiName;
+	if (emojiAnimated !== undefined) out.emoji_animated = emojiAnimated;
+	if (expiresAt) out.expires_at = expiresAt;
+	return out;
+}
+
 interface SocketState {
 	send: (payload: Record<string, unknown>) => void;
 	close: (code: number, reason: string) => void;
@@ -349,7 +373,9 @@ async function establishSessionBinding(
 		| null
 		| undefined;
 	const initialStatus = initialPresenceData?.status || userSettings?.status || 'online';
-	const initialCustomStatus = initialPresenceData?.custom_status ?? userSettings?.custom_status ?? null;
+	const initialCustomStatus = sanitizeCustomStatusPayload(
+		initialPresenceData?.custom_status ?? userSettings?.custom_status ?? null,
+	);
 	const initialAfk = Boolean(initialPresenceData?.afk);
 
 	runtime.bus.setPresence({
@@ -978,7 +1004,7 @@ async function dispatchGatewayClientOp(
 			if (!state.userId) return false;
 			const status = typeof d.status === 'string' ? d.status : 'online';
 			const afk = Boolean(d.afk);
-			const customStatus = d.custom_status ?? null;
+			const customStatus = sanitizeCustomStatusPayload(d.custom_status);
 			runtime.bus.setPresence({
 				userId: state.userId,
 				status,

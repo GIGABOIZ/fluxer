@@ -23,6 +23,7 @@ import {
 	hasCustomStatusEmojiPreview,
 	useCustomStatusDraft,
 } from '@app/features/user/hooks/useCustomStatusDraft';
+import * as UserSettingsCommands from '@app/features/user/commands/UserSettingsCommands';
 import {type CustomStatus, normalizeCustomStatus} from '@app/features/user/state/CustomStatus';
 import UserSettings from '@app/features/user/state/UserSettings';
 import Users from '@app/features/user/state/Users';
@@ -327,6 +328,20 @@ export const CustomStatusModal = observer(() => {
 						data-flx="user.custom-status-modal.custom-status-expiration.expiration-change"
 					/>
 				</div>
+				{initialStatus && (
+					<Button
+						variant="secondary"
+						onClick={async () => {
+							await UserSettingsCommands.update({customStatus: null});
+							ModalCommands.pop();
+						}}
+						disabled={isSaving}
+						fitContainer
+						data-flx="user.custom-status-modal.button.clear"
+					>
+						<Trans>Clear status</Trans>
+					</Button>
+				)}
 				<Button
 					variant="primary"
 					onClick={handleSave}

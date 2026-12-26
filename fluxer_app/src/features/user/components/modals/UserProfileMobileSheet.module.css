@@ -76,6 +76,7 @@
 
 .avatarBorder {
 	border: 0.25rem solid var(--background-primary);
+	border-radius: 624.9375rem;
 	background-color: var(--background-primary);
 	width: fit-content;
 }

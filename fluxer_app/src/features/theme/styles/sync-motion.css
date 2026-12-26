@@ -1,0 +1,433 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* ==========================================================================
+   SYNC Motion Design System — Tokens & 60+ GPU-Composited Micro-Interactions
+   Rules: transform/opacity first, 120–250ms, no continuous idle churn,
+          120–144Hz friendly, respects prefers-reduced-motion & .reduced-motion.
+   ========================================================================== */
+
+:root {
+	--sync-dur-instant: 90ms;
+	--sync-dur-fast: 140ms;
+	--sync-dur-base: 190ms;
+	--sync-dur-slow: 260ms;
+	--sync-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--sync-ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+	--sync-ease-pop: cubic-bezier(0.34, 1.38, 0.64, 1);
+	--sync-accent: #ffe600;
+	--sync-accent-soft: rgba(255, 230, 0, 0.14);
+}
+
+/* ---- Keyframes (short, one-shot or explicitly scoped) ---- */
+@keyframes syncFadeSlideUp {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 6px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes syncFadeScaleIn {
+	from {
+		opacity: 0;
+		transform: scale(0.965);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes syncPopIn {
+	0% {
+		opacity: 0.5;
+		transform: scale(0.88);
+	}
+	65% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes syncMenuIn {
+	from {
+		opacity: 0;
+		transform: translate3d(0, -4px, 0) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes syncToastIn {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 12px, 0) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes syncToastOut {
+	from {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: translate3d(0, 8px, 0) scale(0.96);
+	}
+}
+
+@keyframes syncErrorShake {
+	0%,
+	100% {
+		transform: translate3d(0, 0, 0);
+	}
+	22% {
+		transform: translate3d(-4px, 0, 0);
+	}
+	44% {
+		transform: translate3d(4px, 0, 0);
+	}
+	66% {
+		transform: translate3d(-2px, 0, 0);
+	}
+	84% {
+		transform: translate3d(2px, 0, 0);
+	}
+}
+
+@keyframes syncShimmer {
+	0% {
+		transform: translate3d(-100%, 0, 0);
+	}
+	100% {
+		transform: translate3d(100%, 0, 0);
+	}
+}
+
+@keyframes syncSpin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes syncSuccessPulse {
+	0% {
+		transform: scale(0.94);
+	}
+	55% {
+		transform: scale(1.04);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+@keyframes syncStatusDotPulse {
+	0%,
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	50% {
+		transform: scale(1.18);
+		opacity: 0.85;
+	}
+}
+
+/* ---- A. Buttons (1–10) ---- */
+html:not(.reduced-motion) button:not(:disabled),
+html:not(.reduced-motion) [role='button']:not([aria-disabled='true']) {
+	transition:
+		transform var(--sync-dur-fast) var(--sync-ease-out),
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		color var(--sync-dur-fast) var(--sync-ease-snappy),
+		opacity var(--sync-dur-fast) var(--sync-ease-snappy),
+		border-color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+html:not(.reduced-motion) button:disabled,
+html:not(.reduced-motion) [role='button'][aria-disabled='true'] {
+	transition: opacity var(--sync-dur-base) var(--sync-ease-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) button:not(:disabled):hover svg {
+		transition: transform var(--sync-dur-fast) var(--sync-ease-pop);
+	}
+}
+
+html:not(.reduced-motion) button:not(:disabled):active,
+html:not(.reduced-motion) [role='button']:not([aria-disabled='true']):active {
+	transform: scale(0.965);
+}
+
+.syncBtnPrimary:hover:not(:disabled) {
+	box-shadow: 0 0 0 3px var(--sync-accent-soft);
+}
+
+.syncBtnSuccess,
+[data-sync-copied='true'] {
+	animation: syncSuccessPulse var(--sync-dur-base) var(--sync-ease-pop);
+}
+
+/* ---- B. Sidebar & Navigation (11–20) ---- */
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) [data-flx*='guild-list-item']:hover img,
+	html:not(.reduced-motion) [data-flx*='guild-icon']:hover {
+		transform: scale(1.06);
+		transition: transform var(--sync-dur-fast) var(--sync-ease-pop);
+	}
+}
+
+html:not(.reduced-motion) [data-flx*='channel-item'],
+html:not(.reduced-motion) [data-flx*='dm-list-item'],
+html:not(.reduced-motion) [class*='channelRow'],
+html:not(.reduced-motion) [class*='dmItem'] {
+	transition:
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		color var(--sync-dur-fast) var(--sync-ease-snappy),
+		transform var(--sync-dur-fast) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [class*='tooltip']:not([data-state='closed']),
+html:not(.reduced-motion) [role='tooltip'] {
+	animation: syncFadeScaleIn var(--sync-dur-instant) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [class*='unreadBadge'],
+html:not(.reduced-motion) [class*='mentionBadge'],
+html:not(.reduced-motion) [class*='numberBadge'] {
+	animation: syncPopIn var(--sync-dur-base) var(--sync-ease-pop);
+}
+
+html:not(.reduced-motion) [data-flx*='category-header'] svg,
+html:not(.reduced-motion) [class*='categoryCaret'] {
+	transition: transform var(--sync-dur-base) var(--sync-ease-out);
+}
+
+/* ---- C. Chat Interactions (21–30) ---- */
+html:not(.reduced-motion) [class*='messageWrapper'],
+html:not(.reduced-motion) [class*='messageContainer'] {
+	transition: background-color var(--sync-dur-instant) var(--sync-ease-snappy);
+}
+
+html:not(.reduced-motion) [class*='messageActionBar'],
+html:not(.reduced-motion) [class*='buttonContainer'] > [class*='buttons'] {
+	animation: syncFadeScaleIn var(--sync-dur-instant) var(--sync-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) [class*='reaction']:hover {
+		transform: translate3d(0, -1px, 0) scale(1.04);
+	}
+}
+
+html:not(.reduced-motion) [class*='reaction']:active {
+	transform: scale(0.93);
+}
+
+html:not(.reduced-motion) [class*='reactionSelected'],
+html:not(.reduced-motion) [class*='reaction'][aria-pressed='true'] {
+	animation: syncPopIn var(--sync-dur-base) var(--sync-ease-pop);
+}
+
+html:not(.reduced-motion) [class*='mention'] {
+	transition:
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+html:not(.reduced-motion) [class*='attachmentItem'],
+html:not(.reduced-motion) [class*='embedWrapper'] {
+	animation: syncFadeSlideUp var(--sync-dur-base) var(--sync-ease-out);
+}
+
+/* ---- D. Profile & Avatar (31–40) ---- */
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) [class*='avatarWrapper']:hover img,
+	html:not(.reduced-motion) [class*='profileAvatar']:hover img {
+		transform: scale(1.04);
+		transition: transform var(--sync-dur-base) var(--sync-ease-out);
+	}
+}
+
+html:not(.reduced-motion) [data-flx*='user-profile-modal.profile-body'],
+html:not(.reduced-motion) [data-flx*='user-profile-popout'] {
+	animation: syncFadeScaleIn var(--sync-dur-base) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [data-flx*='user-profile-modal.render-active-tab-content'] > * {
+	animation: syncFadeSlideUp var(--sync-dur-fast) var(--sync-ease-out);
+}
+
+/* ---- E. Modals, Menus & Dropdowns (41–50) ---- */
+html:not(.reduced-motion) dialog[open],
+html:not(.reduced-motion) [role='dialog']:not([class*='layerFullscreen']):not([class*='bottomSheet']) {
+	animation: syncFadeScaleIn var(--sync-dur-base) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [role='menu'],
+html:not(.reduced-motion) [role='listbox'] {
+	animation: syncMenuIn var(--sync-dur-fast) var(--sync-ease-out);
+	transform-origin: top center;
+}
+
+html:not(.reduced-motion) [role='menuitem'],
+html:not(.reduced-motion) [role='option'] {
+	transition:
+		background-color var(--sync-dur-instant) var(--sync-ease-snappy),
+		color var(--sync-dur-instant) var(--sync-ease-snappy),
+		transform var(--sync-dur-instant) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [role='switch'] span,
+html:not(.reduced-motion) [role='switch']::before {
+	transition: transform var(--sync-dur-fast) var(--sync-ease-pop);
+}
+
+html:not(.reduced-motion) [role='checkbox'],
+html:not(.reduced-motion) [role='radio'] {
+	transition:
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		border-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		transform var(--sync-dur-fast) var(--sync-ease-pop);
+}
+
+html:not(.reduced-motion) [role='checkbox'][aria-checked='true'] svg,
+html:not(.reduced-motion) [role='radio'][aria-checked='true'] > * {
+	animation: syncPopIn var(--sync-dur-fast) var(--sync-ease-pop);
+}
+
+html:not(.reduced-motion) input[type='search'],
+html:not(.reduced-motion) [class*='searchBar'],
+html:not(.reduced-motion) [class*='searchInput'] {
+	transition:
+		border-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+/* ---- F. Community Discovery (51–57) ---- */
+html:not(.reduced-motion) [data-flx*='discovery-guild-card'],
+html:not(.reduced-motion) [class*='guildCard'] {
+	transition:
+		transform var(--sync-dur-base) var(--sync-ease-out),
+		border-color var(--sync-dur-fast) var(--sync-ease-snappy),
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) [data-flx*='discovery-guild-card']:hover,
+	html:not(.reduced-motion) [class*='guildCard']:hover {
+		transform: translate3d(0, -3px, 0);
+	}
+}
+
+html:not(.reduced-motion) [data-flx*='discovery-empty-state'],
+html:not(.reduced-motion) [class*='emptyState'] {
+	animation: syncFadeSlideUp var(--sync-dur-base) var(--sync-ease-out);
+}
+
+/* ---- G. Notifications & System Feedback (58–65) ---- */
+html:not(.reduced-motion) [data-flx*='toast']:not([data-exiting='true']),
+html:not(.reduced-motion) [class*='toastItem'] {
+	animation: syncToastIn var(--sync-dur-base) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [data-exiting='true'] {
+	animation: syncToastOut var(--sync-dur-fast) var(--sync-ease-snappy) forwards;
+}
+
+.syncErrorShake {
+	animation: syncErrorShake 320ms var(--sync-ease-snappy);
+}
+
+/* ---- H. Reusable Utilities & General UI (66–75) ---- */
+.syncAnimateEnter {
+	animation: syncFadeSlideUp var(--sync-dur-base) var(--sync-ease-out);
+}
+
+.syncAnimatePop {
+	animation: syncPopIn var(--sync-dur-base) var(--sync-ease-pop);
+}
+
+.syncSpin {
+	animation: syncSpin 850ms linear infinite;
+}
+
+.syncPulseDot {
+	animation: syncStatusDotPulse 1.9s ease-in-out infinite;
+}
+
+.syncSkeletonShimmer {
+	position: relative;
+	overflow: hidden;
+}
+
+.syncSkeletonShimmer::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+	transform: translate3d(-100%, 0, 0);
+	animation: syncShimmer 1.4s ease-in-out infinite;
+}
+
+html:not(.reduced-motion) [class*='scrollToBottom'],
+html:not(.reduced-motion) [class*='jumpToPresent'] {
+	animation: syncFadeSlideUp var(--sync-dur-fast) var(--sync-ease-out);
+}
+
+html:not(.reduced-motion) [class*='mobileFab'] {
+	transition:
+		transform var(--sync-dur-fast) var(--sync-ease-pop),
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	html:not(.reduced-motion) [class*='mobileFab']:hover {
+		transform: translate3d(0, -2px, 0) scale(1.05);
+	}
+}
+
+html:not(.reduced-motion) [class*='mobileFab']:active {
+	transform: scale(0.94);
+}
+
+html:not(.reduced-motion) [role='tab'] {
+	transition:
+		color var(--sync-dur-fast) var(--sync-ease-snappy),
+		background-color var(--sync-dur-fast) var(--sync-ease-snappy);
+}
+
+/* ---- Reduced Motion Accessibility Safety ---- */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+html.reduced-motion .syncSkeletonShimmer::after,
+html.reduced-motion .syncSpin,
+html.reduced-motion .syncPulseDot {
+	animation: none;
+}

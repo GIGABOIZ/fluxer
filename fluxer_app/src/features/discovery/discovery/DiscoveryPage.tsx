@@ -173,6 +173,9 @@ export const DiscoveryPage = observer(function DiscoveryPage() {
 		scrollResultsToTop();
 	}, [scrollResultsToTop]);
 	const handleRetry = useCallback(() => {
+		if (Discovery.categoriesError) {
+			void Discovery.loadCategories();
+		}
 		void Discovery.search({offset: 0, limit: PAGE_SIZE});
 	}, []);
 	useSkeletonLayoutReport(() => {

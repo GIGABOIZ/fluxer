@@ -16,6 +16,7 @@ import '@app/features/theme/styles/generated/color-system.css';
 import '@app/features/theme/styles/generated/message-layout.css';
 import '@app/features/theme/styles/preflight.css';
 import '@app/features/theme/styles/custom-themes.css';
+import '@app/features/theme/styles/sync-motion.css';
 import {resolveDomainMigrationSide} from '@app/features/app/domain_migration/DomainMigrationCore';
 import {installRuntimeConfigEffects} from '@app/features/app/state/RuntimeConfigEffects';
 import {captureAccountHandoffFromLocation} from '@app/features/auth/state/AccountHandoffCapture';

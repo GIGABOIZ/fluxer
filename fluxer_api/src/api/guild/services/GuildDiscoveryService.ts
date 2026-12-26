@@ -404,7 +404,7 @@ export class GuildDiscoveryService {
 		category_counts: Array<DiscoveryCategoryCount>;
 	}> {
 		if (!this.guildSearchService) {
-			throw new FeatureTemporarilyDisabledError();
+			return this.searchDiscoverableFromDatabase(params);
 		}
 		const language =
 			params.primaryLanguage && isValidDiscoveryLanguage(params.primaryLanguage) ? params.primaryLanguage : undefined;
@@ -463,6 +463,119 @@ export class GuildDiscoveryService {
 				Logger.warn(
 					{error: error instanceof Error ? error.message : String(error)},
 					'[discovery] Failed to fetch fresh guild counts from gateway, using stale values',
+				);
+			}
+		}
+		return {guilds, total, category_counts: categoryCounts};
+	}
+
+	private async searchDiscoverableFromDatabase(params: {
+		query?: string;
+		categoryId?: number;
+		primaryLanguage?: string;
+		tag?: string;
+		sortBy?: string;
+		limit: number;
+		offset: number;
+	}): Promise<{
+		guilds: Array<DiscoveryGuildResult>;
+		total: number;
+		category_counts: Array<DiscoveryCategoryCount>;
+	}> {
+		const language =
+			params.primaryLanguage && isValidDiscoveryLanguage(params.primaryLanguage) ? params.primaryLanguage : undefined;
+		const tag = params.tag && params.tag.trim().length > 0 ? normalizeDiscoveryTag(params.tag) : undefined;
+		const rawQuery = (params.query ?? '').trim().toLowerCase();
+		const rows = await this.discoveryRepository.listFullByStatus(DiscoveryApplicationStatus.APPROVED);
+		if (rows.length === 0) {
+			return {guilds: [], total: 0, category_counts: []};
+		}
+		const guildEntries = await Promise.all(
+			rows.map(async (row) => ({row, guild: await this.guildRepository.findUnique(row.guild_id)})),
+		);
+		const matchingAll = guildEntries.filter(({row, guild}) => {
+			if (!guild) return false;
+			if (!guild.features.has(GuildFeatures.DISCOVERABLE)) return false;
+			if (guild.nsfw) return false;
+			if (language && (row.primary_language ?? '') !== language) return false;
+			if (tag) {
+				const normalizedTags = (row.custom_tags ?? []).map((t) => normalizeDiscoveryTag(t));
+				if (!normalizedTags.includes(tag)) return false;
+			}
+			if (rawQuery.length > 0) {
+				const hayName = (guild.name ?? '').toLowerCase();
+				const hayDesc = (row.description ?? guild.description ?? '').toLowerCase();
+				const hayTags = (row.custom_tags ?? []).join(' ').toLowerCase();
+				if (!hayName.includes(rawQuery) && !hayDesc.includes(rawQuery) && !hayTags.includes(rawQuery)) {
+					return false;
+				}
+			}
+			return true;
+		});
+		const categoryCountMap: Record<string, number> = {};
+		for (const {row} of matchingAll) {
+			const key = String(row.category_type ?? 0);
+			categoryCountMap[key] = (categoryCountMap[key] ?? 0) + 1;
+		}
+		const categoryCounts = toDiscoveryCategoryCounts(categoryCountMap);
+		const filtered =
+			params.categoryId !== undefined
+				? matchingAll.filter(({row}) => (row.category_type ?? 0) === params.categoryId)
+				: matchingAll;
+		const scoreMatch = (name: string, desc: string): number => {
+			if (rawQuery.length === 0) return 0;
+			const lowerName = name.toLowerCase();
+			if (lowerName === rawQuery) return 4;
+			if (lowerName.startsWith(rawQuery)) return 3;
+			if (lowerName.includes(rawQuery)) return 2;
+			if (desc.toLowerCase().includes(rawQuery)) return 1;
+			return 0;
+		};
+		const sorted = [...filtered].sort((a, b) => {
+			if (params.sortBy === 'relevance' && rawQuery.length > 0) {
+				const sa = scoreMatch(a.guild!.name, a.row.description ?? a.guild!.description ?? '');
+				const sb = scoreMatch(b.guild!.name, b.row.description ?? b.guild!.description ?? '');
+				if (sb !== sa) return sb - sa;
+			}
+			const ma = a.guild!.memberCount ?? 0;
+			const mb = b.guild!.memberCount ?? 0;
+			if (mb !== ma) return mb - ma;
+			return a.guild!.id < b.guild!.id ? -1 : a.guild!.id > b.guild!.id ? 1 : 0;
+		});
+		const total = sorted.length;
+		const page = sorted.slice(params.offset, params.offset + params.limit);
+		const guilds: Array<DiscoveryGuildResult> = page.map(({row, guild}) => ({
+			id: guild!.id.toString(),
+			name: guild!.name,
+			icon: guild!.iconHash ?? null,
+			banner: guild!.bannerHash ?? null,
+			description: row.description ?? guild!.description ?? null,
+			category_type: row.category_type ?? 0,
+			primary_language: row.primary_language ?? null,
+			custom_tags: row.custom_tags ?? [],
+			member_count: guild!.memberCount ?? 0,
+			online_count: 0,
+			features: Array.from(guild!.features),
+			badge_ids: [],
+			verification_level: getEffectiveGuildVerificationLevel(guild!.verificationLevel, true),
+		}));
+		if (guilds.length > 0) {
+			try {
+				const guildIds = guilds.map((g) => BigInt(g.id) as GuildID);
+				const freshCounts = await this.gatewayService.getDiscoveryGuildCounts(guildIds);
+				for (const guild of guilds) {
+					const counts = freshCounts.get(BigInt(guild.id) as GuildID);
+					if (counts) {
+						if (counts.memberCount > 0) {
+							guild.member_count = counts.memberCount;
+						}
+						guild.online_count = counts.onlineCount;
+					}
+				}
+			} catch (error) {
+				Logger.warn(
+					{error: error instanceof Error ? error.message : String(error)},
+					'[discovery] Failed to fetch fresh guild counts from gateway, using stored values',
 				);
 			}
 		}

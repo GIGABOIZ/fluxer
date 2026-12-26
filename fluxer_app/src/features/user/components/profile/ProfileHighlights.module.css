@@ -8,29 +8,106 @@
 	min-width: 0;
 }
 
-/* Quick Action Chips Bar */
-.actionsBar {
+/* Unified Profile ID Action Bar (Copy Username / Copy ID / Share) */
+.actionsShell {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	flex-direction: column;
 	gap: 0.45rem;
+	width: 100%;
+}
+
+.selfActionsRow {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.45rem;
+	width: 100%;
+}
+
+.editProfileBtn,
+.statusBtn {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	width: 100%;
+	height: 2.375rem;
+	padding: 0 0.75rem;
+	border-radius: 0.7rem;
+	font-size: 0.8125rem;
+	font-weight: 800;
+	line-height: 1;
+	cursor: pointer;
+	box-sizing: border-box;
+	white-space: nowrap;
+	transition:
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 140ms ease,
+		border-color 140ms ease;
+}
+
+.editProfileBtn {
+	border: 1px solid #ffe600;
+	background: #ffe600;
+	color: #050507;
+}
+
+.editProfileBtn:hover {
+	background: #fff054;
+	transform: translate3d(0, -1px, 0);
+}
+
+.statusBtn {
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 95%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 92%, #000000);
+	color: var(--text-primary);
+}
+
+.statusBtn:hover {
+	border-color: rgba(255, 230, 0, 0.55);
+	color: #ffe600;
+	transform: translate3d(0, -1px, 0);
+}
+
+.editProfileBtn:active,
+.statusBtn:active {
+	transform: scale(0.97);
+}
+
+.actionsBar {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: stretch;
+	width: 100%;
+	padding: 0.25rem;
+	gap: 0.25rem;
+	border-radius: 0.75rem;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 85%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 92%, #000000);
+	box-sizing: border-box;
 }
 
 .actionChip {
 	appearance: none;
 	display: inline-flex;
 	align-items: center;
-	gap: 0.35rem;
-	padding: 0.38rem 0.7rem;
-	border-radius: 999px;
-	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 90%, transparent);
-	background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+	justify-content: center;
+	gap: 0.38rem;
+	min-width: 0;
+	height: 2.25rem;
+	padding: 0 0.5rem;
+	border-radius: 0.55rem;
+	border: 1px solid transparent;
+	background: transparent;
 	color: var(--text-primary);
 	font-size: 0.75rem;
-	font-weight: 600;
+	font-weight: 700;
 	line-height: 1;
 	cursor: pointer;
 	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	box-sizing: border-box;
 	transition:
 		transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
 		background-color 140ms ease,
@@ -39,9 +116,9 @@
 }
 
 .actionChip:hover {
-	border-color: #ffe600;
-	background: color-mix(in srgb, #ffe600 12%, var(--background-secondary));
-	transform: translateY(-1px);
+	border-color: rgba(255, 230, 0, 0.45);
+	background: rgba(255, 230, 0, 0.12);
+	color: #ffe600;
 }
 
 .actionChip:active {
@@ -49,9 +126,23 @@
 }
 
 .actionChipSuccess {
-	border-color: #22c55e;
+	border-color: rgba(34, 197, 94, 0.55);
 	color: #22c55e;
-	background: color-mix(in srgb, #22c55e 12%, var(--background-secondary));
+	background: rgba(34, 197, 94, 0.14);
+}
+
+.actionChipLabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+	.actionChip {
+		font-size: 0.7rem;
+		padding: 0 0.35rem;
+		gap: 0.28rem;
+	}
 }
 
 .actionChipPrimary {
@@ -59,11 +150,6 @@
 	background: #ffe600;
 	color: #050507;
 	font-weight: 800;
-}
-
-.actionChipPrimary:hover {
-	background: #fff054;
-	color: #050507;
 }
 
 /* SYNC Distinction Showcase */
