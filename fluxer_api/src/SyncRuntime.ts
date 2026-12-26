@@ -15,6 +15,7 @@ import {
 	insertCustomBadgeIfMissing,
 	writeCustomBadgePositionRow,
 } from '@app/api/instance/custom_badges/CustomBadgeRepository';
+import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
 import {
 	DEFAULT_SYNC_TIER_LIMITS,
 	FOUNDER_BADGE_ID,
@@ -296,7 +297,15 @@ function isPrivateObjectKey(key: string): boolean {
 		}
 
 		let resolved: {buffer?: Buffer; redirectUrl?: string; contentType: string; etag?: string} | null = null;
-		if (typeof storageService.resolveMediaBuffer === 'function') {
+		const catalogBadge = getSyncBadgeByAssetPath(rawPath);
+		if (catalogBadge) {
+			resolved = {
+				buffer: Buffer.from(catalogBadge.svg, 'utf8'),
+				contentType: 'image/svg+xml',
+				etag: `"sync-badge-${catalogBadge.slug}-v3"`,
+			};
+		}
+		if (!resolved && typeof storageService.resolveMediaBuffer === 'function') {
 			resolved = await storageService.resolveMediaBuffer(rawPath);
 		}
 		if (!resolved) {
@@ -328,17 +337,6 @@ function isPrivateObjectKey(key: string): boolean {
 				} catch {
 					// Try next bucket
 				}
-			}
-		}
-
-		if (!resolved) {
-			const catalogBadge = getSyncBadgeByAssetPath(rawPath);
-			if (catalogBadge) {
-				resolved = {
-					buffer: Buffer.from(catalogBadge.svg, 'utf8'),
-					contentType: 'image/svg+xml',
-					etag: `"sync-badge-${catalogBadge.slug}-v2"`,
-				};
 			}
 		}
 
@@ -684,6 +682,19 @@ export class SyncRuntime {
 		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
 			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
 			return withCorsHeaders(adminRes, reqOrigin);
+		}
+
+		if (
+			reqUrl.pathname.startsWith('/api/v1/sync/users/') ||
+			reqUrl.pathname.startsWith('/api/v1/sync/recovery/')
+		) {
+			const featureRes = await handleSyncAccountFeaturesRequest(request, reqUrl, this.app);
+			if (featureRes) {
+				if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+					await this.flushPersistence();
+				}
+				return withCorsHeaders(featureRes, reqOrigin);
+			}
 		}
 
 		const gatewayHttpResponse = await handleSyncGatewayHttpRequest(request, this);

@@ -27,6 +27,7 @@ import {
 } from '@app/features/relationship/utils/RelationshipMessageDescriptors';
 import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
 import {getUserAccentColor} from '@app/features/theme/utils/AccentColorUtils';
+import {UserLikeButton} from '@app/features/user/components/UserLikeButton';
 import {BottomSheet} from '@app/features/ui/bottom_sheet/BottomSheet';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
@@ -645,6 +646,15 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 														data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.custom-status-text"
 													/>
 												</div>
+												{!user.bot && (
+													<div style={{marginTop: '0.45rem'}}>
+														<UserLikeButton
+															userId={user.id}
+															compact={true}
+															data-flx="user.user-profile-mobile-sheet.permanent-like"
+														/>
+													</div>
+												)}
 											</div>
 											{isCurrentUser ? (
 												showEditProfile && (

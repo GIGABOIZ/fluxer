@@ -45,9 +45,30 @@ const DEFAULT_SETTINGS = {
 	launchOnStartup: false,
 	notificationsEnabled: true,
 	soundEnabled: true,
+	zoomFactor: 1.0,
 	windowBounds: {width: 1280, height: 800},
 	maximized: false,
 };
+
+function clampZoom(value) {
+	const n = Number(value);
+	if (!Number.isFinite(n)) return 1.0;
+	return Math.round(Math.max(0.5, Math.min(2.5, n)) * 100) / 100;
+}
+
+function applyZoom(nextFactor) {
+	const clamped = clampZoom(nextFactor);
+	settings.zoomFactor = clamped;
+	saveSettings();
+	if (mainWindow && !mainWindow.isDestroyed()) {
+		try {
+			mainWindow.webContents.setZoomFactor(clamped);
+		} catch {
+			// Ignore transient load error
+		}
+	}
+	return clamped;
+}
 
 let mainWindow = null;
 let splashWindow = null;
@@ -376,6 +397,19 @@ function buildTrayMenu() {
 		},
 		{type: 'separator'},
 		{
+			label: 'Zoom In (Ctrl++)',
+			click: () => applyZoom(clampZoom(settings.zoomFactor) + 0.1),
+		},
+		{
+			label: 'Zoom Out (Ctrl+-)',
+			click: () => applyZoom(clampZoom(settings.zoomFactor) - 0.1),
+		},
+		{
+			label: 'Reset Zoom (Ctrl+0)',
+			click: () => applyZoom(1.0),
+		},
+		{type: 'separator'},
+		{
 			label: 'Quit SYNC',
 			click: () => {
 				isQuitting = true;
@@ -401,6 +435,18 @@ function createTray() {
 
 function createMainWindow() {
 	const syncSession = session.fromPartition('persist:sync');
+
+	// Strip "Electron/x.y.z" from User-Agent so upstream web checks expecting window.electron
+	// do not falsely show "Your installation is corrupted" inside standalone SYNC Desktop.
+	try {
+		const cleanUa = syncSession
+			.getUserAgent()
+			.replace(/\s*Electron\/[^\s]+/gi, '')
+			.replace(/\s*SYNC\/[^\s]+/gi, '');
+		syncSession.setUserAgent(`${cleanUa.trim()} SYNCDesktop/${app.getVersion()}`);
+	} catch {
+		// Best-effort UA cleanup
+	}
 
 	// Preconnect TLS sockets so app.synchat.cv starts streaming immediately
 	try {
@@ -460,6 +506,33 @@ function createMainWindow() {
 			backgroundThrottling: true,
 		},
 	});
+
+	mainWindow.webContents.on('did-finish-load', () => {
+		try {
+			mainWindow.webContents.setZoomFactor(clampZoom(settings.zoomFactor));
+		} catch {
+			// Ignore
+		}
+	});
+
+	// Keyboard zoom shortcuts: Ctrl + (+ / =), Ctrl + -, Ctrl + 0 (also numpad)
+	mainWindow.webContents.on('before-input-event', (event, input) => {
+		if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+		const k = input.key;
+		if (k === '+' || k === '=' || k === 'Add') {
+			event.preventDefault();
+			applyZoom(clampZoom(settings.zoomFactor) + 0.1);
+		} else if (k === '-' || k === '_' || k === 'Subtract') {
+			event.preventDefault();
+			applyZoom(clampZoom(settings.zoomFactor) - 0.1);
+		} else if (k === '0') {
+			event.preventDefault();
+			applyZoom(1.0);
+		}
+	});
+
+	// Enable pinch / Ctrl+wheel zoom range cleanly
+	mainWindow.webContents.setVisualZoomLevelLimits(1, 3).catch(() => {});
 
 	mainWindow.webContents.on('dom-ready', () => {
 		updateSplashStatus('Loading interface…');
@@ -575,6 +648,9 @@ if (!gotLock) {
 
 		ipcMain.handle('sync:get-settings', () => ({...settings}));
 		ipcMain.handle('sync:get-display-info', () => getRealDisplayInfo());
+		ipcMain.handle('sync:step-zoom', (_e, delta) => applyZoom(clampZoom(settings.zoomFactor) + (Number(delta) || 0)));
+		ipcMain.handle('sync:set-zoom', (_e, factor) => applyZoom(factor));
+		ipcMain.handle('sync:get-zoom', () => clampZoom(settings.zoomFactor));
 		ipcMain.on('sync:call-state', (_e, payload) => {
 			const active = Boolean(payload && payload.active);
 			const muted = Boolean(payload && payload.muted);

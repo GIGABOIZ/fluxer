@@ -1,0 +1,153 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 1200;
+	background: rgba(0, 0, 0, 0.78);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1rem;
+}
+
+.panel {
+	width: 100%;
+	max-width: 440px;
+	border-radius: 0.9rem;
+	border: 1px solid rgba(255, 230, 0, 0.45);
+	background: #0a0a0d;
+	color: #ffffff;
+	padding: 1.25rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.9rem;
+	box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+.top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.title {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 900;
+	color: #ffe600;
+}
+
+.closeBtn {
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	background: transparent;
+	color: #d4d4d8;
+	border-radius: 0.45rem;
+	width: 2rem;
+	height: 2rem;
+	cursor: pointer;
+}
+
+.desc {
+	margin: 0;
+	font-size: 0.8125rem;
+	line-height: 1.45;
+	color: #a1a1aa;
+}
+
+.label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	font-size: 0.78rem;
+	font-weight: 700;
+	color: #e4e4e7;
+}
+
+.input {
+	height: 2.5rem;
+	border-radius: 0.55rem;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	background: #050507;
+	color: #ffffff;
+	padding: 0 0.75rem;
+	font-size: 0.875rem;
+}
+
+.input:focus {
+	outline: none;
+	border-color: #ffe600;
+}
+
+.primaryBtn {
+	height: 2.5rem;
+	border: none;
+	border-radius: 0.55rem;
+	background: #ffe600;
+	color: #000000;
+	font-size: 0.85rem;
+	font-weight: 900;
+	cursor: pointer;
+}
+
+.primaryBtn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.providerList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.providerBtn {
+	height: 2.5rem;
+	border-radius: 0.55rem;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	background: #141418;
+	color: #ffffff;
+	font-size: 0.85rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.providerBtn:hover:not(:disabled) {
+	border-color: #ffe600;
+	background: rgba(255, 230, 0, 0.12);
+}
+
+.providerBtn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.kitBox {
+	border-radius: 0.6rem;
+	border: 1px solid rgba(255, 230, 0, 0.5);
+	background: rgba(255, 230, 0, 0.08);
+	padding: 0.85rem;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 0.875rem;
+	font-weight: 700;
+	color: #ffe600;
+	word-break: break-all;
+	text-align: center;
+}
+
+.error {
+	font-size: 0.8rem;
+	color: #fca5a5;
+	font-weight: 600;
+}
+
+.notice {
+	border-radius: 0.55rem;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	background: rgba(255, 255, 255, 0.04);
+	padding: 0.65rem 0.8rem;
+	font-size: 0.78rem;
+	color: #d4d4d8;
+	line-height: 1.4;
+}

@@ -50,6 +50,10 @@
 /release/windows/*.blockmap
 /release/windows/win-unpacked/
 /release/android/*.apk
+/release/android/*.aab
+/sync_android/android/
+/sync_android/node_modules/
+/sync_android/dist-artifacts/
 
 
 **/.idea/

@@ -5,6 +5,7 @@ import * as OAuth2AuthorizationCommands from '@app/features/auth/commands/OAuth2
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {AuthorizedAppsManagementModal} from '@app/features/user/components/modals/tabs/account_security_tab/AccountManagementModals';
+import {AccountRecoveryProviderCard} from '@app/features/user/components/modals/tabs/account_security_tab/AccountRecoveryProviderCard';
 import {AccountTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/AccountTab';
 import {DangerZoneTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/DangerZoneTab';
 import {SecurityTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/SecurityTab';
@@ -107,6 +108,9 @@ export const AccountSecuritySections: React.FC<AccountSecuritySectionsProps> = o
 						onManageLinkedDevices={openLinkedDevicesModal}
 						data-flx="user.account-security-sections.security-tab-content"
 					/>
+					<div style={{marginTop: '1rem'}}>
+						<AccountRecoveryProviderCard />
+					</div>
 				</SettingsSection>
 				<SettingsSection
 					id="danger_zone"

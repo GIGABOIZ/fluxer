@@ -27,6 +27,7 @@ import * as PopoutCommands from '@app/features/ui/commands/PopoutCommands';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
 import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {openProfileBadgeSettings} from '@app/features/user/commands/UserSettingsModalCommands';
+import {UserLikeButton} from '@app/features/user/components/UserLikeButton';
 import {LimitedProfileNotice} from '@app/features/user/components/popouts/LimitedProfileNotice';
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
 import {UserProfileDataWarning} from '@app/features/user/components/popouts/UserProfileDataWarning';
@@ -319,6 +320,11 @@ export const UserProfilePopout: React.FC<UserProfilePopoutProps> = observer(
 					}
 					data-flx="user.user-profile-popout.profile-card-user-info"
 				/>
+				{!isWebhook && !user.bot && (
+					<div style={{marginTop: '0.35rem'}}>
+						<UserLikeButton userId={user.id} compact={true} data-flx="user.user-profile-popout.permanent-like" />
+					</div>
+				)}
 				{!isWebhook && presenceCustomStatus && (
 					<div className={styles.profileCustomStatus} data-flx="user.user-profile-popout.profile-custom-status">
 						<CustomStatusDisplay

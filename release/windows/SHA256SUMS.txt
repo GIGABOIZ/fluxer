@@ -1,1 +1,1 @@
-c1cff4bca4f8f9f542cfec0dc3798b7281d47de065b6e43cf724316ad5af8e6e  SYNC-Setup-1.0.0.exe
+cf290076a30df53af7eae92c8d0689cf60c974f81586e14ef19f8ff4d671c095  SYNC-Setup-1.0.0.exe

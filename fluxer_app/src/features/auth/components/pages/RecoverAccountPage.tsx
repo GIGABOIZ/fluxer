@@ -4,6 +4,7 @@ import {Routes} from '@app/app/Routes';
 import type {RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
 import {usesUsernameSignIn} from '@app/features/app/utils/AccountIdentityFeatures';
 import * as AuthenticationCommands from '@app/features/auth/commands/AuthenticationCommands';
+import {ProviderRecoveryModal} from '@app/features/auth/components/modals/ProviderRecoveryModal';
 import {openRecoveryKitModal} from '@app/features/auth/components/modals/RecoveryKitModal';
 import styles from '@app/features/auth/components/pages/RecoverAccountPage.module.css';
 import FormField from '@app/features/auth/flow/AuthFormField';
@@ -118,6 +119,7 @@ export const RecoverAccountForm = observer(function RecoverAccountForm({
 	const confirmPasswordId = useId();
 	const [mfaChallenge, setMfaChallenge] = useState<MfaChallenge | null>(null);
 	const [pendingKit, setPendingKit] = useState<PendingRecoveryKit | null>(null);
+	const [showProviderRecovery, setShowProviderRecovery] = useState(false);
 	useReportStepTitle(
 		onStepTitleChange,
 		i18n._(mfaChallenge ? TWO_FACTOR_AUTHENTICATION_DESCRIPTOR : RECOVER_ACCOUNT_DESCRIPTOR),
@@ -282,10 +284,20 @@ export const RecoverAccountForm = observer(function RecoverAccountForm({
 			</form>
 			<div className={styles.footer} data-flx="auth.recover-account-page.footer">
 				<p className={styles.hint} data-flx="auth.recover-account-page.no-kit-hint">
-					<Trans>No recovery kit? Ask an admin of this instance for a password reset link.</Trans>
+					<Trans>No recovery kit? Use a linked recovery provider or ask an admin for a password reset link.</Trans>
 				</p>
+				<button
+					type="button"
+					onClick={() => setShowProviderRecovery(true)}
+					className={styles.link}
+					style={{background: 'none', border: 0, padding: 0, cursor: 'pointer', color: '#FFE600', fontWeight: 700}}
+					data-flx="auth.recover-account-page.forgot-recovery-code"
+				>
+					Forgot Recovery Code?
+				</button>
 				{footerLink}
 			</div>
+			{showProviderRecovery && <ProviderRecoveryModal onClose={() => setShowProviderRecovery(false)} />}
 		</>
 	);
 });

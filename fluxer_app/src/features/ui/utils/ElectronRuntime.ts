@@ -15,6 +15,8 @@ export function isElectron(): boolean {
 
 export function hasUnavailableElectronNativeContext(): boolean {
 	if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+	// Standalone SYNC Desktop exposes window.syncDesktop rather than upstream window.electron
+	if ((window as {syncDesktop?: {isDesktop?: boolean}}).syncDesktop?.isDesktop) return false;
 	return (
 		(
 			window as {

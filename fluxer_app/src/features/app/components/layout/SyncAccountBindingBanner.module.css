@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.banner {
+	position: fixed;
+	bottom: 1rem;
+	right: 1rem;
+	z-index: 950;
+	width: min(390px, calc(100vw - 2rem));
+	border-radius: 0.85rem;
+	border: 1px solid rgba(255, 230, 0, 0.52);
+	background: rgba(10, 10, 13, 0.96);
+	backdrop-filter: blur(12px);
+	color: #ffffff;
+	padding: 0.95rem 1rem;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+	display: flex;
+	flex-direction: column;
+	gap: 0.65rem;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.title {
+	margin: 0;
+	font-size: 0.9rem;
+	font-weight: 900;
+	color: #ffe600;
+}
+
+.body {
+	margin: 0;
+	font-size: 0.8rem;
+	line-height: 1.45;
+	color: #d4d4d8;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+}
+
+.bindBtn {
+	flex: 1;
+	height: 2.15rem;
+	border: none;
+	border-radius: 0.5rem;
+	background: #ffe600;
+	color: #000000;
+	font-size: 0.8rem;
+	font-weight: 900;
+	cursor: pointer;
+}
+
+.dismissBtn {
+	height: 2.15rem;
+	padding: 0 0.85rem;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: #e4e4e7;
+	font-size: 0.78rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+@media (max-width: 640px) {
+	.banner {
+		bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+		right: 0.75rem;
+		left: 0.75rem;
+		width: auto;
+	}
+}

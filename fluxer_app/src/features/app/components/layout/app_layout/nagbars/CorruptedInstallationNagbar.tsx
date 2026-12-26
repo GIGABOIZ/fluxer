@@ -20,6 +20,10 @@ const DOWNLOAD_THE_APP_DESCRIPTOR = msg({
 });
 export const CorruptedInstallationNagbar = observer(({isMobile}: {isMobile: boolean}) => {
 	const {i18n} = useLingui();
+	// Standalone SYNC Desktop exposes window.syncDesktop rather than upstream window.electron
+	if (typeof window !== 'undefined' && (window as unknown as {syncDesktop?: {isDesktop?: boolean}}).syncDesktop?.isDesktop) {
+		return null;
+	}
 	const handleDownload = () => {
 		void openExternalUrl(DESKTOP_DOWNLOAD_URL);
 	};

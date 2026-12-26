@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {RuntimeConfigSnapshot} from '@app/features/app/state/InstanceSnapshotStore';
+import {ProviderRecoveryModal} from '@app/features/auth/components/modals/ProviderRecoveryModal';
 import {FORGOT_YOUR_PASSWORD_DESCRIPTOR} from '@app/features/auth/AuthMessageDescriptors';
 import styles from '@app/features/auth/components/pages/ForgotPasswordPage.module.css';
 import FormField from '@app/features/auth/flow/AuthFormField';
@@ -12,7 +13,7 @@ import {Button} from '@app/features/ui/button/Button';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
-import type {ReactNode} from 'react';
+import {type ReactNode, useState} from 'react';
 
 const CHECK_YOUR_EMAIL_DESCRIPTOR = msg({
 	message: 'Check your email',
@@ -35,6 +36,7 @@ export const ForgotPasswordForm = observer(function ForgotPasswordForm({
 	onStepTitleChange = null,
 }: ForgotPasswordFormProps) {
 	const {i18n} = useLingui();
+	const [showProviderRecovery, setShowProviderRecovery] = useState(false);
 	const {form, emailId, isSent} = useForgotPasswordForm(instanceTargetFromSnapshot(runtimeSnapshot));
 	const title = i18n._(isSent ? CHECK_YOUR_EMAIL_DESCRIPTOR : FORGOT_YOUR_PASSWORD_DESCRIPTOR);
 	useReportStepTitle(onStepTitleChange, title);
@@ -94,6 +96,26 @@ export const ForgotPasswordForm = observer(function ForgotPasswordForm({
 					<Trans>Send reset link</Trans>
 				</Button>
 			</form>
+			<div style={{marginTop: '0.75rem', textAlign: 'center'}}>
+				<button
+					type="button"
+					onClick={() => setShowProviderRecovery(true)}
+					style={{
+						background: 'none',
+						border: 0,
+						padding: 0,
+						color: '#FFE600',
+						fontSize: '0.82rem',
+						fontWeight: 700,
+						cursor: 'pointer',
+						textDecoration: 'underline',
+					}}
+					data-flx="auth.forgot-password-page.forgot-recovery-code"
+				>
+					Forgot Recovery Code?
+				</button>
+			</div>
+			{showProviderRecovery && <ProviderRecoveryModal onClose={() => setShowProviderRecovery(false)} />}
 			{formFooter}
 		</>
 	);

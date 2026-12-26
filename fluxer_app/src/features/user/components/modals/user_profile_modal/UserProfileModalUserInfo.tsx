@@ -11,6 +11,7 @@ import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfi
 import {UserProfileDataWarning} from '@app/features/user/components/popouts/UserProfileDataWarning';
 import {useAutoplayExpandedProfileAnimations} from '@app/features/user/hooks/useAutoplayExpandedProfileAnimations';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {UserLikeButton} from '@app/features/user/components/UserLikeButton';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
 import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {canEditOwnProfileBadges} from '@app/features/user/utils/ProfileEditAccess';
@@ -111,6 +112,11 @@ export const UserInfo: React.FC<UserInfoProps> = observer(({user, profile, guild
 							data-flx="user.user-profile-modal.user-info.custom-status-display"
 						/>
 					</div>
+					{!user.bot && (
+						<div style={{marginTop: '0.45rem'}}>
+							<UserLikeButton userId={user.id} data-flx="user.user-profile-modal.user-info.permanent-like" />
+						</div>
+					)}
 				</div>
 			</div>
 		</div>

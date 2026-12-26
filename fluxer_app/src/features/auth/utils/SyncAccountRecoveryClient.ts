@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import SessionManager from '@app/features/platform/state/AuthSession';
+
+export type RecoveryProviderSlug = 'google' | 'microsoft' | 'apple';
+
+export interface FirebasePublicConfig {
+	projectId: string;
+	authDomain: string;
+	apiKey: string;
+}
+
+export interface RecoveryConfigResponse {
+	configured: boolean;
+	providers: Array<RecoveryProviderSlug>;
+	missing_config: Array<string>;
+	firebase: FirebasePublicConfig | null;
+}
+
+export interface LinkedProviderSummary {
+	provider: RecoveryProviderSlug;
+	email_masked: string | null;
+	email_verified?: boolean;
+	linked_at: string;
+}
+
+export interface RecoveryStatusResponse {
+	configured: boolean;
+	missing_config: Array<string>;
+	providers: Array<RecoveryProviderSlug>;
+	linked_provider: LinkedProviderSummary | null;
+	has_recovery_kit: boolean;
+	reminder_eligible: boolean;
+	reminder_dismissed: boolean;
+}
+
+export interface ReminderStateResponse {
+	eligible: boolean;
+	dismissed: boolean;
+	has_linked_provider: boolean;
+	rollout_cutoff_iso: string;
+}
+
+export interface AccountLikesSummary {
+	user_id: string;
+	count: number;
+	liked_by_me: boolean;
+}
+
+function getAuthHeaders(includeAuth = true): Record<string, string> {
+	const headers: Record<string, string> = {
+		'Content-Type': 'application/json',
+		Accept: 'application/json',
+	};
+	if (includeAuth) {
+		const token = SessionManager.token;
+		if (token) {
+			headers.Authorization = `Bearer ${token}`;
+		}
+	}
+	return headers;
+}
+
+async function apiRequest<T>(
+	path: string,
+	options: RequestInit & {auth?: boolean} = {},
+): Promise<{ok: true; status: number; data: T} | {ok: false; status: number; code: string; message: string; data?: T}> {
+	const {auth = true, ...init} = options;
+	const res = await fetch(path, {
+		...init,
+		headers: {
+			...getAuthHeaders(auth),
+			...((init.headers as Record<string, string> | undefined) ?? {}),
+		},
+	});
+	let body: unknown = null;
+	try {
+		body = await res.json();
+	} catch {
+		body = null;
+	}
+	if (res.ok) {
+		return {ok: true, status: res.status, data: body as T};
+	}
+	const errObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+	return {
+		ok: false,
+		status: res.status,
+		code: typeof errObj.code === 'string' ? errObj.code : `HTTP_${res.status}`,
+		message:
+			typeof errObj.message === 'string'
+				? errObj.message
+				: `Request failed (${res.status}). Please try again.`,
+		data: body as T | undefined,
+	};
+}
+
+export function getProviderDisplayName(provider: RecoveryProviderSlug): string {
+	if (provider === 'google') return 'Google';
+	if (provider === 'microsoft') return 'Microsoft';
+	return 'Apple';
+}
+
+export async function fetchAccountLikes(userId: string): Promise<AccountLikesSummary | null> {
+	const res = await apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
+		method: 'GET',
+		auth: true,
+	});
+	return res.ok ? res.data : null;
+}
+
+export async function submitPermanentAccountLike(userId: string) {
+	return apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
+		method: 'POST',
+		auth: true,
+	});
+}
+
+export async function fetchRecoveryConfig() {
+	return apiRequest<RecoveryConfigResponse>('/api/v1/sync/recovery/config', {
+		method: 'GET',
+		auth: false,
+	});
+}
+
+export async function fetchRecoveryStatus() {
+	return apiRequest<RecoveryStatusResponse>('/api/v1/sync/recovery/status', {
+		method: 'GET',
+		auth: true,
+	});
+}
+
+export async function fetchBindingReminderState() {
+	return apiRequest<ReminderStateResponse>('/api/v1/sync/recovery/reminder', {
+		method: 'GET',
+		auth: true,
+	});
+}
+
+export async function dismissBindingReminder() {
+	return apiRequest<{dismissed: true}>('/api/v1/sync/recovery/reminder/dismiss', {
+		method: 'POST',
+		auth: true,
+	});
+}
+
+export async function linkRecoveryProviderRequest(payload: {
+	id_token: string;
+	current_password: string;
+	confirm_replace: boolean;
+}) {
+	return apiRequest<{
+		ok: true;
+		replaced: boolean;
+		linked_provider: LinkedProviderSummary;
+		email_notice_sent: boolean;
+	}>('/api/v1/sync/recovery/link', {
+		method: 'POST',
+		auth: true,
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function unlinkRecoveryProviderRequest(payload: {
+	current_password: string;
+	confirm_unlink: boolean;
+	acknowledge_only_method: boolean;
+}) {
+	return apiRequest<{
+		ok: true;
+		unlinked_provider: RecoveryProviderSlug;
+		email_notice_sent: boolean;
+	}>('/api/v1/sync/recovery/unlink', {
+		method: 'POST',
+		auth: true,
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function startForgotRecoveryRequest(login: string) {
+	return apiRequest<{
+		ok: true;
+		transaction_id: string;
+		expires_in: number;
+		providers: Array<RecoveryProviderSlug>;
+		message: string;
+	}>('/api/v1/sync/recovery/forgot/start', {
+		method: 'POST',
+		auth: false,
+		body: JSON.stringify({login}),
+	});
+}
+
+export async function verifyForgotRecoveryRequest(payload: {transaction_id: string; id_token: string}) {
+	return apiRequest<{
+		ok: true;
+		reset_token: string;
+		expires_in: number;
+		provider: RecoveryProviderSlug;
+	}>('/api/v1/sync/recovery/forgot/verify', {
+		method: 'POST',
+		auth: false,
+		body: JSON.stringify(payload),
+	});
+}
+
+export async function completeForgotRecoveryRequest(payload: {
+	transaction_id: string;
+	reset_token: string;
+	new_password: string;
+}) {
+	return apiRequest<{
+		ok: true;
+		user_id: string;
+		username: string;
+		recovery_key: string;
+		created_at: string;
+		sessions_revoked: number;
+		email_notice_sent: boolean;
+	}>('/api/v1/sync/recovery/forgot/complete', {
+		method: 'POST',
+		auth: false,
+		body: JSON.stringify(payload),
+	});
+}
+
+const FIREBASE_SDK_VERSION = '11.6.1';
+
+/**
+ * Authenticates the user with an official Firebase OAuth popup strictly for recovery binding/verification.
+ * Uses a dedicated secondary Firebase app name so it never interferes with normal SYNC sessions.
+ */
+export async function authenticateWithFirebaseProvider(
+	provider: RecoveryProviderSlug,
+	firebaseConfig: FirebasePublicConfig,
+): Promise<string> {
+	const appModule = (await import(
+		/* webpackIgnore: true */
+		`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`
+	)) as {
+		initializeApp: (cfg: Record<string, string>, name?: string) => unknown;
+		getApps: () => Array<{name: string}>;
+	};
+	const authModule = (await import(
+		/* webpackIgnore: true */
+		`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-auth.js`
+	)) as {
+		getAuth: (app: unknown) => unknown;
+		GoogleAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
+		OAuthProvider: new (id: string) => {setCustomParameters: (p: Record<string, string>) => void};
+		signInWithPopup: (auth: unknown, prov: unknown) => Promise<{user: {getIdToken: (force?: boolean) => Promise<string>}}>;
+		signOut: (auth: unknown) => Promise<void>;
+	};
+
+	const appName = 'sync-recovery-binding';
+	const existing = appModule.getApps().find((a) => a.name === appName);
+	const app =
+		existing ??
+		appModule.initializeApp(
+			{
+				apiKey: firebaseConfig.apiKey,
+				authDomain: firebaseConfig.authDomain,
+				projectId: firebaseConfig.projectId,
+			},
+			appName,
+		);
+	const auth = authModule.getAuth(app);
+	let prov: unknown;
+	if (provider === 'google') {
+		const g = new authModule.GoogleAuthProvider();
+		g.setCustomParameters({prompt: 'select_account'});
+		prov = g;
+	} else if (provider === 'microsoft') {
+		const m = new authModule.OAuthProvider('microsoft.com');
+		m.setCustomParameters({prompt: 'select_account'});
+		prov = m;
+	} else {
+		prov = new authModule.OAuthProvider('apple.com');
+	}
+
+	const credential = await authModule.signInWithPopup(auth, prov);
+	const idToken = await credential.user.getIdToken(true);
+	// Sign out of the ephemeral recovery popup session immediately; SYNC keeps its own session.
+	await authModule.signOut(auth).catch(() => undefined);
+	return idToken;
+}
