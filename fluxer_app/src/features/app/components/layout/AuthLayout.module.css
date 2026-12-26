@@ -27,23 +27,24 @@
 	inset: 0;
 	display: flex;
 	background: #f7f7f2;
-	overflow: hidden;
+	overflow-x: hidden;
+	overflow-y: auto;
 }
 
 .container {
 	position: relative;
-	min-height: 100dvh;
-	height: 100dvh;
+	min-height: 100vh;
+	min-height: 100svh;
 	width: 100%;
 	background-color: #f7f7f2;
+	overflow-x: hidden;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
 }
 
-:global(.auth-page),
-:global(.auth-page *) {
-	user-select: none;
-	-webkit-user-select: none;
-	-moz-user-select: none;
-	-ms-user-select: none;
+:global(.auth-page) {
+	user-select: text;
+	-webkit-user-select: text;
 }
 
 :global(.auth-page) input,
@@ -178,19 +179,21 @@
 }
 
 .card {
-	--auth-card-padding: clamp(2rem, 4vw, 3.5rem);
+	--auth-card-padding: clamp(1.75rem, 4vw, 3.25rem);
 	position: relative;
 	margin: 0;
 	display: flex;
 	flex-direction: column;
-	min-height: 100dvh;
+	min-height: 100vh;
+	min-height: 100svh;
 	width: 100%;
 	max-width: none;
 	border: none;
 	border-radius: 0;
 	background: #ffffff;
 	color: #000000;
-	overflow: hidden;
+	box-sizing: border-box;
+	overflow-x: hidden;
 }
 
 .cardStandard {
@@ -215,20 +218,25 @@
 	align-items: center;
 	width: 100%;
 	min-width: 0;
-	min-height: 100dvh;
-	flex: 1 1 45%;
-	padding: clamp(2rem, 5vw, 4rem) clamp(1.75rem, 4vw, 3.5rem) 1.5rem;
+	min-height: 100vh;
+	min-height: 100svh;
+	flex: 1 1 auto;
+	padding: clamp(1.5rem, 4vw, 3.25rem) clamp(1.25rem, 4vw, 3rem) 1.75rem;
 	background: #ffffff;
 	color: #000000;
 	overflow-y: auto;
+	overflow-x: hidden;
+	-webkit-overflow-scrolling: touch;
 }
 
 .formInnerColumn {
 	width: 100%;
-	max-width: 28rem;
+	max-width: 26.5rem;
 	margin: auto 0;
 	display: flex;
 	flex-direction: column;
+	box-sizing: border-box;
+	padding: 0.5rem 0;
 }
 
 .authFooter {
@@ -268,15 +276,18 @@
 	.cardSplit {
 		flex-direction: row;
 		max-width: none;
-		min-height: 100dvh;
-		height: 100dvh;
+		min-height: 100vh;
+		min-height: 100svh;
+		height: auto;
+		align-items: stretch;
 	}
 
 	.cardSplit .formSide {
 		flex: 0 0 45%;
 		width: 45%;
-		height: 100dvh;
-		max-height: 100dvh;
+		max-width: 45%;
+		min-height: 100vh;
+		min-height: 100svh;
 		overflow-y: auto;
 	}
 }
@@ -334,6 +345,17 @@
 	height: 100%;
 	background-color: #f7f7f2;
 	color: #000000;
+	color-scheme: light;
+	--text-primary: #000000;
+	--text-secondary: #222222;
+	--text-tertiary: #444444;
+	--text-link: #000000;
+	--background-primary: #ffffff;
+	--background-secondary: #f7f7f2;
+	--background-tertiary: #eeeee6;
+	--background-modifier-accent: rgba(0, 0, 0, 0.14);
+	--focus-primary: #ffe600;
+	--focus-ring-color: #ffe600;
 }
 
 /* ==========================================================================
@@ -427,15 +449,20 @@
 	box-shadow: 1px 1px 0 #000000 !important;
 }
 
-:global(html.auth-page) input,
+:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']),
 :global(html.auth-page) select,
 :global(html.auth-page) textarea {
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	box-sizing: border-box !important;
 	background: #ffffff !important;
 	color: #000000 !important;
-	border: 2.5px solid #000000 !important;
+	border: 2px solid #000000 !important;
 	border-radius: 0.625rem !important;
 	color-scheme: light !important;
 	box-shadow: none !important;
+	outline: none !important;
+	font-size: 1rem !important;
 }
 
 :global(html.auth-page) input::placeholder,
@@ -443,11 +470,29 @@
 	color: #666666 !important;
 }
 
-:global(html.auth-page) input:focus,
+:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):focus,
 :global(html.auth-page) select:focus,
 :global(html.auth-page) textarea:focus {
 	outline: none !important;
-	box-shadow: 3px 3px 0 #00e5ff !important;
+	border-color: #000000 !important;
+	box-shadow: 0 0 0 3px #ffe600 !important;
+}
+
+:global(html.auth-page) a {
+	color: #111111;
+	font-weight: 700;
+}
+
+:global(html.auth-page) flx-auth-card,
+:global(html.auth-page) flx-auth-card-surface,
+:global(html.auth-page) flx-auth-card-form-side,
+:global(html.auth-page) flx-auth-card-brand {
+	box-sizing: border-box;
+}
+
+:global(html.auth-page) h1 {
+	color: #000000 !important;
+	line-height: 1.12;
 }
 
 :global(html.auth-page) label {
@@ -458,7 +503,7 @@
 
 :global(html.auth-page) button:focus-visible,
 :global(html.auth-page) a:focus-visible {
-	outline: 3px solid #00e5ff !important;
+	outline: 3px solid #ffe600 !important;
 	outline-offset: 2px !important;
 }
 
@@ -466,16 +511,16 @@
 	@keyframes authFormEnter {
 		from {
 			opacity: 0;
-			transform: translateY(10px);
+			transform: translateY(8px);
 		}
 		to {
 			opacity: 1;
-			transform: translateY(0);
+			transform: none;
 		}
 	}
 
 	.formInnerColumn {
-		animation: authFormEnter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: authFormEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 	}
 }
 

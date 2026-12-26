@@ -35,6 +35,7 @@ export interface ProfileContentProps {
 	userNote: string | null;
 	autoFocusNote?: boolean;
 	noteRef?: React.RefObject<HTMLTextAreaElement | null>;
+	onNavigateTab?: (tab: ProfileTab) => void;
 }
 
 export interface ProfileMediaHeaderProps {

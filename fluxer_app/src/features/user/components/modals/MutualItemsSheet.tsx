@@ -20,6 +20,8 @@ import type {Profile} from '@app/features/user/models/Profile';
 import {User} from '@app/features/user/models/User';
 import UserProfileMobile from '@app/features/user/state/UserProfileMobile';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {MUTUAL_FRIENDS_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {UserPartial} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -125,8 +127,20 @@ const MutualFriendsList: React.FC<{profile: Profile; onClose: () => void}> = obs
 							data-flx="user.mutual-items-sheet.mutual-friends-list.status-aware-avatar"
 						/>
 						<div className={styles.itemInfo} data-flx="user.mutual-items-sheet.mutual-friends-list.item-info">
-							<span className={styles.itemName} data-flx="user.mutual-items-sheet.mutual-friends-list.item-name">
-								{NicknameUtils.getNickname(friendRecord, profile.guildId ?? null)}
+							<span className={`${styles.itemName} syncNameWithBadge`} data-flx="user.mutual-items-sheet.mutual-friends-list.item-name">
+								<span
+									className={
+										isSyncFounderUser(friendRecord)
+											? 'syncFounderUsername'
+											: isSyncRgbDecoratedUser(friendRecord)
+												? 'syncRgbUsername'
+												: undefined
+									}
+								>
+									{NicknameUtils.getNickname(friendRecord, profile.guildId ?? null)}
+								</span>
+								{isSyncFounderUser(friendRecord) && <SyncFounderBadge size={14} />}
+								{isSyncRgbDecoratedUser(friendRecord) && <SyncVerifiedBadge size={13} />}
 							</span>
 							<span className={styles.itemDetail} data-flx="user.mutual-items-sheet.mutual-friends-list.item-detail">
 								{NicknameUtils.formatTagForStreamerMode(friendRecord.tag)}

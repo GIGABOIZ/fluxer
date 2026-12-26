@@ -1,0 +1,310 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.root {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	width: 100%;
+	min-width: 0;
+}
+
+/* Quick Action Chips Bar */
+.actionsBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.actionChip {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.38rem 0.7rem;
+	border-radius: 999px;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 90%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+	color: var(--text-primary);
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+.actionChip:hover {
+	border-color: #ffe600;
+	background: color-mix(in srgb, #ffe600 12%, var(--background-secondary));
+	transform: translateY(-1px);
+}
+
+.actionChip:active {
+	transform: scale(0.96);
+}
+
+.actionChipSuccess {
+	border-color: #22c55e;
+	color: #22c55e;
+	background: color-mix(in srgb, #22c55e 12%, var(--background-secondary));
+}
+
+.actionChipPrimary {
+	border-color: #ffe600;
+	background: #ffe600;
+	color: #050507;
+	font-weight: 800;
+}
+
+.actionChipPrimary:hover {
+	background: #fff054;
+	color: #050507;
+}
+
+/* SYNC Distinction Showcase */
+.distinctionsList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.distinctionCard {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	padding: 0.6rem 0.75rem;
+	border-radius: 0.75rem;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 70%, transparent);
+	background: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--background-secondary) 92%, transparent),
+		color-mix(in srgb, var(--background-tertiary) 72%, transparent)
+	);
+}
+
+.distinctionFounder {
+	border-color: rgba(255, 212, 0, 0.55);
+	background: linear-gradient(135deg, rgba(255, 200, 0, 0.14), rgba(255, 81, 0, 0.08));
+}
+
+.distinctionVerified {
+	border-color: rgba(0, 149, 246, 0.45);
+	background: linear-gradient(135deg, rgba(0, 149, 246, 0.14), rgba(155, 92, 255, 0.08));
+}
+
+.distinctionPartner {
+	border-color: rgba(168, 255, 0, 0.45);
+	background: linear-gradient(135deg, rgba(168, 255, 0, 0.12), rgba(0, 229, 255, 0.06));
+}
+
+.distinctionIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 0.55rem;
+	flex-shrink: 0;
+	background: rgba(0, 0, 0, 0.25);
+}
+
+.distinctionText {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	min-width: 0;
+}
+
+.distinctionTitle {
+	font-size: 0.8125rem;
+	font-weight: 800;
+	color: var(--text-primary);
+	line-height: 1.2;
+}
+
+.distinctionSub {
+	font-size: 0.72rem;
+	color: var(--text-tertiary);
+	line-height: 1.25;
+}
+
+/* Bento Stats Grid */
+.statsGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.5rem;
+}
+
+.statTile {
+	appearance: none;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.22rem;
+	padding: 0.625rem 0.75rem;
+	border-radius: 0.75rem;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 75%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 82%, transparent);
+	text-align: start;
+	min-width: 0;
+	box-sizing: border-box;
+	transition:
+		transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 140ms ease,
+		background-color 140ms ease;
+}
+
+.statTileInteractive {
+	cursor: pointer;
+}
+
+.statTileInteractive:hover {
+	border-color: #ffe600;
+	background: color-mix(in srgb, #ffe600 8%, var(--background-secondary));
+	transform: translateY(-1px);
+}
+
+.statLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.65rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+
+.statValue {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.38rem;
+	font-size: 0.9rem;
+	font-weight: 800;
+	color: var(--text-primary);
+	line-height: 1.25;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.statMeta {
+	font-size: 0.6875rem;
+	color: var(--text-primary-muted);
+	line-height: 1.2;
+}
+
+/* Live Status Dots */
+.statusDot {
+	width: 0.55rem;
+	height: 0.55rem;
+	border-radius: 999px;
+	flex-shrink: 0;
+	background: var(--status-offline, #747f8d);
+}
+
+.statusOnline {
+	background: var(--status-online, #23a55a);
+}
+
+.statusIdle {
+	background: var(--status-idle, #f0b232);
+}
+
+.statusDnd {
+	background: var(--status-dnd, #f23f43);
+}
+
+/* Theme / Accent Palette Strip */
+.paletteRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.55rem 0.75rem;
+	border-radius: 0.75rem;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 75%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 82%, transparent);
+	flex-wrap: wrap;
+}
+
+.paletteTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+
+.swatches {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+}
+
+.swatchChip {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.22rem 0.5rem 0.22rem 0.28rem;
+	border-radius: 999px;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 85%, transparent);
+	background: color-mix(in srgb, var(--background-tertiary) 80%, transparent);
+	color: var(--text-primary);
+	font-size: 0.68rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.swatchChip:hover {
+	border-color: #ffe600;
+	transform: translateY(-1px);
+}
+
+.swatchDot {
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	flex-shrink: 0;
+}
+
+/* Light / Punk Theme Harmony */
+:global(.theme-punk) .actionChip,
+:global(.theme-punk) .statTile,
+:global(.theme-punk) .distinctionCard,
+:global(.theme-punk) .paletteRow {
+	border: 2px solid #000000;
+	background: #ffffff;
+	color: #000000;
+}
+
+:global(.theme-punk) .distinctionFounder {
+	background: #ffe600;
+}
+
+:global(.theme-punk) .distinctionVerified {
+	background: #dff6ff;
+}
+
+:global(.theme-punk) .distinctionPartner {
+	background: #ecffcc;
+}
+
+:global(.theme-punk) .actionChipPrimary {
+	background: #a8ff00;
+	color: #000000;
+}

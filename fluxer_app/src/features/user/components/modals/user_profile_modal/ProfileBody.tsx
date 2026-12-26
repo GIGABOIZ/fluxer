@@ -343,6 +343,7 @@ export const ProfileBody: React.FC<ProfileBodyProps> = observer(
 							userNote={userNote}
 							autoFocusNote={autoFocusNote}
 							noteRef={noteRef}
+							onNavigateTab={isCurrentUser ? undefined : handleTabChange}
 							data-flx="user.user-profile-modal.render-active-tab-content.profile-content"
 						/>
 					);

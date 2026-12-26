@@ -36,6 +36,8 @@ import {useContextMenuTrigger} from '@app/features/ui/hooks/useContextMenuTrigge
 import ContextMenu, {isContextMenuNodeTarget} from '@app/features/ui/state/ContextMenu';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import type {StatusType} from '@fluxer/constants/src/StatusConstants';
 import {isOfflineStatus} from '@fluxer/constants/src/StatusConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
@@ -367,8 +369,20 @@ export const FriendListItem: React.FC<FriendListItemProps> = observer((props) =>
 					/>
 					<div className={styles.friendDetails} data-flx="channel.friends.friend-list-item.friend-details">
 						<div className={styles.friendNameRow} data-flx="channel.friends.friend-list-item.friend-name-row">
-							<span className={styles.friendName} data-flx="channel.friends.friend-list-item.friend-name">
-								{NicknameUtils.getNickname(user, null)}
+							<span className={clsx(styles.friendName, 'syncNameWithBadge')} data-flx="channel.friends.friend-list-item.friend-name">
+								<span
+									className={
+										isSyncFounderUser(user)
+											? 'syncFounderUsername'
+											: isSyncRgbDecoratedUser(user)
+												? 'syncRgbUsername'
+												: undefined
+									}
+								>
+									{NicknameUtils.getNickname(user, null)}
+								</span>
+								{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
+								{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={14} />}
 							</span>
 							<span className={styles.friendTag} data-flx="channel.friends.friend-list-item.friend-tag">
 								{NicknameUtils.formatTagForStreamerMode(user.tag)}

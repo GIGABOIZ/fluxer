@@ -17,6 +17,8 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -144,10 +146,22 @@ const FriendItem = observer(({userId}: {userId: string}) => {
 							data-flx="relationship.friends-list-utils.friend-item.friend-item-text"
 						>
 							<div
-								className={styles.friendItemName}
+								className={clsx(styles.friendItemName, 'syncNameWithBadge')}
 								data-flx="relationship.friends-list-utils.friend-item.friend-item-name"
 							>
-								{NicknameUtils.getNickname(user, null)}
+								<span
+									className={
+										isSyncFounderUser(user)
+											? 'syncFounderUsername'
+											: isSyncRgbDecoratedUser(user)
+												? 'syncRgbUsername'
+												: undefined
+									}
+								>
+									{NicknameUtils.getNickname(user, null)}
+								</span>
+								{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
+								{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={14} />}
 							</div>
 							{statusLabel && (
 								<div

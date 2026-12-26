@@ -389,8 +389,8 @@ html.theme-punk [class*="frame"]:not([class*="frameShowTop"]):not(iframe) {
 	background-color: #f7f7f2;
 }
 
-html.theme-punk,
-html.theme-punk body {
+html.theme-punk:not(.auth-page),
+html.theme-punk:not(.auth-page) body {
 	background-image: radial-gradient(#cecec3 1.25px, transparent 1.25px) !important;
 	background-size: 20px 20px !important;
 	color: var(--text-chat, #111111);
@@ -479,7 +479,7 @@ html.theme-punk [class*="fluxerButton"]:hover [class*="fluxerButtonIcon"] {
 }
 
 /* Solid Neo-Brutalist Primary Buttons — Hyper Lime, NO lime-to-purple gradient */
-html.theme-punk [class*="button"][class*="primary"] {
+html.theme-punk:not(.auth-page) [class*="button"][class*="primary"] {
 	background: #a8ff00 !important;
 	background-image: none !important;
 	color: #000000 !important;
@@ -488,21 +488,21 @@ html.theme-punk [class*="button"][class*="primary"] {
 	font-weight: 700 !important;
 }
 
-html.theme-punk [class*="button"][class*="primary"]:hover:not(:disabled):not([data-disabled]) {
+html.theme-punk:not(.auth-page) [class*="button"][class*="primary"]:hover:not(:disabled):not([data-disabled]) {
 	background: #ffe600 !important;
 	background-image: none !important;
 	box-shadow: 4px 4px 0 #000000 !important;
 }
 
 /* Secondary Buttons — Crisp White with black border */
-html.theme-punk [class*="button"][class*="secondary"] {
+html.theme-punk:not(.auth-page) [class*="button"][class*="secondary"] {
 	background: #ffffff !important;
 	color: #000000 !important;
 	border: 2px solid #000000 !important;
 	box-shadow: 2px 2px 0 #000000 !important;
 }
 
-html.theme-punk [class*="button"][class*="secondary"]:hover:not(:disabled):not([data-disabled]) {
+html.theme-punk:not(.auth-page) [class*="button"][class*="secondary"]:hover:not(:disabled):not([data-disabled]) {
 	background: #00e5ff !important;
 	color: #000000 !important;
 }
@@ -591,7 +591,7 @@ html.theme-punk [class*="message"]:hover {
 }
 
 /* Tactile Punk Button Press */
-html.theme-punk:not(.reduced-motion) button:not(:disabled):active {
+html.theme-punk:not(.auth-page):not(.reduced-motion) button:not(:disabled):active {
 	transform: translate(2px, 2px) !important;
 }
 

@@ -12,6 +12,7 @@ import {
 	UserProfileRoles,
 	UserProfileTimezoneInfo,
 } from '@app/features/user/components/popouts/UserProfileShared';
+import {ProfileHighlights} from '@app/features/user/components/profile/ProfileHighlights';
 import {VoiceActivitySection} from '@app/features/user/components/profile/VoiceActivitySection';
 import {resolveProfileGuildMembership} from '@app/features/user/utils/ProfileGuildMembership';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -20,7 +21,7 @@ import type React from 'react';
 import {useCallback} from 'react';
 
 export const ProfileContent: React.FC<ProfileContentProps> = observer(
-	({profile, user, userNote, autoFocusNote, noteRef}) => {
+	({profile, user, userNote, autoFocusNote, noteRef, onNavigateTab}) => {
 		const membership = resolveProfileGuildMembership(profile);
 		const canManageRoles = Permission.can(Permissions.MANAGE_ROLES, {guildId: profile?.guild?.id});
 		const handleNavigate = useCallback(() => {
@@ -37,6 +38,12 @@ export const ProfileContent: React.FC<ProfileContentProps> = observer(
 						onNavigate={handleNavigate}
 						showAllActivities={true}
 						data-flx="user.user-profile-modal.profile-content.voice-activity-section"
+					/>
+					<ProfileHighlights
+						user={user}
+						profile={profile}
+						memberRolesCount={membership.roles.length}
+						onNavigateTab={onNavigateTab}
 					/>
 					<UserProfileBio profile={profile} data-flx="user.user-profile-modal.profile-content.user-profile-bio" />
 					<UserProfileTimezoneInfo

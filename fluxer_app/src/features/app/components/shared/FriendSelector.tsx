@@ -13,6 +13,8 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -156,8 +158,10 @@ export const FriendSelector: React.FC<FriendSelectorProps> = observer(
 								data-flx="app.friend-selector.render-search-input.selected-pill"
 							>
 								<Avatar user={user} size={16} data-flx="app.friend-selector.render-search-input.avatar" />
-								<span data-flx="app.friend-selector.render-search-input.span">
+								<span className="syncNameWithBadge" data-flx="app.friend-selector.render-search-input.span">
 									{NicknameUtils.getNickname(user, null)}
+									{isSyncFounderUser(user) && <SyncFounderBadge size={12} />}
+									{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={11} />}
 								</span>
 								<FocusRing offset={-2} data-flx="app.friend-selector.render-search-input.focus-ring">
 									<button
@@ -256,8 +260,20 @@ export const FriendSelector: React.FC<FriendSelectorProps> = observer(
 															size={32}
 															data-flx="app.friend-selector.status-aware-avatar"
 														/>
-														<span className={styles.friendName} data-flx="app.friend-selector.friend-name">
-															{NicknameUtils.getNickname(user, null)}
+														<span className={clsx(styles.friendName, 'syncNameWithBadge')} data-flx="app.friend-selector.friend-name">
+															<span
+																className={
+																	isSyncFounderUser(user)
+																		? 'syncFounderUsername'
+																		: isSyncRgbDecoratedUser(user)
+																			? 'syncRgbUsername'
+																			: undefined
+																}
+															>
+																{NicknameUtils.getNickname(user, null)}
+															</span>
+															{isSyncFounderUser(user) && <SyncFounderBadge size={14} />}
+															{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={13} />}
 														</span>
 													</div>
 													<div className={styles.checkboxContainer} data-flx="app.friend-selector.checkbox-container">
@@ -310,8 +326,20 @@ export const FriendSelector: React.FC<FriendSelectorProps> = observer(
 																size={32}
 																data-flx="app.friend-selector.status-aware-avatar--2"
 															/>
-															<span className={styles.friendName} data-flx="app.friend-selector.friend-name--2">
-																{NicknameUtils.getNickname(user, null)}
+															<span className={clsx(styles.friendName, 'syncNameWithBadge')} data-flx="app.friend-selector.friend-name--2">
+																<span
+																	className={
+																		isSyncFounderUser(user)
+																			? 'syncFounderUsername'
+																			: isSyncRgbDecoratedUser(user)
+																				? 'syncRgbUsername'
+																				: undefined
+																	}
+																>
+																	{NicknameUtils.getNickname(user, null)}
+																</span>
+																{isSyncFounderUser(user) && <SyncFounderBadge size={14} />}
+																{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={13} />}
 															</span>
 														</div>
 														<div

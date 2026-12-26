@@ -47,6 +47,9 @@ import {
 	getMutualGroupChannels,
 } from '@app/features/user/components/modals/user_profile_modal/MutualItemsUtils';
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
+import {ProfileHighlights} from '@app/features/user/components/profile/ProfileHighlights';
+import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
 import {
 	UserProfileBio,
 	UserProfileConnections,
@@ -574,15 +577,23 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 												data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.username-container"
 											>
 												<div
-													className={styles.usernameRow}
+													className={`${styles.usernameRow} syncNameWithBadge`}
 													data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.username-row"
 												>
 													<span
-														className={styles.username}
+														className={`${styles.username}${
+															isSyncFounderUser(user)
+																? ' syncFounderUsername'
+																: isSyncRgbDecoratedUser(user)
+																	? ' syncRgbUsername'
+																	: ''
+														}`}
 														data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.username"
 													>
 														{displayName}
 													</span>
+													{isSyncFounderUser(user) && <SyncFounderBadge size={18} />}
+													{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
 													{isDisplayNameUsername && shouldShowDiscriminator(user) && (
 														<span
 															className={styles.discriminator}
@@ -777,6 +788,11 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 														profile={profile}
 														user={user}
 														data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.user-profile-membership-info"
+													/>
+													<ProfileHighlights
+														user={user}
+														profile={profile}
+														memberRolesCount={memberRoles.length}
 													/>
 													<div
 														className={styles.rolesSection}

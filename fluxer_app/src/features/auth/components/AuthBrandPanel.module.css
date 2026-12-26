@@ -10,11 +10,12 @@
 	position: relative;
 	box-sizing: border-box;
 	display: flex;
-	flex: 1 1 55%;
+	flex: 0 0 55%;
 	width: 55%;
+	max-width: 55%;
 	min-width: 0;
-	height: 100dvh;
-	max-height: 100dvh;
+	min-height: 100vh;
+	min-height: 100svh;
 	overflow: hidden;
 	background-color: #f7f7f2;
 	background-image: radial-gradient(#c6c6ba 1.4px, transparent 1.4px);

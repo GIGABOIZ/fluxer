@@ -3,6 +3,7 @@
 import {Routes} from '@app/app/Routes';
 import {readHashParam} from '@app/features/app/hooks/useHashParam';
 import {runtimeInstanceKey} from '@app/features/app/state/InstanceSnapshotStore';
+import styles from '@app/features/auth/components/pages/LoginPage.module.css';
 import {SignInLinkPage} from '@app/features/auth/components/pages/SignInLinkPage';
 import {AuthFloatingBackButton} from '@app/features/auth/flow/AuthFloatingBackButton';
 import {AuthLoginLayout} from '@app/features/auth/flow/AuthLoginLayout';
@@ -136,11 +137,13 @@ const LoginPageContainer = observer(() => {
 	return (
 		<>
 			{backAction == null ? null : (
-				<AuthFloatingBackButton
-					ariaLabel={i18n._(GO_BACK_DESCRIPTOR)}
-					onBack={backAction}
-					data-flx="auth.login-page.login-page-container.auth-floating-back-button"
-				/>
+				<div className={styles.backButtonRow}>
+					<AuthFloatingBackButton
+						ariaLabel={i18n._(GO_BACK_DESCRIPTOR)}
+						onBack={backAction}
+						data-flx="auth.login-page.login-page-container.auth-floating-back-button"
+					/>
+				</div>
 			)}
 			<SteppedCarousel
 				step={loginState}
