@@ -17,6 +17,8 @@ export interface AccountLikeEdge {
 interface AccountLikesTableDoc {
 	version: 1;
 	edges: Record<string, AccountLikeEdge>;
+	/** Optional owner/admin display bonus stored as a single integer per user (zero fake rows). */
+	adminBonusByUser?: Record<string, number>;
 }
 
 export interface AccountLikesStoreAdapter {
@@ -31,7 +33,7 @@ const RATE_WINDOW_MS = 60_000;
 const MAX_LIKES_PER_WINDOW = 30;
 
 function emptyDoc(): AccountLikesTableDoc {
-	return {version: 1, edges: {}};
+	return {version: 1, edges: {}, adminBonusByUser: {}};
 }
 
 function parseDoc(rawJson: string | null): AccountLikesTableDoc {
@@ -39,7 +41,12 @@ function parseDoc(rawJson: string | null): AccountLikesTableDoc {
 	try {
 		const parsed = JSON.parse(rawJson) as Partial<AccountLikesTableDoc>;
 		if (parsed && typeof parsed === 'object' && parsed.edges && typeof parsed.edges === 'object') {
-			return {version: 1, edges: parsed.edges};
+			return {
+				version: 1,
+				edges: parsed.edges,
+				adminBonusByUser:
+					parsed.adminBonusByUser && typeof parsed.adminBonusByUser === 'object' ? parsed.adminBonusByUser : {},
+			};
 		}
 	} catch (error) {
 		Logger.warn({error}, '[SYNC Likes] Failed to parse sync_account_likes payload; starting fresh');
@@ -118,7 +125,7 @@ function edgeKey(likerId: string, targetId: string): string {
 	return `${likerId}:${targetId}`;
 }
 
-function countLikesForTarget(doc: AccountLikesTableDoc, targetId: string): number {
+function countRealLikesForTarget(doc: AccountLikesTableDoc, targetId: string): number {
 	let count = 0;
 	for (const edge of Object.values(doc.edges)) {
 		if (edge && edge.targetId === targetId) {
@@ -126,6 +133,62 @@ function countLikesForTarget(doc: AccountLikesTableDoc, targetId: string): numbe
 		}
 	}
 	return count;
+}
+
+function getBonusForTarget(doc: AccountLikesTableDoc, targetId: string): number {
+	const raw = doc.adminBonusByUser?.[targetId];
+	if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+	return Math.floor(raw);
+}
+
+function countLikesForTarget(doc: AccountLikesTableDoc, targetId: string): number {
+	return countRealLikesForTarget(doc, targetId) + getBonusForTarget(doc, targetId);
+}
+
+export async function setAdminLikeBonus(
+	targetUserId: string,
+	bonus: number,
+	options?: {onlyIfUnset?: boolean; adapter?: AccountLikesStoreAdapter},
+): Promise<{user_id: string; real_count: number; admin_bonus: number; count: number}> {
+	const adapter = options?.adapter ?? firebaseAdapter;
+	const normalizedBonus = Number.isFinite(bonus) ? Math.max(0, Math.floor(bonus)) : 0;
+	return withLocalMutex(async () => {
+		for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
+			const {doc, etag} = await adapter.read();
+			const map = {...(doc.adminBonusByUser ?? {})};
+			const realCount = countRealLikesForTarget(doc, targetUserId);
+			if (options?.onlyIfUnset && Object.prototype.hasOwnProperty.call(map, targetUserId)) {
+				const existingBonus = getBonusForTarget(doc, targetUserId);
+				return {
+					user_id: targetUserId,
+					real_count: realCount,
+					admin_bonus: existingBonus,
+					count: realCount + existingBonus,
+				};
+			}
+			map[targetUserId] = normalizedBonus;
+			const nextDoc: AccountLikesTableDoc = {
+				version: 1,
+				edges: doc.edges,
+				adminBonusByUser: map,
+			};
+			try {
+				await adapter.write(nextDoc, etag);
+				return {
+					user_id: targetUserId,
+					real_count: realCount,
+					admin_bonus: normalizedBonus,
+					count: realCount + normalizedBonus,
+				};
+			} catch (error) {
+				if (error instanceof FirebaseCasConflictError && attempt < MAX_CAS_RETRIES - 1) {
+					continue;
+				}
+				throw error;
+			}
+		}
+		throw new FirebaseCasConflictError('Exceeded CAS retries updating admin like bonus');
+	});
 }
 
 export interface GetAccountLikesResult {
@@ -211,6 +274,7 @@ export async function addPermanentAccountLike(params: {
 						createdAt: new Date().toISOString(),
 					},
 				},
+				adminBonusByUser: doc.adminBonusByUser ?? {},
 			};
 			try {
 				await adapter.write(nextDoc, etag);

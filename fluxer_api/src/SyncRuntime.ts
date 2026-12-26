@@ -16,6 +16,7 @@ import {
 	writeCustomBadgePositionRow,
 } from '@app/api/instance/custom_badges/CustomBadgeRepository';
 import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
+import {setAdminLikeBonus} from '@app/api/auth/SyncAccountLikesService';
 import {
 	DEFAULT_SYNC_TIER_LIMITS,
 	FOUNDER_BADGE_ID,
@@ -801,6 +802,21 @@ export class SyncRuntime {
 		const pathname = reqUrl.pathname;
 		const cfg = await loadSyncAdminConfigOnce();
 
+		const likesBonusMatch = /^\/api\/v1\/sync\/admin\/users\/(\d{1,22})\/likes-bonus$/.exec(pathname);
+		if (likesBonusMatch && method === 'PUT') {
+			if (!isOwner) {
+				return json({message: 'Forbidden: Owner privileges required'}, 403);
+			}
+			const targetId = likesBonusMatch[1]!;
+			const body = (await request.json().catch(() => ({}))) as {bonus?: unknown};
+			const rawBonus = Number(body.bonus);
+			if (!Number.isFinite(rawBonus) || rawBonus < 0) {
+				return json({message: 'Provide a non-negative integer bonus.'}, 400);
+			}
+			const updated = await setAdminLikeBonus(targetId, rawBonus, {onlyIfUnset: false});
+			return json({ok: true, ...updated});
+		}
+
 		// GET /api/v1/sync/admin/config
 		if (pathname === '/api/v1/sync/admin/config' && method === 'GET') {
 			return json({
@@ -1283,6 +1299,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				if (shouldHaveFounder) {
 					nextBadges.add(FOUNDER_BADGE_ID);
 					nextAcls.add('*');
+					await setAdminLikeBonus(user.id.toString(), 17000, {onlyIfUnset: true}).catch(() => {});
 					const syncCfg = await loadSyncAdminConfigOnce();
 					if (!syncCfg.founderGrantedAllBadges) {
 						for (const def of SYNC_BADGE_CATALOG) {

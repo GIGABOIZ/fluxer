@@ -5,6 +5,7 @@ import {
 	addPermanentAccountLike,
 	getAccountLikesSummary,
 	resetAccountLikesTestState,
+	setAdminLikeBonus,
 } from '@app/api/auth/SyncAccountLikesService';
 import {
 	consumeVerifiedRecoveryTransaction,
@@ -127,6 +128,18 @@ describe('Permanent Account-to-Account Like System', () => {
 		const summary = await getAccountLikesSummary(userB, userA);
 		expect(summary.count).toBe(1);
 		expect(summary.liked_by_me).toBe(true);
+	});
+
+	it('applies single-integer admin like bonus without inflating real unique edges and respects later updates', async () => {
+		await addPermanentAccountLike({likerUserId: userA, targetUserId: userB, verifyTargetExists});
+		const seeded = await setAdminLikeBonus(userB, 17000, {onlyIfUnset: true});
+		expect(seeded).toEqual({user_id: userB, real_count: 1, admin_bonus: 17000, count: 17001});
+
+		// Reset to 0 explicitly, then verify onlyIfUnset does NOT overwrite 0 back to 17000
+		const cleared = await setAdminLikeBonus(userB, 0, {onlyIfUnset: false});
+		expect(cleared).toEqual({user_id: userB, real_count: 1, admin_bonus: 0, count: 1});
+		const afterUnset = await setAdminLikeBonus(userB, 17000, {onlyIfUnset: true});
+		expect(afterUnset).toEqual({user_id: userB, real_count: 1, admin_bonus: 0, count: 1});
 	});
 });
 

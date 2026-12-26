@@ -11,6 +11,18 @@ import clsx from 'clsx';
 import {observer} from 'mobx-react-lite';
 import {useCallback, useEffect, useState} from 'react';
 
+function formatLikeCount(count: number): string {
+	if (count >= 1_000_000) {
+		const m = count / 1_000_000;
+		return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}M`;
+	}
+	if (count >= 1_000) {
+		const k = count / 1_000;
+		return `${Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, '')}k`;
+	}
+	return String(count);
+}
+
 interface UserLikeButtonProps {
 	userId: string;
 	compact?: boolean;
@@ -74,11 +86,12 @@ export const UserLikeButton = observer(
 				<div className={styles.wrap} data-flx={dataFlx}>
 					<span
 						className={clsx(styles.readOnly, compact && styles.compact)}
+						title={count === null ? undefined : `${count.toLocaleString()} account likes received`}
 						aria-label={`${count ?? 0} account likes received`}
 						data-flx={`${dataFlx}.self-count`}
 					>
 						<HeartIcon size={compact ? 12 : 14} weight="fill" aria-hidden="true" />
-						<span>{count === null ? '—' : `${count} ${count === 1 ? 'Like' : 'Likes'}`}</span>
+						<span>{count === null ? '—' : `${formatLikeCount(count)} ${count === 1 ? 'Like' : 'Likes'}`}</span>
 					</span>
 				</div>
 			);
@@ -98,8 +111,8 @@ export const UserLikeButton = observer(
 					>
 						<HeartIcon size={compact ? 12 : 14} weight={liked ? 'fill' : 'bold'} aria-hidden="true" />
 						<span>{submitting ? 'Liking…' : liked ? 'Liked' : 'Like'}</span>
-						<span className={styles.count} data-flx={`${dataFlx}.count`}>
-							{count ?? '—'}
+						<span className={styles.count} title={count === null ? undefined : count.toLocaleString()} data-flx={`${dataFlx}.count`}>
+							{count === null ? '—' : formatLikeCount(count)}
 						</span>
 					</button>
 				</div>
