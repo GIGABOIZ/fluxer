@@ -197,7 +197,7 @@
 
 .messageSending {
 	color: var(--text-chat-muted, #c9cdd4);
-	opacity: var(--message-sending-opacity);
+	opacity: var(--message-sending-opacity, 0.6);
 }
 
 .messageSending a {

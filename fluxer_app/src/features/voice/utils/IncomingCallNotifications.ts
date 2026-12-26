@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {dismissNativeIncomingCall, notifyNativeIncomingCall} from '@app/features/platform/SyncNativeBridge';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {registerPushSubscription} from '@app/features/platform/push/PushSubscriptionService';
 import * as SoundUtils from '@app/features/notification/utils/SoundUtils';
@@ -258,6 +259,7 @@ export async function closeBrowserCallNotifications(channelId: string, messageId
 
 export function broadcastCallDismiss(channelId: string, messageId?: string | null): void {
 	Sound.stopIncomingRing();
+	dismissNativeIncomingCall();
 	void closeBrowserCallNotifications(channelId, messageId);
 	postTabMessage({type: 'call-dismiss', channelId, messageId, timestamp: Date.now()});
 }
@@ -351,8 +353,16 @@ async function showNotificationViaSwOrWindow(params: {
 }
 
 export async function notifyIncomingCallBackground(params: IncomingCallNotificationParams): Promise<boolean> {
-	if (!isTabInBackground()) return false;
 	const callKey = buildCallKey(params.channelId, params.messageId);
+	if (
+		notifyNativeIncomingCall({
+			channelId: params.channelId,
+			callerName: params.callerName || 'Someone',
+		})
+	) {
+		return true;
+	}
+	if (!isTabInBackground()) return false;
 	if (!tryClaimCrossTabNotification(callKey)) return false;
 
 	const shown = await showNotificationViaSwOrWindow({

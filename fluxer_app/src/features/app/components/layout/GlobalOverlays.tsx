@@ -2,6 +2,8 @@
 
 import {Modals} from '@app/features/app/components/dialogs/Modals';
 import styles from '@app/features/app/components/layout/GlobalOverlays.module.css';
+import {useSyncMobileEnhancements} from '@app/features/app/hooks/useSyncMobileEnhancements';
+import {SyncFloatingCallPill} from '@app/features/voice/components/SyncFloatingCallPill';
 import {MEDIA_VIEWER_PORTAL_ROOT_ID} from '@app/features/messaging/components/modals/MediaViewerPortal';
 import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import {useAppStorageDegradedNotice} from '@app/features/platform/hooks/useAppStorageDegradedNotice';
@@ -83,6 +85,7 @@ const GlobalOverlays: React.FC = observer(() => {
 	const [pipEverOpened, setPipEverOpened] = useState(pipActive);
 	const [voicePopoutEverOpened, setVoicePopoutEverOpened] = useState(voicePopoutsActive);
 	useAppStorageDegradedNotice();
+	useSyncMobileEnhancements();
 	useEffect(() => {
 		LayerManager.init();
 		document.addEventListener('contextmenu', handleDocumentContextMenu, false);
@@ -118,6 +121,7 @@ const GlobalOverlays: React.FC = observer(() => {
 			/>
 			<ContextMenu ownerDocument={document} data-flx="app.global-overlays.context-menu" />
 			<Toasts data-flx="app.global-overlays.toasts" />
+			<SyncFloatingCallPill data-flx="app.global-overlays.sync-call-pill" />
 			{pipEverOpened || pipActive ? <LoadablePiPOverlay data-flx="app.global-overlays.pi-p-overlay" /> : null}
 			{voicePopoutEverOpened || voicePopoutsActive ? (
 				<LoadableVoicePopoutHost data-flx="app.global-overlays.voice-popout-host" />

@@ -7,6 +7,7 @@ import {getNotificationIconURL} from '@app/features/notification/utils/Notificat
 import {SoundType} from '@app/features/notification/utils/SoundUtils';
 import type {NotificationAlertOptions} from '@app/features/platform/notifications/NotificationAlertOptions';
 import {getNotificationAlertOptions} from '@app/features/platform/notifications/NotificationAlertOptions';
+import {notifyNativeMessage} from '@app/features/platform/SyncNativeBridge';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {readBlobAsDataUrl as readBlobAsDataURL} from '@app/features/platform/utils/BlobDataUrl';
 import {isInsecureBrowserContext} from '@app/features/platform/utils/SecureContext';
@@ -345,6 +346,18 @@ export async function showNotification({
 		}
 		if (playSound) {
 			playNotificationSoundIfEnabled();
+		}
+		if (
+			notifyNativeMessage({
+				id,
+				title,
+				body,
+				path: url,
+				isMention: Boolean(subtitle),
+				silent: !playSound,
+			})
+		) {
+			return {browserNotification: null, nativeNotificationId: id ?? null};
 		}
 		const electronApi = getElectronAPI();
 		if (electronApi) {

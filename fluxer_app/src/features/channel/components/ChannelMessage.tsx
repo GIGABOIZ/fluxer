@@ -25,6 +25,8 @@ import type {GuildRole} from '@app/features/guild/models/GuildRole';
 import {parse} from '@app/features/messaging/components/markdown/renderers';
 import {MarkdownContext} from '@app/features/messaging/components/markdown/renderers/RendererTypes';
 import type {Message as MessageModel} from '@app/features/messaging/models/MessagingMessage';
+import * as ReactionCommands from '@app/features/messaging/commands/ReactionCommands';
+import {useSwipeToReply} from '@app/features/messaging/hooks/useSwipeToReply';
 import MessageEdit from '@app/features/messaging/state/MessageEdit';
 import MessageFocus from '@app/features/messaging/state/MessageFocus';
 import MessageReply from '@app/features/messaging/state/MessageReply';
@@ -32,6 +34,7 @@ import {getMessageComponent} from '@app/features/messaging/utils/MessageComponen
 import {renderAstToPlaintext} from '@app/features/messaging/utils/markdown/Plaintext';
 import {NodeType} from '@app/features/messaging/utils/markdown/parser/Enums';
 import {SystemMessageUtils} from '@app/features/messaging/utils/SystemMessageUtils';
+import {syncHaptic} from '@app/features/platform/SyncNativeBridge';
 import * as ReadStateCommands from '@app/features/read_state/commands/ReadStateCommands';
 import styles from '@app/features/theme/styles/Message.module.css';
 import {MessageContextMenu} from '@app/features/ui/action_menu/MessageContextMenu';
@@ -429,8 +432,20 @@ export const Message: React.FC<MessageProps> = observer((props) => {
 		},
 		[unsubscribeLongPressScrollCancel],
 	);
+	const lastTapTimeRef = useRef<number>(0);
+	const handleSwipeReply = useCallback(() => {
+		if (!message.isUserMessage() || message.state !== MessageStates.SENT || isEditing) return;
+		const permissions = getMessagePermissions(message, channel);
+		if (!permissions?.canSendMessages) return;
+		requestMessageReply(message, {sourceChannel: channel});
+	}, [channel, isEditing, message]);
+	const swipe = useSwipeToReply({
+		onReply: handleSwipeReply,
+		disabled: !mobileLayoutEnabled || Boolean(previewContext) || isEditing || message.state !== MessageStates.SENT,
+	});
 	const handleLongPressStart = useCallback(
 		(event: React.TouchEvent) => {
+			swipe.handlers.onTouchStart(event);
 			if (!mobileLayoutEnabled || previewContext || isNestedLongPressOwnerTarget(event.target)) {
 				return;
 			}
@@ -462,13 +477,42 @@ export const Message: React.FC<MessageProps> = observer((props) => {
 		},
 		[mobileLayoutEnabled, previewContext, clearLongPressState, unsubscribeLongPressScrollCancel],
 	);
-	const handleLongPressEnd = useCallback(() => {
+	const handleLongPressEnd = useCallback(
+		(event: React.TouchEvent) => {
+			swipe.handlers.onTouchEnd();
+			if (touchStartPos.current) {
+				clearLongPressState();
+			}
+			// Mobile double-tap quick heart reaction (scroll-safe, SENT messages only)
+			if (
+				mobileLayoutEnabled &&
+				!previewContext &&
+				!isEditing &&
+				message.state === MessageStates.SENT &&
+				message.isUserMessage() &&
+				!isDoubleClickInteractiveTarget(event.target)
+			) {
+				const now = performance.now();
+				if (now - lastTapTimeRef.current > 40 && now - lastTapTimeRef.current < 280) {
+					lastTapTimeRef.current = 0;
+					syncHaptic('light');
+					ReactionCommands.addReaction(i18n, channel.id, message.id, {name: '❤️', id: null, animated: false});
+				} else {
+					lastTapTimeRef.current = now;
+				}
+			}
+		},
+		[clearLongPressState, swipe.handlers, mobileLayoutEnabled, previewContext, isEditing, message, i18n, channel.id],
+	);
+	const handleLongPressCancel = useCallback(() => {
+		swipe.handlers.onTouchCancel();
 		if (touchStartPos.current) {
 			clearLongPressState();
 		}
-	}, [clearLongPressState]);
+	}, [clearLongPressState, swipe.handlers]);
 	const handleLongPressMove = useCallback(
 		(event: React.TouchEvent) => {
+			swipe.handlers.onTouchMove(event);
 			if (!touchStartPos.current) return;
 			const touch = event.touches[0];
 			if (!touch) return;
@@ -695,11 +739,13 @@ export const Message: React.FC<MessageProps> = observer((props) => {
 	const articleStyle = useMemo<React.CSSProperties>(
 		() => ({
 			touchAction: 'pan-y',
-			WebkitUserSelect: 'text',
-			userSelect: 'text',
+			WebkitUserSelect: mobileLayoutEnabled ? 'none' : 'text',
+			userSelect: mobileLayoutEnabled ? 'none' : 'text',
 			marginTop: shouldApplySpacing && previewContext ? `${messageGroupSpacing}px` : undefined,
+			transform: swipe.offsetX !== 0 ? `translate3d(${swipe.offsetX}px, 0, 0)` : undefined,
+			transition: swipe.offsetX === 0 ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : undefined,
 		}),
-		[shouldApplySpacing, previewContext, messageGroupSpacing],
+		[shouldApplySpacing, previewContext, messageGroupSpacing, mobileLayoutEnabled, swipe.offsetX],
 	);
 	return (
 		<>
@@ -754,10 +800,45 @@ export const Message: React.FC<MessageProps> = observer((props) => {
 					onTouchStart={handleLongPressStart}
 					onTouchEnd={handleLongPressEnd}
 					onTouchMove={handleLongPressMove}
-					onTouchCancel={handleLongPressEnd}
+					onTouchCancel={handleLongPressCancel}
 					style={articleStyle}
 					data-flx="channel.message.article.alt-click"
 				>
+					{swipe.offsetX > 14 && (
+						<span
+							aria-hidden="true"
+							style={{
+								position: 'absolute',
+								left: -28,
+								top: '50%',
+								transform: 'translateY(-50%)',
+								fontSize: 15,
+								fontWeight: 800,
+								color: swipe.isThresholdReached ? '#FFE600' : 'rgba(255,255,255,0.55)',
+								pointerEvents: 'none',
+							}}
+						>
+							↩
+						</span>
+					)}
+					{swipe.isRevealingTimestamp && (
+						<span
+							aria-hidden="true"
+							style={{
+								position: 'absolute',
+								right: -68,
+								top: '50%',
+								transform: 'translateY(-50%)',
+								fontSize: 10,
+								fontWeight: 600,
+								color: 'rgba(255,255,255,0.65)',
+								whiteSpace: 'nowrap',
+								pointerEvents: 'none',
+							}}
+						>
+							{DateUtils.getFormattedDateTime(message.timestamp)}
+						</span>
+					)}
 					<div
 						ref={focusRingAnchorRef}
 						aria-hidden={true}

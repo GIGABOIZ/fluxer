@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {syncHaptic} from '@app/features/platform/SyncNativeBridge';
 import {useCallback, useRef, useState} from 'react';
 
 interface SwipeToReplyOptions {
 	onReply: () => void;
+	onRevealTimestamp?: () => void;
 	thresholdPx?: number;
 	disabled?: boolean;
 }
 
 /**
- * Scroll-safe horizontal swipe-right gesture hook for mobile web and Android APK.
- * Requires horizontal intent to exceed vertical movement so normal scrolling is never hijacked.
+ * Scroll-safe horizontal swipe gesture hook for mobile web and Android APK.
+ * - Swipe right (>= thresholdPx): triggers Quick Reply with native haptic feedback.
+ * - Swipe left (<= -48px): gently slides bubble to reveal exact message timestamp.
+ * Vertical scrolling is locked cleanly so accidental replies never fire.
  */
-export function useSwipeToReply({onReply, thresholdPx = 64, disabled = false}: SwipeToReplyOptions) {
+export function useSwipeToReply({onReply, onRevealTimestamp, thresholdPx = 64, disabled = false}: SwipeToReplyOptions) {
 	const startRef = useRef<{x: number; y: number; locked: 'none' | 'horizontal' | 'vertical'} | null>(null);
 	const triggeredRef = useRef(false);
 	const [offsetX, setOffsetX] = useState(0);
@@ -40,25 +44,24 @@ export function useSwipeToReply({onReply, thresholdPx = 64, disabled = false}: S
 					start.locked = 'vertical';
 					return;
 				}
-				if (dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+				if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
 					start.locked = 'horizontal';
 				}
 			}
 
 			if (start.locked !== 'horizontal') return;
-			const clamped = Math.max(0, Math.min(thresholdPx + 24, dx));
+			const clamped = dx >= 0 ? Math.min(thresholdPx + 22, dx) : Math.max(-72, dx);
 			setOffsetX(clamped);
 
 			if (!triggeredRef.current && clamped >= thresholdPx) {
 				triggeredRef.current = true;
-				try {
-					navigator.vibrate?.(12);
-				} catch {
-					// Haptics optional
-				}
+				syncHaptic('light');
+			}
+			if (clamped <= -48 && onRevealTimestamp) {
+				onRevealTimestamp();
 			}
 		},
-		[disabled, thresholdPx],
+		[disabled, thresholdPx, onRevealTimestamp],
 	);
 
 	const reset = useCallback(() => {
@@ -74,6 +77,7 @@ export function useSwipeToReply({onReply, thresholdPx = 64, disabled = false}: S
 	return {
 		offsetX,
 		isThresholdReached: offsetX >= thresholdPx,
+		isRevealingTimestamp: offsetX <= -16,
 		handlers: {
 			onTouchStart,
 			onTouchMove,

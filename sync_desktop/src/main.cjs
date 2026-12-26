@@ -12,6 +12,7 @@ const {
 	globalShortcut,
 	ipcMain,
 	nativeImage,
+	screen,
 	session,
 	shell,
 } = require('electron');
@@ -53,10 +54,47 @@ let splashWindow = null;
 let incomingCallWindow = null;
 let tray = null;
 let isQuitting = false;
+let isInActiveCall = false;
 let splashSafetyTimer = null;
 let didAttemptRenderRecovery = false;
 let settings = {...DEFAULT_SETTINGS};
 const recentNotificationIds = new Map();
+
+function extractDeepLinkPath(rawUrl) {
+	if (!rawUrl || typeof rawUrl !== 'string') return null;
+	if (!rawUrl.startsWith(`${PROTOCOL}://`)) return null;
+	try {
+		const u = new URL(rawUrl);
+		const host = u.hostname && u.hostname !== '-' ? `/${u.hostname}` : '';
+		const pathname = u.pathname && u.pathname !== '/' ? u.pathname : '';
+		const full = `${host}${pathname}${u.search}` || '/channels/@me';
+		return full.startsWith('/') ? full : `/${full}`;
+	} catch {
+		return null;
+	}
+}
+
+function getRealDisplayInfo() {
+	try {
+		const primary = screen.getPrimaryDisplay();
+		const all = screen.getAllDisplays().map((d) => ({
+			id: d.id,
+			width: d.bounds.width,
+			height: d.bounds.height,
+			scaleFactor: d.scaleFactor,
+			displayFrequency: Math.round((d.displayFrequency || 60) * 100) / 100,
+		}));
+		return {
+			primaryRefreshRate: Math.round((primary.displayFrequency || 60) * 100) / 100,
+			scaleFactor: primary.scaleFactor,
+			width: primary.bounds.width,
+			height: primary.bounds.height,
+			displays: all,
+		};
+	} catch {
+		return {primaryRefreshRate: 60, scaleFactor: 1, width: 1280, height: 800, displays: []};
+	}
+}
 
 function loadLogoDataUrl() {
 	try {
@@ -506,14 +544,10 @@ if (!gotLock) {
 
 	app.on('second-instance', (_event, argv) => {
 		const deepLink = argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
-		if (deepLink) {
-			try {
-				const u = new URL(deepLink);
-				focusMainWindow(`${u.pathname}${u.search}`);
-				return;
-			} catch {
-				// Ignore invalid deep link
-			}
+		const linkPath = extractDeepLinkPath(deepLink);
+		if (linkPath) {
+			focusMainWindow(linkPath);
+			return;
 		}
 		focusMainWindow();
 	});
@@ -525,6 +559,14 @@ if (!gotLock) {
 		createMainWindow();
 		createTray();
 
+		const coldDeepLink = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
+		const coldPath = extractDeepLinkPath(coldDeepLink);
+		if (coldPath && mainWindow && !mainWindow.isDestroyed()) {
+			mainWindow.webContents.once('did-finish-load', () => {
+				focusMainWindow(coldPath);
+			});
+		}
+
 		globalShortcut.register('F11', () => {
 			if (mainWindow && mainWindow.isFocused()) {
 				mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -532,6 +574,25 @@ if (!gotLock) {
 		});
 
 		ipcMain.handle('sync:get-settings', () => ({...settings}));
+		ipcMain.handle('sync:get-display-info', () => getRealDisplayInfo());
+		ipcMain.on('sync:call-state', (_e, payload) => {
+			const active = Boolean(payload && payload.active);
+			const muted = Boolean(payload && payload.muted);
+			const label = payload && payload.label ? String(payload.label).slice(0, 48) : '';
+			isInActiveCall = active;
+			if (mainWindow && !mainWindow.isDestroyed()) {
+				// Never throttle audio/realtime loops while a voice call is active
+				mainWindow.webContents.setBackgroundThrottling(!isInActiveCall);
+			}
+			if (tray) {
+				tray.setToolTip(
+					active ? `SYNC — In Call${label ? ` (${label})` : ''}${muted ? ' [Muted]' : ''}` : 'SYNC',
+				);
+			}
+			if (!active) {
+				dismissIncomingCallWindow();
+			}
+		});
 		ipcMain.handle('sync:update-settings', (_e, patch) => {
 			if (patch && typeof patch === 'object') {
 				if (typeof patch.minimizeToTray === 'boolean') settings.minimizeToTray = patch.minimizeToTray;

@@ -4,11 +4,13 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,21 +29,28 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 /**
  * SYNC Android entry activity.
- * - Requests up to 144Hz (or highest supported display mode: 60/90/120/144Hz+) and re-applies on focus/resume.
- * - Enables hardware-accelerated WebView compositing and persistent caching.
- * - Renders an instant native pure-black AMOLED splash with official SYNC icon that fades out cleanly.
- * - Registers dedicated notification channels for Messages, Mentions, and Incoming Voice Calls.
+ * - Registers SyncNativePlugin for foreground call persistence, display refresh-rate queries, haptics & notifications.
+ * - Requests the highest supported display mode (60/90/120/144Hz+) when permitted by Android settings.
+ * - Proper edge-to-edge safe-area & IME keyboard inset forwarding (no overlapping notches/bars/keyboard).
+ * - Clean Android back-button handling (keeps active calls alive in background instead of terminating).
+ * - Hardware-accelerated WebView with pure-black AMOLED splash overlay.
  */
 public class MainActivity extends BridgeActivity {
     public static final String CHANNEL_MESSAGES = "sync_messages";
     public static final String CHANNEL_MENTIONS = "sync_mentions";
     public static final String CHANNEL_CALLS = "sync_calls";
+    public static final String CHANNEL_ONGOING_CALL = "sync_ongoing_call";
     private static final long SPLASH_SAFETY_TIMEOUT_MS = 9000L;
 
     private View splashOverlay;
@@ -50,11 +59,22 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SyncNativePlugin.class);
         super.onCreate(savedInstanceState);
         enableHighRefreshRate();
+        configureEdgeToEdgeInsets();
+        configureBackNavigation();
         createNotificationChannels();
         configureWebViewPerformance();
         attachNativeSplashOverlay();
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
     }
 
     @Override
@@ -99,25 +119,101 @@ public class MainActivity extends BridgeActivity {
                 best = mode;
             }
         }
-        float desiredRate = best.getRefreshRate();
         WindowManager.LayoutParams params = window.getAttributes();
         params.preferredDisplayModeId = best.getModeId();
-        params.preferredRefreshRate = desiredRate;
+        params.preferredRefreshRate = best.getRefreshRate();
         window.setAttributes(params);
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && getBridge() != null && getBridge().getWebView() != null) {
-            View decor = window.getDecorView();
-            if (decor != null) {
-                decor.post(() -> {
-                    try {
-                        WebView wv = getBridge().getWebView();
-                        if (wv != null && wv.getDisplay() != null) {
-                            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                });
+    private void configureEdgeToEdgeInsets() {
+        Window window = getWindow();
+        if (window == null) {
+            return;
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        View root = findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        root.setBackgroundColor(Color.BLACK);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets sys = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottomPad = Math.max(sys.bottom, ime.bottom);
+            view.setPadding(sys.left, sys.top, sys.right, bottomPad);
+            float density = getResources().getDisplayMetrics().density;
+            if (density <= 0f) {
+                density = 1f;
             }
+            pushSafeAreaCssVars(
+                Math.round(sys.top / density),
+                Math.round(sys.right / density),
+                Math.round(sys.bottom / density),
+                Math.round(sys.left / density),
+                Math.round(ime.bottom / density)
+            );
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(root);
+    }
+
+    private void pushSafeAreaCssVars(int top, int right, int bottom, int left, int ime) {
+        if (getBridge() == null || getBridge().getWebView() == null) {
+            return;
+        }
+        final String js = "try{var r=document.documentElement.style;"
+            + "r.setProperty('--sync-safe-top','" + top + "px');"
+            + "r.setProperty('--sync-safe-right','" + right + "px');"
+            + "r.setProperty('--sync-safe-bottom','" + bottom + "px');"
+            + "r.setProperty('--sync-safe-left','" + left + "px');"
+            + "r.setProperty('--sync-ime-bottom','" + ime + "px');"
+            + "}catch(e){}";
+        getBridge().getWebView().post(() -> {
+            try {
+                getBridge().getWebView().evaluateJavascript(js, null);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private void configureBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                SyncNativePlugin.emitBackPressed();
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack();
+                    return;
+                }
+                moveTaskToBack(true);
+            }
+        });
+    }
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String routePath = intent.getStringExtra("sync_route_path");
+        if (routePath != null && routePath.startsWith("/") && getBridge() != null && getBridge().getWebView() != null) {
+            String target = "https://app.synchat.cv" + routePath;
+            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(target));
+            return;
+        }
+        String callId = intent.getStringExtra("sync_call_id");
+        String mode = intent.getStringExtra("sync_call_mode");
+        if (callId != null && !callId.isEmpty() && mode != null) {
+            SyncNativePlugin.emitCallAction(mode, callId, false);
+        }
+        Uri data = intent.getData();
+        if (data != null && "sync".equalsIgnoreCase(data.getScheme()) && getBridge() != null && getBridge().getWebView() != null) {
+            String path = data.getPath() != null ? data.getPath() : "/channels/@me";
+            String query = data.getQuery() != null ? "?" + data.getQuery() : "";
+            String target = "https://app.synchat.cv" + (path.startsWith("/") ? path : "/" + path) + query;
+            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(target));
         }
     }
 
@@ -144,6 +240,9 @@ public class MainActivity extends BridgeActivity {
         settings.setOffscreenPreRaster(true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setSupportZoom(false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.setSafeBrowsingEnabled(true);
@@ -324,8 +423,19 @@ public class MainActivity extends BridgeActivity {
                 .build()
         );
 
+        NotificationChannel ongoing = new NotificationChannel(
+            CHANNEL_ONGOING_CALL,
+            "Ongoing Voice Calls",
+            NotificationManager.IMPORTANCE_LOW
+        );
+        ongoing.setDescription("Shows your active voice call with Mute and End Call controls");
+        ongoing.setSound(null, null);
+        ongoing.enableVibration(false);
+        ongoing.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+
         manager.createNotificationChannel(messages);
         manager.createNotificationChannel(mentions);
         manager.createNotificationChannel(calls);
+        manager.createNotificationChannel(ongoing);
     }
 }

@@ -384,7 +384,7 @@ export const UserMessage = observer(() => {
 						{failedLabel}
 					</span>
 				</div>
-				{!mobileLayout.enabled && !previewContext && message.nonce && (
+				{!previewContext && message.nonce && (
 					<button
 						type="button"
 						className={styles.failedRetryButton}
@@ -396,7 +396,9 @@ export const UserMessage = observer(() => {
 							className={styles.failedRetryIcon}
 							data-flx="channel.user-message.render-failed-footer.failed-retry-icon"
 						/>
-						<span data-flx="channel.user-message.render-failed-footer.span">{i18n._(TRY_AGAIN_DESCRIPTOR)}</span>
+						<span data-flx="channel.user-message.render-failed-footer.span">
+							{mobileLayout.enabled ? 'Tap to Retry' : i18n._(TRY_AGAIN_DESCRIPTOR)}
+						</span>
 					</button>
 				)}
 			</div>

@@ -16,6 +16,7 @@ import {
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {ChannelDetailsBottomSheet} from '@app/features/channel/components/bottomsheets/ChannelDetailsBottomSheet';
 import {ChannelSearchBottomSheet} from '@app/features/channel/components/bottomsheets/ChannelSearchBottomSheet';
+import {SyncUploadProgressBar} from '@app/features/channel/components/SyncUploadProgressBar';
 import styles from '@app/features/channel/components/ChannelHeader.module.css';
 import {CHANNEL_HEADER_DM_AVATAR_SIZE_PX} from '@app/features/channel/components/ChannelHeaderMetrics';
 import {UserTag} from '@app/features/channel/components/ChannelUserTag';
@@ -1155,6 +1156,7 @@ export const ChannelHeader = observer(
 						</div>
 					</NativeDragRegion>
 				</header>
+				{channel && <SyncUploadProgressBar channelId={channel.id} />}
 				{channel && (
 					<>
 						<ChannelDetailsBottomSheet

@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('syncDesktop', {
 	platform: process.platform,
 	getSettings: () => ipcRenderer.invoke('sync:get-settings'),
 	updateSettings: (patch) => ipcRenderer.invoke('sync:update-settings', patch),
+	getDisplayInfo: () => ipcRenderer.invoke('sync:get-display-info'),
+	setCallState: (payload) => ipcRenderer.send('sync:call-state', payload),
 	notify: (payload) => ipcRenderer.send('sync:notify', payload),
 	showIncomingCall: (payload) => ipcRenderer.send('sync:incoming-call', payload),
 	dismissIncomingCall: () => ipcRenderer.send('sync:dismiss-call'),
