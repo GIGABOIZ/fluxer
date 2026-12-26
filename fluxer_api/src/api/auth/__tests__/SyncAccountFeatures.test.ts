@@ -192,8 +192,8 @@ describe('Firebase Linked-Provider Account Recovery & Existing-User Reminder', (
 		resetRecoveryBindingTestState(cutoffIso);
 	});
 
-	it('cryptographically verifies Google, Microsoft, and Apple ID tokens and rejects invalid/expired/wrong-aud/unsupported tokens', async () => {
-		for (const p of ['google.com', 'microsoft.com', 'apple.com'] as const) {
+	it('cryptographically verifies Google, Microsoft, and GitHub ID tokens and rejects invalid/expired/wrong-aud/unsupported tokens', async () => {
+		for (const p of ['google.com', 'microsoft.com', 'github.com'] as const) {
 			const tok = await mintFirebaseToken({sub: `uid-${p}`, provider: p, providerIdentityId: `pid-${p}`});
 			const res = await verifyFn(tok);
 			expect(res.ok).toBe(true);
@@ -367,7 +367,7 @@ describe('Firebase Linked-Provider Account Recovery & Existing-User Reminder', (
 
 		// Link provider on existingUser2 -> no longer eligible
 		expect((await getReminderState(existingUser2)).eligible).toBe(true);
-		const tok = await mintFirebaseToken({sub: 'apple-1', provider: 'apple.com', providerIdentityId: 'aid-1'});
+		const tok = await mintFirebaseToken({sub: 'github-1', provider: 'github.com', providerIdentityId: 'ghid-1'});
 		await linkRecoveryProvider({userId: existingUser2, idToken: tok, confirmReplace: false, verifyTokenFn: verifyFn});
 		expect((await getReminderState(existingUser2)).eligible).toBe(false);
 	});

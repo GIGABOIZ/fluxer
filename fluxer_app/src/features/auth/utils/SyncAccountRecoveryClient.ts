@@ -2,7 +2,7 @@
 
 import SessionManager from '@app/features/platform/state/AuthSession';
 
-export type RecoveryProviderSlug = 'google' | 'microsoft' | 'apple';
+export type RecoveryProviderSlug = 'google' | 'microsoft' | 'github';
 
 export interface FirebasePublicConfig {
 	projectId: string;
@@ -115,7 +115,7 @@ async function apiRequest<T>(
 export function getProviderDisplayName(provider: RecoveryProviderSlug): string {
 	if (provider === 'google') return 'Google';
 	if (provider === 'microsoft') return 'Microsoft';
-	return 'Apple';
+	return 'GitHub';
 }
 
 export async function fetchAccountLikes(userId: string): Promise<AccountLikesSummary | null> {
@@ -264,6 +264,7 @@ export async function authenticateWithFirebaseProvider(
 	)) as {
 		getAuth: (app: unknown) => unknown;
 		GoogleAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
+		GithubAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
 		OAuthProvider: new (id: string) => {setCustomParameters: (p: Record<string, string>) => void};
 		signInWithPopup: (auth: unknown, prov: unknown) => Promise<{user: {getIdToken: (force?: boolean) => Promise<string>}}>;
 		signOut: (auth: unknown) => Promise<void>;
@@ -292,7 +293,9 @@ export async function authenticateWithFirebaseProvider(
 		m.setCustomParameters({prompt: 'select_account'});
 		prov = m;
 	} else {
-		prov = new authModule.OAuthProvider('apple.com');
+		const gh = new authModule.GithubAuthProvider();
+		gh.setCustomParameters({allow_signup: 'false'});
+		prov = gh;
 	}
 
 	const credential = await authModule.signInWithPopup(auth, prov);

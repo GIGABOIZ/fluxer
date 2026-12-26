@@ -13,19 +13,19 @@ import {sha256Hex} from '@app/api/utils/SecretHash';
 import {snowflakeToDate} from '@fluxer/snowflake/src/Snowflake';
 import {createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify} from 'jose';
 
-export type RecoveryProviderSlug = 'google' | 'microsoft' | 'apple';
-export type FirebaseProviderId = 'google.com' | 'microsoft.com' | 'apple.com';
+export type RecoveryProviderSlug = 'google' | 'microsoft' | 'github';
+export type FirebaseProviderId = 'google.com' | 'microsoft.com' | 'github.com';
 
 const PROVIDER_ID_BY_SLUG: Record<RecoveryProviderSlug, FirebaseProviderId> = {
 	google: 'google.com',
 	microsoft: 'microsoft.com',
-	apple: 'apple.com',
+	github: 'github.com',
 };
 
 const SLUG_BY_PROVIDER_ID: Record<FirebaseProviderId, RecoveryProviderSlug> = {
 	'google.com': 'google',
 	'microsoft.com': 'microsoft',
-	'apple.com': 'apple',
+	'github.com': 'github',
 };
 
 const FIREBASE_SECURETOKEN_JWKS_URL = new URL(
@@ -160,7 +160,7 @@ export function resolveFirebaseRecoveryConfig(): FirebaseRecoveryRuntimeConfig {
 		projectId: projectId || null,
 		authDomain: authDomain || null,
 		apiKey: apiKey || null,
-		providers: ['google', 'microsoft', 'apple'],
+		providers: ['google', 'microsoft', 'github'],
 		missingConfig,
 	};
 }
@@ -335,7 +335,7 @@ export function maskEmail(email: string | null): string | null {
 }
 
 function isSupportedProviderId(value: unknown): value is FirebaseProviderId {
-	return value === 'google.com' || value === 'microsoft.com' || value === 'apple.com';
+	return value === 'google.com' || value === 'microsoft.com' || value === 'github.com';
 }
 
 export async function verifyFirebaseIdToken(
@@ -391,7 +391,7 @@ export async function verifyFirebaseIdToken(
 			return {
 				ok: false,
 				code: 'UNSUPPORTED_PROVIDER',
-				message: 'Only Google, Microsoft, and Apple accounts are supported for account recovery.',
+				message: 'Only Google, Microsoft, and GitHub accounts are supported for account recovery.',
 			};
 		}
 
@@ -747,8 +747,8 @@ export async function startForgotProviderRecovery(params: {
 		ok: true,
 		transaction_id: rawTxId,
 		expires_in: Math.floor(TX_TTL_MS / 1000),
-		providers: ['google', 'microsoft', 'apple'],
-		message: 'Authenticate with the Google, Microsoft, or Apple account previously linked to this SYNC account.',
+		providers: ['google', 'microsoft', 'github'],
+		message: 'Authenticate with the Google, Microsoft, or GitHub account previously linked to this SYNC account.',
 	};
 }
 
@@ -935,8 +935,8 @@ export function getRecoveryProviderLabel(provider: RecoveryProviderSlug): string
 			return 'Google';
 		case 'microsoft':
 			return 'Microsoft';
-		case 'apple':
-			return 'Apple';
+		case 'github':
+			return 'GitHub';
 	}
 }
 

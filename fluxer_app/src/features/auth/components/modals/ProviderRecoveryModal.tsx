@@ -19,7 +19,7 @@ interface ProviderRecoveryModalProps {
 
 type RecoveryStep = 'identify' | 'verify' | 'reset' | 'done';
 
-const PROVIDERS: ReadonlyArray<RecoveryProviderSlug> = ['google', 'microsoft', 'apple'];
+const PROVIDERS: ReadonlyArray<RecoveryProviderSlug> = ['google', 'microsoft', 'github'];
 
 export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 	const [step, setStep] = useState<RecoveryStep>('identify');
@@ -130,7 +130,7 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 				{step === 'identify' && (
 					<form onSubmit={(e) => void handleStart(e)} style={{display: 'flex', flexDirection: 'column', gap: '0.85rem'}}>
 						<p className={styles.desc}>
-							Recover access using the Google, Microsoft, or Apple account previously linked to this exact SYNC
+							Recover access using the Google, Microsoft, or GitHub account previously linked to this exact SYNC
 							account.
 						</p>
 						<label className={styles.label}>
@@ -154,7 +154,7 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 				{step === 'verify' && (
 					<>
 						<p className={styles.desc}>
-							Authenticate with the exact Google, Microsoft, or Apple account previously linked to your SYNC account.
+							Authenticate with the exact Google, Microsoft, or GitHub account previously linked to your SYNC account.
 							Email-only matches are not accepted.
 						</p>
 						{!config?.configured && (

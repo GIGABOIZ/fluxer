@@ -82,7 +82,7 @@ export const SyncAccountBindingBanner = observer(() => {
 				<h3 className={styles.title}>Secure Your SYNC Account</h3>
 			</div>
 			<p className={styles.body}>
-				Bind your Google, Microsoft, or Apple account to SYNC so you can recover your account if you ever forget your
+				Bind your Google, Microsoft, or GitHub account to SYNC so you can recover your account if you ever forget your
 				password and lose your recovery kit.
 			</p>
 			<div className={styles.actions}>

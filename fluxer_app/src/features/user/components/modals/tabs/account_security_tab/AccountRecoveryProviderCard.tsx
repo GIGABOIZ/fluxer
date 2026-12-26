@@ -16,7 +16,7 @@ import {ShieldCheckIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import {useCallback, useEffect, useState} from 'react';
 
-const PROVIDERS: ReadonlyArray<RecoveryProviderSlug> = ['google', 'microsoft', 'apple'];
+const PROVIDERS: ReadonlyArray<RecoveryProviderSlug> = ['google', 'microsoft', 'github'];
 
 export const AccountRecoveryProviderCard = observer(() => {
 	const [config, setConfig] = useState<RecoveryConfigResponse | null>(null);
@@ -187,7 +187,7 @@ export const AccountRecoveryProviderCard = observer(() => {
 						<div className={styles.notice} role="status" data-flx="user.account-recovery-provider-card.unconfigured">
 							Firebase Web Auth is awaiting server configuration (
 							{(config?.missing_config ?? ['SYNC_FIREBASE_WEB_API_KEY']).join(', ')}). Once configured and enabled
-							for Google, Microsoft, and Apple in Firebase Console, linking will activate automatically.
+							for Google, Microsoft, and GitHub in Firebase Console, linking will activate automatically.
 						</div>
 					)}
 
