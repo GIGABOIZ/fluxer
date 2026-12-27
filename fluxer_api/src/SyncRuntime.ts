@@ -17,6 +17,7 @@ import {
 } from '@app/api/instance/custom_badges/CustomBadgeRepository';
 import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
 import {handleSyncIntegrationsRequest} from './SyncIntegrationsRouter';
+import {handleSyncPlatformRequest} from './SyncPlatformRouter';
 import {setAdminLikeBonus} from '@app/api/auth/SyncAccountLikesService';
 import {
 	DEFAULT_SYNC_TIER_LIMITS,
@@ -110,10 +111,18 @@ function parseForwardedOrigin(request: Request): {origin: string; host: string; 
 function isAllowedDynamicOrigin(origin: string): boolean {
 	try {
 		const url = new URL(origin);
+		const extraOrigins = (process.env.SYNC_ADMIN_ORIGINS ?? '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
 		if (
 			url.hostname === 'localhost' ||
 			url.hostname === '127.0.0.1' ||
-			url.hostname.endsWith('.vercel.app')
+			url.hostname === 'admin.synchat.cv' ||
+			url.hostname === 'app.synchat.cv' ||
+			url.hostname === 'synchat.cv' ||
+			url.hostname.endsWith('.vercel.app') ||
+			extraOrigins.includes(origin)
 		) {
 			return true;
 		}
@@ -630,7 +639,7 @@ export class SyncRuntime {
 					'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 					'Access-Control-Allow-Headers':
 						request.headers.get('access-control-request-headers') ||
-						'Authorization, Content-Type, X-Super-Properties, X-Fluxer-Locale, X-Audit-Log-Reason, X-Sudo-Token',
+						'Authorization, Content-Type, X-Super-Properties, X-Fluxer-Locale, X-Audit-Log-Reason, X-Sudo-Token, X-Sync-Access-Reason',
 					'Access-Control-Max-Age': '86400',
 					Vary: 'Origin',
 				},
@@ -684,6 +693,38 @@ export class SyncRuntime {
 		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
 			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
 			return withCorsHeaders(adminRes, reqOrigin);
+		}
+
+		if (
+			reqUrl.pathname.startsWith('/api/v1/sync/communities') ||
+			reqUrl.pathname.startsWith('/api/v1/sync/notifications') ||
+			reqUrl.pathname === '/api/v1/sync/reports' ||
+			reqUrl.pathname.startsWith('/api/v1/sync/admin/v2')
+		) {
+			try {
+				const platRes = await handleSyncPlatformRequest(request, reqUrl, this.app);
+				if (platRes) {
+					if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+						await this.flushPersistence();
+					}
+					return withCorsHeaders(platRes, reqOrigin);
+				}
+			} catch (error) {
+				Logger.error({error, path: reqUrl.pathname}, '[SYNC Platform] Request handler failed');
+				return withCorsHeaders(
+					new Response(
+						JSON.stringify({
+							code: 'SYNC_PLATFORM_UNAVAILABLE',
+							message: 'SYNC platform service is temporarily unavailable. Please try again.',
+						}),
+						{
+							status: 503,
+							headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+						},
+					),
+					reqOrigin,
+				);
+			}
 		}
 
 		if (reqUrl.pathname.startsWith('/api/v1/sync/integrations')) {

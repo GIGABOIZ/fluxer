@@ -1,649 +1,450 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
-import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
-import * as GuildCommands from '@app/features/guild/commands/GuildCommands';
-
 import styles from '@app/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.module.css';
-import {TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
-import {Logger} from '@app/features/platform/utils/AppLogger';
-import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+import SessionManager from '@app/features/platform/state/AuthSession';
 import {Button} from '@app/features/ui/button/Button';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
-import {Form} from '@app/features/ui/components/form/Form';
-import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
-import {Input, Textarea} from '@app/features/ui/components/form/FormInput';
 import {Spinner} from '@app/features/ui/components/Spinner';
-import {getSortedDiscoveryLanguages} from '@app/features/user/utils/LocaleUtils';
-import {useRemoteFormReset} from '@app/lib/forms/RemoteFormReset';
 import {
 	DISCOVERY_DEFAULT_LANGUAGE,
 	DISCOVERY_DESCRIPTION_MAX_LENGTH,
 	DISCOVERY_DESCRIPTION_MIN_LENGTH,
 	DISCOVERY_MAX_TAGS,
 	DISCOVERY_TAG_MAX_LENGTH,
-	DiscoveryApplicationStatus,
+	DiscoveryCategoryLabels,
+	DiscoverySupportedLanguages,
 	isValidDiscoveryTag,
 	normalizeDiscoveryTag,
 } from '@fluxer/constants/src/DiscoveryConstants';
-import type {
-	DiscoveryApplicationResponse,
-	DiscoveryStatusResponse,
-} from '@fluxer/schema/src/domains/guild/GuildDiscoverySchemas';
-import {msg} from '@lingui/core/macro';
-import {Plural, Trans, useLingui} from '@lingui/react/macro';
 import {InfoIcon, WarningIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import type React from 'react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Controller, useForm} from 'react-hook-form';
+import {useCallback, useEffect, useState} from 'react';
 
-const PENDING_DESCRIPTOR = msg({
-	message: 'Pending',
-	comment:
-		'Status badge for the application to Explore, shown in the "Explore" tab in community settings. The application is awaiting staff review.',
-});
-const APPROVED_DESCRIPTOR = msg({
-	message: 'Approved',
-	comment:
-		'Status badge for the application to Explore, shown in the "Explore" tab in community settings. The community has been approved and is listed.',
-});
-const REJECTED_DESCRIPTOR = msg({
-	message: 'Rejected',
-	comment:
-		'Status badge for the application to Explore, shown in the "Explore" tab in community settings. The application was declined by staff.',
-});
-const REMOVED_DESCRIPTOR = msg({
-	message: 'Removed',
-	comment:
-		'Status badge for the application to Explore, shown in the "Explore" tab in community settings. The community was removed from Explore.',
-});
-const DISCOVERY_TAG_REQUIREMENTS_DESCRIPTOR = msg({
-	message: 'Tags must be 2 to {maxLength} characters and alphanumeric.',
-	comment: 'Explore custom-tag validation error. maxLength is the maximum allowed tag length.',
-});
-const DISCOVERY_TAG_LIMIT_DESCRIPTOR = msg({
-	message: 'You can only add up to {maxTags} tags.',
-	comment: 'Explore custom-tag validation error. maxTags is the maximum number of custom tags.',
-});
-const COULDN_T_WITHDRAW_DISCOVERY_APPLICATION_DESCRIPTOR = msg({
-	message: "Couldn't withdraw application",
-	comment: 'Error modal title shown when withdrawing an application to Explore fails.',
-});
-const COULDN_T_ADD_DISCOVERY_TAG_DESCRIPTOR = msg({
-	message: "Couldn't add tag",
-	comment: 'Error modal title shown when a custom Explore tag cannot be added.',
-});
-const GAMING_DESCRIPTOR = msg({
-	message: 'Gaming',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const MUSIC_DESCRIPTOR = msg({
-	message: 'Music',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const ENTERTAINMENT_DESCRIPTOR = msg({
-	message: 'Entertainment',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const EDUCATION_DESCRIPTOR = msg({
-	message: 'Education',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const SCIENCE_TECHNOLOGY_DESCRIPTOR = msg({
-	message: 'Science & technology',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const CONTENT_CREATOR_DESCRIPTOR = msg({
-	message: 'Content creator',
-	comment:
-		'Category dropdown option in the "Explore" tab in community settings. Communities run by an individual creator.',
-});
-const ANIME_MANGA_DESCRIPTOR = msg({
-	message: 'Anime & manga',
-	comment: 'Category dropdown option in the "Explore" tab in community settings.',
-});
-const MOVIES_TV_DESCRIPTOR = msg({
-	message: 'Movies & TV',
-	comment:
-		'Category dropdown option in the "Explore" tab in community settings. "TV" is the abbreviation for television.',
-});
-const OTHER_DESCRIPTOR = msg({
-	message: 'Other',
-	comment: 'Catch-all category dropdown option in the "Explore" tab in community settings.',
-});
-const A_DESCRIPTION_IS_REQUIRED_DESCRIPTOR = msg({
-	message: 'A description is required.',
-	comment: 'Inline validation error on the form for applying to Explore when the description field is empty.',
-});
-const DESCRIPTION_MUST_BE_AT_LEAST_CHARACTERS_DESCRIPTOR = msg({
-	message: 'Description must be at least {discoveryDescriptionMinLength} characters.',
-	comment:
-		'Inline validation error on the form for applying to Explore when the description is too short. {discoveryDescriptionMinLength} is an integer.',
-});
-const DESCRIPTION_MUST_BE_NO_MORE_THAN_CHARACTERS_DESCRIPTOR = msg({
-	message: 'Description must be no more than {discoveryDescriptionMaxLength} characters.',
-	comment:
-		'Inline validation error on the form for applying to Explore when the description is too long. {discoveryDescriptionMaxLength} is an integer.',
-});
-const DESCRIBE_WHAT_YOUR_COMMUNITY_IS_ABOUT_DESCRIPTOR = msg({
-	message: 'Describe what your community is about',
-	comment: 'Placeholder in the description textarea on the form for applying to Explore.',
-});
-const REMOVE_TAG_DESCRIPTOR = msg({
-	message: 'Remove tag {tag}',
-	comment:
-		'Accessible label for the per-tag X button in the Explore tag list. {tag} is the tag text. Used by screen readers.',
-});
-const ADD_A_TAG_AND_PRESS_ENTER_DESCRIPTOR = msg({
-	message: 'Add a tag and press Enter',
-	comment: 'Placeholder in the tag input on the form for applying to Explore. "Enter" refers to the Enter/Return key.',
-});
-const logger = new Logger('GuildDiscoveryTab');
+type SubmissionStatus = 'pending' | 'under_review' | 'approved' | 'rejected' | 'suspended';
 
-interface FormInputs {
+interface SubmissionHistoryEntry {
+	at: string;
+	byUserId: string;
+	byUsername: string;
+	fromStatus: string;
+	toStatus: string;
+	note: string | null;
+}
+
+interface CommunitySubmission {
+	submissionId: string;
+	guildId: string;
+	submittedByUserId: string;
+	submittedByUsername: string;
+	guildName: string;
 	description: string;
-	category_type: number;
-	primary_language: string;
-	custom_tags: Array<string>;
+	categoryType: number;
+	primaryLanguage: string;
+	customTags: Array<string>;
+	status: SubmissionStatus;
+	changesRequested: boolean;
+	reviewReason: string | null;
+	createdAt: string;
+	updatedAt: string;
+	reviewedAt: string | null;
+	reviewedByUsername: string | null;
+	history: Array<SubmissionHistoryEntry>;
 }
 
-function getEmptyDiscoveryFormValues(): FormInputs {
-	return {
-		description: '',
-		category_type: 0,
-		primary_language: DISCOVERY_DEFAULT_LANGUAGE,
-		custom_tags: [],
-	};
-}
+const STATUS_META: Record<SubmissionStatus, {label: string; className: string}> = {
+	pending: {label: 'Pending Review', className: styles.statusPending},
+	under_review: {label: 'Under Review', className: styles.statusPending},
+	approved: {label: 'Approved & Listed', className: styles.statusApproved},
+	rejected: {label: 'Rejected', className: styles.statusRejected},
+	suspended: {label: 'Suspended', className: styles.statusRemoved},
+};
 
-function getDiscoveryApplicationFormValues(application: DiscoveryApplicationResponse): FormInputs {
-	return {
-		description: application.description,
-		category_type: application.category_type,
-		primary_language: application.primary_language ?? DISCOVERY_DEFAULT_LANGUAGE,
-		custom_tags: application.custom_tags ?? [],
-	};
-}
-
-function StatusBadge({status}: {status: string}) {
-	const {i18n} = useLingui();
-	const statusConfig: Record<string, {label: string; className: string}> = useMemo(
-		() => ({
-			[DiscoveryApplicationStatus.PENDING]: {label: i18n._(PENDING_DESCRIPTOR), className: styles.statusPending},
-			[DiscoveryApplicationStatus.APPROVED]: {label: i18n._(APPROVED_DESCRIPTOR), className: styles.statusApproved},
-			[DiscoveryApplicationStatus.REJECTED]: {label: i18n._(REJECTED_DESCRIPTOR), className: styles.statusRejected},
-			[DiscoveryApplicationStatus.REMOVED]: {label: i18n._(REMOVED_DESCRIPTOR), className: styles.statusRemoved},
-		}),
-		[i18n.locale],
-	);
-	const config = statusConfig[status];
-	if (!config) return null;
-	return (
-		<span
-			className={clsx(styles.statusBadge, config.className)}
-			data-flx="guild.guild-tabs.guild-discovery-tab.status-badge.status-badge"
-		>
-			{config.label}
-		</span>
-	);
+function authHeaders(): Record<string, string> {
+	const h: Record<string, string> = {'Content-Type': 'application/json', Accept: 'application/json'};
+	if (SessionManager.token) h.Authorization = SessionManager.token;
+	return h;
 }
 
 const GuildDiscoveryTab: React.FC<{guildId: string}> = ({guildId}) => {
-	const {i18n} = useLingui();
-	const [status, setStatus] = useState<DiscoveryStatusResponse | null>(null);
-	const [isLoading, setIsLoading] = useState(true);
-	const [isWithdrawing, setIsWithdrawing] = useState(false);
-	const categoryOptions: ReadonlyArray<ComboboxOption<number>> = useMemo(
-		() => [
-			{value: 0, label: i18n._(GAMING_DESCRIPTOR)},
-			{value: 1, label: i18n._(MUSIC_DESCRIPTOR)},
-			{value: 2, label: i18n._(ENTERTAINMENT_DESCRIPTOR)},
-			{value: 3, label: i18n._(EDUCATION_DESCRIPTOR)},
-			{value: 4, label: i18n._(SCIENCE_TECHNOLOGY_DESCRIPTOR)},
-			{value: 5, label: i18n._(CONTENT_CREATOR_DESCRIPTOR)},
-			{value: 6, label: i18n._(ANIME_MANGA_DESCRIPTOR)},
-			{value: 7, label: i18n._(MOVIES_TV_DESCRIPTOR)},
-			{value: 8, label: i18n._(OTHER_DESCRIPTOR)},
-		],
-		[i18n.locale],
-	);
-	const languageOptions: ReadonlyArray<ComboboxOption<string>> = useMemo(
-		() =>
-			getSortedDiscoveryLanguages().map((language) => ({
-				value: language.code,
-				label: language.label,
-			})),
-		[i18n],
-	);
+	const [loading, setLoading] = useState(true);
+	const [saving, setSaving] = useState(false);
+	const [withdrawing, setWithdrawing] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const [submission, setSubmission] = useState<CommunitySubmission | null>(null);
+
+	const [description, setDescription] = useState('');
+	const [categoryType, setCategoryType] = useState(0);
+	const [primaryLanguage, setPrimaryLanguage] = useState(DISCOVERY_DEFAULT_LANGUAGE);
+	const [customTags, setCustomTags] = useState<Array<string>>([]);
 	const [tagInput, setTagInput] = useState('');
-	const fetchStatus = useCallback(async () => {
-		try {
-			setIsLoading(true);
-			const data = await GuildCommands.getDiscoveryStatus(guildId);
-			setStatus(data);
-		} catch (err) {
-			logger.error('Failed to fetch discovery status', err);
-		} finally {
-			setIsLoading(false);
+
+	const hydrateForm = useCallback((sub: CommunitySubmission | null) => {
+		if (!sub) {
+			setDescription('');
+			setCategoryType(0);
+			setPrimaryLanguage(DISCOVERY_DEFAULT_LANGUAGE);
+			setCustomTags([]);
+			return;
 		}
-	}, [guildId]);
-	useEffect(() => {
-		void fetchStatus();
-	}, [fetchStatus]);
-	const application = status?.application ?? null;
-	const eligible = status?.eligible ?? false;
-	const minMemberCount = status?.min_member_count ?? 0;
-	const hasActiveApplication =
-		application != null &&
-		(application.status === DiscoveryApplicationStatus.PENDING ||
-			application.status === DiscoveryApplicationStatus.APPROVED);
-	const canApply =
-		!hasActiveApplication &&
-		(application == null ||
-			application.status === DiscoveryApplicationStatus.REJECTED ||
-			application.status === DiscoveryApplicationStatus.REMOVED);
-	const remoteValues = useMemo<FormInputs>(
-		() =>
-			hasActiveApplication && application
-				? getDiscoveryApplicationFormValues(application)
-				: getEmptyDiscoveryFormValues(),
-		[hasActiveApplication, application],
-	);
-	const form = useForm<FormInputs>({
-		defaultValues: getEmptyDiscoveryFormValues(),
-	});
-	const {commitRemoteValues} = useRemoteFormReset<FormInputs>({
-		form,
-		identityKey: `${guildId}:${hasActiveApplication ? (application?.applied_at ?? 'active') : 'new'}`,
-		remoteValues,
-	});
-	const setApplicationFromResponse = useCallback((response: DiscoveryApplicationResponse) => {
-		setStatus((prev) => (prev ? {...prev, application: response} : prev));
+		setDescription(sub.description);
+		setCategoryType(sub.categoryType);
+		setPrimaryLanguage(sub.primaryLanguage || DISCOVERY_DEFAULT_LANGUAGE);
+		setCustomTags(sub.customTags ?? []);
 	}, []);
-	const onSubmit = useCallback(
-		async (data: FormInputs) => {
-			const payload = {
-				description: data.description,
-				category_type: data.category_type,
-				primary_language: data.primary_language,
-				custom_tags: data.custom_tags,
-			};
-			if (hasActiveApplication) {
-				const result = await GuildCommands.updateDiscoveryApplication(guildId, payload);
-				setApplicationFromResponse(result);
-				commitRemoteValues(getDiscoveryApplicationFormValues(result));
-				ToastCommands.createToast({
-					type: 'success',
-					children: <Trans>Explore listing updated</Trans>,
-				});
-			} else {
-				const result = await GuildCommands.applyForDiscovery(guildId, payload);
-				setApplicationFromResponse(result);
-				commitRemoteValues(getDiscoveryApplicationFormValues(result));
-				ToastCommands.createToast({
-					type: 'success',
-					children: <Trans>Application to Explore sent</Trans>,
-				});
-			}
-		},
-		[guildId, hasActiveApplication, form, setApplicationFromResponse],
-	);
-	const {handleSubmit, isSubmitting} = useFormSubmit({
-		form,
-		onSubmit,
-		defaultErrorField: 'description',
-	});
-	const handleWithdraw = useCallback(async () => {
+
+	const loadStatus = useCallback(async () => {
+		setLoading(true);
+		setError(null);
 		try {
-			setIsWithdrawing(true);
-			await GuildCommands.withdrawDiscoveryApplication(guildId);
-			setStatus((prev) => (prev ? {...prev, application: null} : prev));
-			commitRemoteValues(getEmptyDiscoveryFormValues());
+			const res = await fetch(`/api/v1/sync/communities/guilds/${encodeURIComponent(guildId)}`, {
+				method: 'GET',
+				headers: authHeaders(),
+			});
+			const data = (await res.json().catch(() => null)) as {
+				submission?: CommunitySubmission | null;
+				message?: string;
+			} | null;
+			if (!res.ok) {
+				setError(data?.message ?? 'Could not load community submission status.');
+			} else {
+				setSubmission(data?.submission ?? null);
+				hydrateForm(data?.submission ?? null);
+			}
+		} catch {
+			setError('Network error while checking submission status.');
+		} finally {
+			setLoading(false);
+		}
+	}, [guildId, hydrateForm]);
+
+	useEffect(() => {
+		void loadStatus();
+	}, [loadStatus]);
+
+	const isSuspended = submission?.status === 'suspended';
+	const hasActiveRecord = Boolean(
+		submission && (submission.status === 'pending' || submission.status === 'under_review' || submission.status === 'approved'),
+	);
+
+	const handleAddTag = () => {
+		const normalized = normalizeDiscoveryTag(tagInput);
+		if (!normalized) return;
+		if (!isValidDiscoveryTag(normalized)) {
+			setError(`Tags must be 2–${DISCOVERY_TAG_MAX_LENGTH} alphanumeric characters.`);
+			return;
+		}
+		if (customTags.includes(normalized)) {
+			setTagInput('');
+			return;
+		}
+		if (customTags.length >= DISCOVERY_MAX_TAGS) {
+			setError(`Maximum ${DISCOVERY_MAX_TAGS} tags allowed.`);
+			return;
+		}
+		setError(null);
+		setCustomTags((prev) => [...prev, normalized]);
+		setTagInput('');
+	};
+
+	const handleSubmit = async (e: React.FormEvent) => {
+		e.preventDefault();
+		const cleanDesc = description.trim();
+		if (cleanDesc.length < DISCOVERY_DESCRIPTION_MIN_LENGTH || cleanDesc.length > DISCOVERY_DESCRIPTION_MAX_LENGTH) {
+			setError(
+				`Description must be between ${DISCOVERY_DESCRIPTION_MIN_LENGTH} and ${DISCOVERY_DESCRIPTION_MAX_LENGTH} characters.`,
+			);
+			return;
+		}
+		setSaving(true);
+		setError(null);
+		try {
+			const method = hasActiveRecord ? 'PATCH' : 'POST';
+			const res = await fetch(`/api/v1/sync/communities/guilds/${encodeURIComponent(guildId)}`, {
+				method,
+				headers: authHeaders(),
+				body: JSON.stringify({
+					description: cleanDesc,
+					category_type: categoryType,
+					primary_language: primaryLanguage,
+					custom_tags: customTags,
+					resubmit: Boolean(submission?.changesRequested || submission?.status === 'rejected'),
+				}),
+			});
+			const data = (await res.json().catch(() => null)) as {
+				submission?: CommunitySubmission;
+				message?: string;
+			} | null;
+			if (!res.ok || !data?.submission) {
+				setError(data?.message ?? 'Could not save community submission.');
+				return;
+			}
+			setSubmission(data.submission);
+			hydrateForm(data.submission);
 			ToastCommands.createToast({
 				type: 'success',
-				children: <Trans>Application to Explore withdrawn</Trans>,
+				children: hasActiveRecord ? 'SYNC Community listing updated' : 'Submitted to SYNC Community review',
 			});
-		} catch (err) {
-			logger.error('Failed to withdraw discovery application', err);
-			showGenericErrorModal({
-				...{
-					title: i18n._(COULDN_T_WITHDRAW_DISCOVERY_APPLICATION_DESCRIPTOR),
-					message: i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR),
-					dataFlx: 'guild.guild-tabs.guild-discovery-tab.withdraw-application-error-modal',
-				},
-				defer: true,
-			});
+		} catch {
+			setError('Network error while saving submission.');
 		} finally {
-			setIsWithdrawing(false);
+			setSaving(false);
 		}
-	}, [guildId, commitRemoteValues, i18n]);
-	if (isLoading) {
+	};
+
+	const handleWithdraw = async () => {
+		setWithdrawing(true);
+		setError(null);
+		try {
+			const res = await fetch(`/api/v1/sync/communities/guilds/${encodeURIComponent(guildId)}`, {
+				method: 'DELETE',
+				headers: authHeaders(),
+			});
+			if (!res.ok) {
+				const data = (await res.json().catch(() => null)) as {message?: string} | null;
+				setError(data?.message ?? 'Could not withdraw submission.');
+				return;
+			}
+			setSubmission(null);
+			hydrateForm(null);
+			ToastCommands.createToast({type: 'success', children: 'Submission withdrawn'});
+		} catch {
+			setError('Network error while withdrawing submission.');
+		} finally {
+			setWithdrawing(false);
+		}
+	};
+
+	if (loading) {
 		return (
-			<div className={styles.spinnerContainer} data-flx="guild.guild-tabs.guild-discovery-tab.spinner-container">
-				<Spinner data-flx="guild.guild-tabs.guild-discovery-tab.spinner" />
+			<div className={styles.spinnerContainer}>
+				<Spinner />
 			</div>
 		);
 	}
+
+	const statusMeta = submission ? STATUS_META[submission.status] : null;
+
 	return (
-		<div className={styles.container} data-flx="guild.guild-tabs.guild-discovery-tab.container">
-			<div className={styles.header} data-flx="guild.guild-tabs.guild-discovery-tab.header">
-				<h2 className={styles.title} data-flx="guild.guild-tabs.guild-discovery-tab.title">
-					<Trans>Explore</Trans>
-				</h2>
-				<p className={styles.subtitle} data-flx="guild.guild-tabs.guild-discovery-tab.subtitle">
-					<Trans>List your community in Explore so others can find and join it.</Trans>
+		<div className={styles.container}>
+			<div className={styles.header}>
+				<h2 className={styles.title}>SYNC Community Directory</h2>
+				<p className={styles.subtitle}>
+					Submit your server directly to SYNC staff for review. Once approved, it appears in the public Explore
+					directory. No external services required.
 				</p>
 			</div>
-			{!eligible && canApply && (
-				<div className={styles.warning} data-flx="guild.guild-tabs.guild-discovery-tab.warning">
-					<div className={styles.warningContent} data-flx="guild.guild-tabs.guild-discovery-tab.warning-content">
-						<div className={styles.warningIcon} data-flx="guild.guild-tabs.guild-discovery-tab.warning-icon">
-							<WarningIcon
-								size={remFromPx(20)}
-								weight="fill"
-								data-flx="guild.guild-tabs.guild-discovery-tab.warning-icon--2"
-							/>
-						</div>
-						<div className={styles.warningBody} data-flx="guild.guild-tabs.guild-discovery-tab.warning-body">
-							<p className={styles.warningTitle} data-flx="guild.guild-tabs.guild-discovery-tab.warning-title">
-								<Trans>Not enough members</Trans>
-							</p>
-							<p className={styles.warningText} data-flx="guild.guild-tabs.guild-discovery-tab.warning-text">
-								<Trans comment="Warning in the Explore tab in community settings when the community is below the minimum size. The plural count is the minimum number of members required to be listed.">
-									Your community needs at least{' '}
-									<Plural
-										value={minMemberCount}
-										one="# member"
-										other="# members"
-										data-flx="guild.guild-tabs.guild-discovery-tab.min-member-count.plural"
-									/>{' '}
-									before it can be listed in Explore.
-								</Trans>
-							</p>
+
+			{error && (
+				<div className={styles.warning} role="alert">
+					<div className={styles.warningContent}>
+						<WarningIcon size={20} weight="fill" className={styles.warningIcon} />
+						<div className={styles.warningBody}>
+							<p className={styles.warningText}>{error}</p>
 						</div>
 					</div>
 				</div>
 			)}
-			{application != null && (
-				<div className={styles.statusCard} data-flx="guild.guild-tabs.guild-discovery-tab.status-card">
-					<div className={styles.statusRow} data-flx="guild.guild-tabs.guild-discovery-tab.status-row">
-						<span className={styles.statusLabel} data-flx="guild.guild-tabs.guild-discovery-tab.status-label">
-							<Trans>Status:</Trans>
+
+			{submission && statusMeta && (
+				<div className={styles.statusCard}>
+					<div className={styles.statusRow} style={{justifyContent: 'space-between', flexWrap: 'wrap'}}>
+						<div style={{display: 'flex', alignItems: 'center', gap: '0.5rem'}}>
+							<span className={styles.statusLabel}>Status:</span>
+							<span className={clsx(styles.statusBadge, statusMeta.className)}>{statusMeta.label}</span>
+							{submission.changesRequested && (
+								<span className={clsx(styles.statusBadge, styles.statusPending)}>Changes Requested</span>
+							)}
+						</div>
+						<span className={styles.helpText} style={{marginTop: 0}}>
+							ID: <code>{submission.submissionId.slice(0, 8)}</code>
 						</span>
-						<StatusBadge status={application.status} data-flx="guild.guild-tabs.guild-discovery-tab.status-badge" />
 					</div>
-					{(application.removal_reason ?? application.review_reason) && (
-						<p className={styles.reviewReason} data-flx="guild.guild-tabs.guild-discovery-tab.review-reason">
-							<Trans>Reason: {application.removal_reason ?? application.review_reason}</Trans>
+					<div className={styles.helpText} style={{marginTop: 0}}>
+						Submitted {new Date(submission.createdAt).toLocaleString()}
+						{submission.reviewedAt ? ` • Reviewed ${new Date(submission.reviewedAt).toLocaleString()}` : ''}
+					</div>
+					{submission.reviewReason && (
+						<p className={styles.reviewReason}>
+							<strong>Staff note:</strong> {submission.reviewReason}
 						</p>
 					)}
 				</div>
 			)}
-			{application?.status === DiscoveryApplicationStatus.APPROVED && (
-				<div className={styles.info} data-flx="guild.guild-tabs.guild-discovery-tab.info">
-					<div className={styles.infoContent} data-flx="guild.guild-tabs.guild-discovery-tab.info-content">
-						<div className={styles.infoIcon} data-flx="guild.guild-tabs.guild-discovery-tab.info-icon">
-							<InfoIcon
-								size={remFromPx(20)}
-								weight="fill"
-								data-flx="guild.guild-tabs.guild-discovery-tab.info-icon--2"
-							/>
-						</div>
-						<p className={styles.infoText} data-flx="guild.guild-tabs.guild-discovery-tab.info-text">
-							<Trans>
-								Your community is listed in Explore. You can update your listing details below or withdraw to remove it.
-							</Trans>
+
+			{isSuspended ? (
+				<div className={styles.info}>
+					<div className={styles.infoContent}>
+						<InfoIcon size={20} weight="fill" className={styles.infoIcon} />
+						<p className={styles.infoText}>
+							This server&apos;s community listing is currently suspended by SYNC moderation. You cannot edit or
+							re-submit while suspended.
 						</p>
 					</div>
 				</div>
-			)}
-			{application?.status === DiscoveryApplicationStatus.PENDING && (
-				<div className={styles.info} data-flx="guild.guild-tabs.guild-discovery-tab.info--2">
-					<div className={styles.infoContent} data-flx="guild.guild-tabs.guild-discovery-tab.info-content--2">
-						<div className={styles.infoIcon} data-flx="guild.guild-tabs.guild-discovery-tab.info-icon--3">
-							<InfoIcon
-								size={remFromPx(20)}
-								weight="fill"
-								data-flx="guild.guild-tabs.guild-discovery-tab.info-icon--4"
-							/>
-						</div>
-						<p className={styles.infoText} data-flx="guild.guild-tabs.guild-discovery-tab.info-text--2">
-							<Trans>
-								Your application is pending review. You can still update your listing details or withdraw the
-								application.
-							</Trans>
-						</p>
+			) : (
+				<form onSubmit={handleSubmit} className={styles.formCard}>
+					<div>
+						<label className={styles.fieldLabel} htmlFor="sync-comm-desc">
+							Description ({description.length}/{DISCOVERY_DESCRIPTION_MAX_LENGTH})
+						</label>
+						<textarea
+							id="sync-comm-desc"
+							value={description}
+							onChange={(e) => setDescription(e.target.value)}
+							maxLength={DISCOVERY_DESCRIPTION_MAX_LENGTH}
+							rows={4}
+							placeholder="Describe what your community is about and why people should join..."
+							style={{
+								width: '100%',
+								borderRadius: '0.5rem',
+								padding: '0.65rem 0.75rem',
+								border: '1px solid var(--background-modifier-accent)',
+								background: 'var(--background-primary)',
+								color: 'var(--text-primary)',
+								fontFamily: 'inherit',
+								fontSize: '0.875rem',
+								boxSizing: 'border-box',
+							}}
+						/>
 					</div>
-				</div>
-			)}
-			{(canApply || hasActiveApplication) && (
-				<Form form={form} onSubmit={handleSubmit} data-flx="guild.guild-tabs.guild-discovery-tab.form.submit">
-					<div className={styles.formCard} data-flx="guild.guild-tabs.guild-discovery-tab.form-card">
-						<div data-flx="guild.guild-tabs.guild-discovery-tab.div">
-							<div className={styles.fieldLabel} data-flx="guild.guild-tabs.guild-discovery-tab.field-label">
-								<Trans>Description</Trans>
-							</div>
-							<Controller
-								name="description"
-								control={form.control}
-								rules={{
-									required: i18n._(A_DESCRIPTION_IS_REQUIRED_DESCRIPTOR),
-									minLength: {
-										value: DISCOVERY_DESCRIPTION_MIN_LENGTH,
-										message: i18n._(DESCRIPTION_MUST_BE_AT_LEAST_CHARACTERS_DESCRIPTOR, {
-											discoveryDescriptionMinLength: DISCOVERY_DESCRIPTION_MIN_LENGTH,
-										}),
-									},
-									maxLength: {
-										value: DISCOVERY_DESCRIPTION_MAX_LENGTH,
-										message: i18n._(DESCRIPTION_MUST_BE_NO_MORE_THAN_CHARACTERS_DESCRIPTOR, {
-											discoveryDescriptionMaxLength: DISCOVERY_DESCRIPTION_MAX_LENGTH,
-										}),
-									},
+
+					<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(12rem, 1fr))', gap: '0.75rem'}}>
+						<div>
+							<label className={styles.fieldLabel} htmlFor="sync-comm-cat">
+								Category
+							</label>
+							<select
+								id="sync-comm-cat"
+								value={categoryType}
+								onChange={(e) => setCategoryType(Number(e.target.value))}
+								style={{
+									width: '100%',
+									height: '2.35rem',
+									borderRadius: '0.5rem',
+									padding: '0 0.6rem',
+									border: '1px solid var(--background-modifier-accent)',
+									background: 'var(--background-primary)',
+									color: 'var(--text-primary)',
 								}}
-								render={({field, fieldState}) => (
-									<Textarea
-										name={field.name}
-										value={field.value}
-										onChange={field.onChange}
-										onBlur={field.onBlur}
-										ref={field.ref}
-										error={fieldState.error?.message}
-										label=""
-										placeholder={i18n._(DESCRIBE_WHAT_YOUR_COMMUNITY_IS_ABOUT_DESCRIPTOR)}
-										minRows={3}
-										maxRows={6}
-										maxLength={DISCOVERY_DESCRIPTION_MAX_LENGTH}
-										showCharacterCount
-										disabled={!eligible && canApply}
-										data-flx="guild.guild-tabs.guild-discovery-tab.textarea.change"
-									/>
-								)}
-								data-flx="guild.guild-tabs.guild-discovery-tab.controller"
-							/>
-						</div>
-						<div data-flx="guild.guild-tabs.guild-discovery-tab.div--2">
-							<div className={styles.fieldLabel} data-flx="guild.guild-tabs.guild-discovery-tab.field-label--2">
-								<Trans>Category</Trans>
-							</div>
-							<Controller
-								name="category_type"
-								control={form.control}
-								render={({field}) => (
-									<Combobox<number>
-										value={field.value}
-										onChange={field.onChange}
-										options={categoryOptions}
-										isSearchable={false}
-										disabled={!eligible && canApply}
-										data-flx="guild.guild-tabs.guild-discovery-tab.select.change"
-									/>
-								)}
-								data-flx="guild.guild-tabs.guild-discovery-tab.controller--2"
-							/>
-							<p className={styles.helpText} data-flx="guild.guild-tabs.guild-discovery-tab.help-text">
-								<Trans>Choose the category that best describes your community. You can change this any time.</Trans>
-							</p>
-						</div>
-						<div data-flx="guild.guild-tabs.guild-discovery-tab.div--3">
-							<div className={styles.fieldLabel} data-flx="guild.guild-tabs.guild-discovery-tab.field-label--3">
-								<Trans>Primary language</Trans>
-							</div>
-							<Controller
-								name="primary_language"
-								control={form.control}
-								render={({field}) => (
-									<Combobox<string>
-										value={field.value}
-										onChange={field.onChange}
-										options={languageOptions}
-										isSearchable
-										disabled={!eligible && canApply}
-										data-flx="guild.guild-tabs.guild-discovery-tab.select.change--2"
-									/>
-								)}
-								data-flx="guild.guild-tabs.guild-discovery-tab.controller--3"
-							/>
-							<p className={styles.helpText} data-flx="guild.guild-tabs.guild-discovery-tab.help-text--2">
-								<Trans>The language most of your community speaks. It's used to filter results in Explore.</Trans>
-							</p>
-						</div>
-						<div data-flx="guild.guild-tabs.guild-discovery-tab.div--4">
-							<div className={styles.fieldLabel} data-flx="guild.guild-tabs.guild-discovery-tab.field-label--4">
-								<Trans>Custom tags</Trans>
-							</div>
-							<Controller
-								name="custom_tags"
-								control={form.control}
-								render={({field}) => {
-									const tags: Array<string> = field.value ?? [];
-									const addTag = (rawValue: string) => {
-										const value = normalizeDiscoveryTag(rawValue);
-										if (!value) return;
-										if (!isValidDiscoveryTag(value)) {
-											showGenericErrorModal({
-												...{
-													title: i18n._(COULDN_T_ADD_DISCOVERY_TAG_DESCRIPTOR),
-													message: i18n._(DISCOVERY_TAG_REQUIREMENTS_DESCRIPTOR, {
-														maxLength: DISCOVERY_TAG_MAX_LENGTH,
-													}),
-													dataFlx: 'guild.guild-tabs.guild-discovery-tab.invalid-tag-error-modal',
-												},
-												defer: true,
-											});
-											return;
-										}
-										if (tags.includes(value)) return;
-										if (tags.length >= DISCOVERY_MAX_TAGS) {
-											showGenericErrorModal({
-												...{
-													title: i18n._(COULDN_T_ADD_DISCOVERY_TAG_DESCRIPTOR),
-													message: i18n._(DISCOVERY_TAG_LIMIT_DESCRIPTOR, {maxTags: DISCOVERY_MAX_TAGS}),
-													dataFlx: 'guild.guild-tabs.guild-discovery-tab.tag-limit-error-modal',
-												},
-												defer: true,
-											});
-											return;
-										}
-										field.onChange([...tags, value]);
-										setTagInput('');
-									};
-									const removeTag = (tag: string) => {
-										field.onChange(tags.filter((t) => t !== tag));
-									};
-									return (
-										<div className={styles.tagsField} data-flx="guild.guild-tabs.guild-discovery-tab.tags-field">
-											{tags.length > 0 && (
-												<div className={styles.tagsList} data-flx="guild.guild-tabs.guild-discovery-tab.tags-list">
-													{tags.map((tag) => (
-														<span
-															key={tag}
-															className={styles.tagChip}
-															data-flx="guild.guild-tabs.guild-discovery-tab.tag-chip"
-														>
-															{tag}
-															<button
-																type="button"
-																aria-label={i18n._(REMOVE_TAG_DESCRIPTOR, {tag})}
-																className={styles.tagChipRemove}
-																onClick={() => removeTag(tag)}
-																disabled={!eligible && canApply}
-																data-flx="guild.guild-tabs.guild-discovery-tab.tag-chip-remove.remove-tag.button"
-															>
-																×
-															</button>
-														</span>
-													))}
-												</div>
-											)}
-											<div
-												className={styles.tagsInputRow}
-												data-flx="guild.guild-tabs.guild-discovery-tab.tags-input-row"
-											>
-												<Input
-													value={tagInput}
-													onChange={(e) => setTagInput(e.target.value)}
-													onKeyDown={(e) => {
-														if (e.key === 'Enter' || e.key === ',') {
-															e.preventDefault();
-															addTag(tagInput);
-														} else if (e.key === 'Backspace' && tagInput.length === 0 && tags.length > 0) {
-															removeTag(tags[tags.length - 1]!);
-														}
-													}}
-													maxLength={DISCOVERY_TAG_MAX_LENGTH}
-													placeholder={i18n._(ADD_A_TAG_AND_PRESS_ENTER_DESCRIPTOR)}
-													disabled={(!eligible && canApply) || tags.length >= DISCOVERY_MAX_TAGS}
-													data-flx="guild.guild-tabs.guild-discovery-tab.input"
-												/>
-												<Button
-													type="button"
-													variant="secondary"
-													onClick={() => addTag(tagInput)}
-													disabled={
-														(!eligible && canApply) || tags.length >= DISCOVERY_MAX_TAGS || tagInput.trim().length === 0
-													}
-													data-flx="guild.guild-tabs.guild-discovery-tab.button.add-tag"
-												>
-													<Trans>Add</Trans>
-												</Button>
-											</div>
-										</div>
-									);
-								}}
-								data-flx="guild.guild-tabs.guild-discovery-tab.controller--4"
-							/>
-							<p className={styles.helpText} data-flx="guild.guild-tabs.guild-discovery-tab.help-text--3">
-								<Trans>
-									Up to {DISCOVERY_MAX_TAGS} tags help people find your community. They show up when people search in
-									Explore.
-								</Trans>
-							</p>
-						</div>
-						<div className={styles.actions} data-flx="guild.guild-tabs.guild-discovery-tab.actions">
-							{hasActiveApplication && (
-								<Button
-									type="button"
-									variant="danger"
-									onClick={handleWithdraw}
-									submitting={isWithdrawing}
-									data-flx="guild.guild-tabs.guild-discovery-tab.button.withdraw"
-								>
-									<Trans>Withdraw</Trans>
-								</Button>
-							)}
-							<Button
-								type="submit"
-								submitting={isSubmitting}
-								disabled={!eligible && canApply}
-								data-flx="guild.guild-tabs.guild-discovery-tab.button.submit"
 							>
-								{hasActiveApplication ? <Trans>Save</Trans> : <Trans>Submit application</Trans>}
+								{Object.entries(DiscoveryCategoryLabels).map(([id, label]) => (
+									<option key={id} value={Number(id)}>
+										{label}
+									</option>
+								))}
+							</select>
+						</div>
+
+						<div>
+							<label className={styles.fieldLabel} htmlFor="sync-comm-lang">
+								Primary language
+							</label>
+							<select
+								id="sync-comm-lang"
+								value={primaryLanguage}
+								onChange={(e) => setPrimaryLanguage(e.target.value)}
+								style={{
+									width: '100%',
+									height: '2.35rem',
+									borderRadius: '0.5rem',
+									padding: '0 0.6rem',
+									border: '1px solid var(--background-modifier-accent)',
+									background: 'var(--background-primary)',
+									color: 'var(--text-primary)',
+								}}
+							>
+								{DiscoverySupportedLanguages.map((lang) => (
+									<option key={lang.code} value={lang.code}>
+										{lang.name}
+									</option>
+								))}
+							</select>
+						</div>
+					</div>
+
+					<div className={styles.tagsField}>
+						<label className={styles.fieldLabel} htmlFor="sync-comm-tags">
+							Tags ({customTags.length}/{DISCOVERY_MAX_TAGS})
+						</label>
+						{customTags.length > 0 && (
+							<div className={styles.tagsList}>
+								{customTags.map((tag) => (
+									<span key={tag} className={styles.tagChip}>
+										{tag}
+										<button
+											type="button"
+											className={styles.tagChipRemove}
+											aria-label={`Remove tag ${tag}`}
+											onClick={() => setCustomTags((prev) => prev.filter((t) => t !== tag))}
+										>
+											×
+										</button>
+									</span>
+								))}
+							</div>
+						)}
+						<div className={styles.tagsInputRow}>
+							<input
+								id="sync-comm-tags"
+								type="text"
+								value={tagInput}
+								maxLength={DISCOVERY_TAG_MAX_LENGTH}
+								placeholder="Add a tag and press Enter"
+								onChange={(e) => setTagInput(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.key === 'Enter' || e.key === ',') {
+										e.preventDefault();
+										handleAddTag();
+									}
+								}}
+								style={{
+									height: '2.3rem',
+									borderRadius: '0.5rem',
+									padding: '0 0.7rem',
+									border: '1px solid var(--background-modifier-accent)',
+									background: 'var(--background-primary)',
+									color: 'var(--text-primary)',
+								}}
+							/>
+							<Button type="button" variant="secondary" onClick={handleAddTag}>
+								Add
 							</Button>
 						</div>
 					</div>
-				</Form>
+
+					<div className={styles.actions}>
+						{hasActiveRecord && (
+							<Button type="button" variant="danger" submitting={withdrawing} onClick={() => void handleWithdraw()}>
+								Withdraw
+							</Button>
+						)}
+						<Button type="submit" submitting={saving}>
+							{submission?.changesRequested || submission?.status === 'rejected'
+								? 'Resubmit for Review'
+								: hasActiveRecord
+									? 'Save Changes'
+									: 'Submit to SYNC'}
+						</Button>
+					</div>
+				</form>
+			)}
+
+			{submission && submission.history?.length > 0 && (
+				<div className={styles.statusCard}>
+					<h3 className={styles.fieldLabel} style={{marginBottom: 0}}>
+						Submission History
+					</h3>
+					<div style={{display: 'flex', flexDirection: 'column', gap: '0.4rem'}}>
+						{[...submission.history].reverse().map((h, i) => (
+							<div key={`${h.at}-${i}`} className={styles.helpText} style={{marginTop: 0}}>
+								<strong>{h.toStatus.replace('_', ' ').toUpperCase()}</strong> •{' '}
+								{new Date(h.at).toLocaleString()} by {h.byUsername}
+								{h.note ? ` — ${h.note}` : ''}
+							</div>
+						))}
+					</div>
+				</div>
 			)}
 		</div>
 	);
