@@ -66,174 +66,50 @@ export const DEFAULT_SYNC_TIER_LIMITS: SyncLimitsConfig = {
 	},
 };
 
-type RimAlloy = 'gold' | 'silver' | 'platinum' | 'rosegold' | 'bronze' | 'chrome' | 'titanium' | 'obsidianGold';
-
-const RIM_PALETTES: Record<RimAlloy, [string, string, string, string]> = {
-	gold: ['#FFF9C4', '#FACC15', '#B45309', '#451A03'],
-	silver: ['#FFFFFF', '#CBD5E1', '#64748B', '#1E293B'],
-	platinum: ['#F8FAFC', '#E2E8F0', '#94A3B8', '#334155'],
-	rosegold: ['#FFE4E6', '#F4A2A8', '#BE5166', '#4C0519'],
-	bronze: ['#FDE68A', '#D97706', '#92400E', '#2A1205'],
-	chrome: ['#F1F5F9', '#64748B', '#1E293B', '#475569'],
-	titanium: ['#CBD5E1', '#475569', '#0F172A', '#334155'],
-	obsidianGold: ['#FEF08A', '#EAB308', '#3F3F46', '#09090B'],
-};
-
-function rimGradientDef(id: string, alloy: RimAlloy): string {
-	const [s0, s1, s2, s3] = RIM_PALETTES[alloy];
-	return (
-		`<linearGradient id="${id}_rim" x1="2" y1="1" x2="22" y2="23" gradientUnits="userSpaceOnUse">` +
-		`<stop offset="0%" stop-color="${s0}"/>` +
-		`<stop offset="32%" stop-color="${s1}"/>` +
-		`<stop offset="68%" stop-color="${s2}"/>` +
-		`<stop offset="100%" stop-color="${s3}"/>` +
-		`</linearGradient>`
-	);
-}
-
-function enamelDefs(id: string, c1: string, c2: string, alloy: RimAlloy): string {
-	return (
-		`<defs>` +
-		rimGradientDef(id, alloy) +
-		`<radialGradient id="${id}_face" cx="35%" cy="28%" r="78%" gradientUnits="objectBoundingBox">` +
-		`<stop offset="0%" stop-color="${c1}"/>` +
-		`<stop offset="72%" stop-color="${c2}"/>` +
-		`<stop offset="100%" stop-color="#050608" stop-opacity="0.92"/>` +
-		`</radialGradient>` +
-		`<linearGradient id="${id}_enamel" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse">` +
-		`<stop offset="0%" stop-color="${c1}"/>` +
-		`<stop offset="58%" stop-color="${c2}"/>` +
-		`<stop offset="100%" stop-color="${c2}" stop-opacity="0.88"/>` +
-		`</linearGradient>` +
-		`<linearGradient id="${id}_sheen" x1="3" y1="2" x2="15" y2="14" gradientUnits="userSpaceOnUse">` +
-		`<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>` +
-		`<stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.14"/>` +
-		`<stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>` +
-		`</linearGradient>` +
-		`<linearGradient id="${id}_shade" x1="12" y1="12" x2="12" y2="22" gradientUnits="userSpaceOnUse">` +
-		`<stop offset="0%" stop-color="#000000" stop-opacity="0"/>` +
-		`<stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>` +
-		`</linearGradient>` +
-		`</defs>`
-	);
-}
-
-function defaultAlloyForStroke(stroke: string, c1: string): RimAlloy {
-	const s = stroke.toLowerCase();
-	const k = c1.toLowerCase();
-	if (s === '#fbbf24' || k === '#fde047' || k === '#fef08a' || k === '#ffe600') return 'gold';
-	if (s === '#000000') return 'obsidianGold';
-	if (s === '#6366f1') return 'chrome';
-	if (k === '#fda4af' || k === '#fdba74' || k === '#f9a8d4' || k === '#f472b6') return 'rosegold';
-	if (k === '#fcd34d') return 'bronze';
-	if (k === '#475569' || k === '#312e81' || k === '#18181b') return 'titanium';
-	if (k === '#f8fafc') return 'platinum';
-	return 'silver';
-}
-
-function raisedEmblem(inner: string): string {
-	// Subtle dark recessed cast offset creates physical stamped pin relief even at 16px
-	const shadowLayer = inner
-		.replace(/fill="(?!none)[^"]+"/g, 'fill="#000000"')
-		.replace(/stroke="(?!none)[^"]+"/g, 'stroke="#000000"');
-	return `<g transform="translate(0,0.65)" opacity="0.38">${shadowLayer}</g><g>${inner}</g>`;
-}
-
-function sealBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none', alloy?: RimAlloy): string {
-	const rim = alloy ?? defaultAlloyForStroke(stroke, c1);
+function sealBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none'): string {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">` +
-		enamelDefs(id, c1, c2, rim) +
-		// Outer drop rim + machined metallic squircle bezel
-		`<rect x="1.2" y="1.5" width="21.6" height="21.6" rx="6.5" fill="#000000" fill-opacity="0.45"/>` +
-		`<rect x="1.2" y="1.0" width="21.6" height="21.6" rx="6.5" fill="url(#${id}_rim)" stroke="#0A0A0D" stroke-width="0.65"/>` +
-		// Inner chamfer recess
-		`<rect x="2.8" y="2.6" width="18.4" height="18.4" rx="5.1" fill="#07080B" fill-opacity="0.72"/>` +
-		// Enamel well plate
-		`<rect x="3.2" y="3.0" width="17.6" height="17.6" rx="4.7" fill="url(#${id}_enamel)"/>` +
-		`<rect x="3.2" y="3.0" width="17.6" height="17.6" rx="4.7" fill="url(#${id}_shade)"/>` +
-		// Micro rivets at bezel corners for collectible hardware feel
-		`<circle cx="3.3" cy="3.1" r="0.55" fill="#FFFFFF" fill-opacity="0.55"/>` +
-		`<circle cx="20.7" cy="3.1" r="0.55" fill="#FFFFFF" fill-opacity="0.42"/>` +
-		`<circle cx="3.3" cy="20.5" r="0.55" fill="#FFFFFF" fill-opacity="0.28"/>` +
-		`<circle cx="20.7" cy="20.5" r="0.55" fill="#000000" fill-opacity="0.4"/>` +
-		// Engraved inner hairline
-		`<rect x="3.7" y="3.5" width="16.6" height="16.6" rx="4.2" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="0.5"/>` +
-		// Top-left glass specular crescent
-		`<path d="M4.2 8.8V7.2A3.2 3.2 0 0 1 7.4 4H16.6A3.2 3.2 0 0 1 19.7 6.5C15.5 5.8 9.2 6.8 4.2 11.4Z" fill="url(#${id}_sheen)"/>` +
-		raisedEmblem(inner) +
+		`<defs><linearGradient id="${id}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">` +
+		`<stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>` +
+		`</linearGradient></defs>` +
+		`<rect x="2" y="2" width="20" height="20" rx="6" fill="url(#${id})"${stroke !== 'none' ? ` stroke="${stroke}" stroke-width="1.2"` : ''}/>` +
+		inner +
 		`</svg>`
 	);
 }
 
-function circleBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none', alloy?: RimAlloy): string {
-	const rim = alloy ?? defaultAlloyForStroke(stroke, c1);
+function circleBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none'): string {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">` +
-		enamelDefs(id, c1, c2, rim) +
-		// Cast contact shadow
-		`<circle cx="12" cy="12.55" r="10.7" fill="#000000" fill-opacity="0.45"/>` +
-		// Die-struck metallic coin bezel
-		`<circle cx="12" cy="11.9" r="10.7" fill="url(#${id}_rim)" stroke="#0A0A0D" stroke-width="0.65"/>` +
-		// Subtle milled coin-edge engraving
-		`<circle cx="12" cy="11.9" r="9.75" stroke="#000000" stroke-opacity="0.28" stroke-width="0.55" stroke-dasharray="1.1 1.25"/>` +
-		// Recessed inner well
-		`<circle cx="12" cy="11.9" r="8.85" fill="#07080B" fill-opacity="0.72"/>` +
-		`<circle cx="12" cy="11.9" r="8.35" fill="url(#${id}_enamel)"/>` +
-		`<circle cx="12" cy="11.9" r="8.35" fill="url(#${id}_shade)"/>` +
-		// Inner engraved bevel highlight
-		`<circle cx="12" cy="11.9" r="7.85" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="0.48"/>` +
-		// Curved glass lacquer highlight (upper-left arc)
-		`<path d="M5.1 9.6A7.6 7.6 0 0 1 17.8 6.4C14.3 5.9 9.5 6.8 5.1 11.4Z" fill="url(#${id}_sheen)"/>` +
-		raisedEmblem(inner) +
+		`<defs><linearGradient id="${id}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">` +
+		`<stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>` +
+		`</linearGradient></defs>` +
+		`<circle cx="12" cy="12" r="10.5" fill="url(#${id})"${stroke !== 'none' ? ` stroke="${stroke}" stroke-width="1.2"` : ''}/>` +
+		inner +
 		`</svg>`
 	);
 }
 
-function hexBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none', alloy?: RimAlloy): string {
-	const rim = alloy ?? defaultAlloyForStroke(stroke, c1);
+function hexBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none'): string {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">` +
-		enamelDefs(id, c1, c2, rim) +
-		// Cast drop shadow
-		`<path d="M12 1.85L21.35 7.25V17.45L12 22.85L2.65 17.45V7.25L12 1.85Z" fill="#000000" fill-opacity="0.46" stroke-linejoin="round"/>` +
-		// Outer chamfered metallic hexagon rim
-		`<path d="M12 1.2L21.35 6.6V16.8L12 22.2L2.65 16.8V6.6L12 1.2Z" fill="url(#${id}_rim)" stroke="#0A0A0D" stroke-width="0.65" stroke-linejoin="round"/>` +
-		// Subtle top facet bevels
-		`<path d="M12 1.2L21.35 6.6L19.45 7.7L12 3.4L4.55 7.7L2.65 6.6L12 1.2Z" fill="#FFFFFF" fill-opacity="0.32"/>` +
-		// Recessed dark channel + enamel face
-		`<path d="M12 3.05L19.7 7.5V15.9L12 20.35L4.3 15.9V7.5L12 3.05Z" fill="#07080B" fill-opacity="0.72" stroke-linejoin="round"/>` +
-		`<path d="M12 3.55L19.25 7.75V15.65L12 19.85L4.75 15.65V7.75L12 3.55Z" fill="url(#${id}_enamel)" stroke-linejoin="round"/>` +
-		`<path d="M12 3.55L19.25 7.75V15.65L12 19.85L4.75 15.65V7.75L12 3.55Z" fill="url(#${id}_shade)" stroke-linejoin="round"/>` +
-		// Engraved inner hex hairline
-		`<path d="M12 4.2L18.65 8.05V15.35L12 19.2L5.35 15.35V8.05L12 4.2Z" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="0.48" stroke-linejoin="round"/>` +
-		// Faceted specular sheen across upper-left facets
-		`<path d="M12 3.55L19.25 7.75L19.25 8.45C14.8 7.5 9.2 8.7 4.75 12.1V7.75L12 3.55Z" fill="url(#${id}_sheen)"/>` +
-		raisedEmblem(inner) +
+		`<defs><linearGradient id="${id}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">` +
+		`<stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>` +
+		`</linearGradient></defs>` +
+		`<path d="M12 1.8L21 7V17L12 22.2L3 17V7L12 1.8Z" fill="url(#${id})"${stroke !== 'none' ? ` stroke="${stroke}" stroke-width="1.2"` : ''} stroke-linejoin="round"/>` +
+		inner +
 		`</svg>`
 	);
 }
 
-function shieldBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none', alloy?: RimAlloy): string {
-	const rim = alloy ?? defaultAlloyForStroke(stroke, c1);
+function shieldBadge(id: string, c1: string, c2: string, inner: string, stroke = 'none'): string {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">` +
-		enamelDefs(id, c1, c2, rim) +
-		// Cast drop shadow
-		`<path d="M12 1.8L21 5.4V11.95C21 17.55 17.2 21.45 12 23.1C6.8 21.45 3 17.55 3 11.95V5.4L12 1.8Z" fill="#000000" fill-opacity="0.46" stroke-linejoin="round"/>` +
-		// Outer metallic armored shield bezel
-		`<path d="M12 1.2L21 4.8V11.35C21 16.95 17.2 20.85 12 22.5C6.8 20.85 3 16.95 3 11.35V4.8L12 1.2Z" fill="url(#${id}_rim)" stroke="#0A0A0D" stroke-width="0.65" stroke-linejoin="round"/>` +
-		// Inner dark recess + enamel inlay
-		`<path d="M12 2.95L19.45 5.95V11.3C19.45 16.05 16.28 19.35 12 20.8C7.72 19.35 4.55 16.05 4.55 11.3V5.95L12 2.95Z" fill="#07080B" fill-opacity="0.74" stroke-linejoin="round"/>` +
-		`<path d="M12 3.4L19.0 6.22V11.25C19.0 15.72 16.0 18.85 12 20.22C8.0 18.85 5.0 15.72 5.0 11.25V6.22L12 3.4Z" fill="url(#${id}_enamel)" stroke-linejoin="round"/>` +
-		`<path d="M12 3.4L19.0 6.22V11.25C19.0 15.72 16.0 18.85 12 20.22C8.0 18.85 5.0 15.72 5.0 11.25V6.22L12 3.4Z" fill="url(#${id}_shade)" stroke-linejoin="round"/>` +
-		// Heraldic center split ridge (subtle brushed satin plane difference)
-		`<path d="M12 3.4L5.0 6.22V11.25C5.0 15.72 8.0 18.85 12 20.22V3.4Z" fill="#FFFFFF" fill-opacity="0.1"/>` +
-		// Engraved inner hairline
-		`<path d="M12 4.1L18.3 6.65V11.2C18.3 15.25 15.6 18.12 12 19.42C8.4 18.12 5.7 15.25 5.7 11.2V6.65L12 4.1Z" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="0.46" stroke-linejoin="round"/>` +
-		// Specular glass sweep
-		`<path d="M12 3.4L19.0 6.22V7.2C14.8 6.8 9.2 8.3 5.0 11.9V6.22L12 3.4Z" fill="url(#${id}_sheen)"/>` +
-		raisedEmblem(inner) +
+		`<defs><linearGradient id="${id}" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">` +
+		`<stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/>` +
+		`</linearGradient></defs>` +
+		`<path d="M12 2L20.5 5.4V11.6C20.5 16.8 16.9 20.7 12 22.4C7.1 20.7 3.5 16.8 3.5 11.6V5.4L12 2Z" fill="url(#${id})"${stroke !== 'none' ? ` stroke="${stroke}" stroke-width="1.2"` : ''} stroke-linejoin="round"/>` +
+		inner +
 		`</svg>`
 	);
 }
@@ -254,30 +130,12 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 		color: '#FFB800',
 		svg:
 			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-			'<defs>' +
-			'<linearGradient id="fg_rim" x1="1" y1="1" x2="23" y2="23" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFDE7"/><stop offset="28%" stop-color="#FFE600"/><stop offset="68%" stop-color="#D97706"/><stop offset="100%" stop-color="#451A03"/>' +
-			'</linearGradient>' +
-			'<radialGradient id="fg_enamel" cx="38%" cy="30%" r="72%">' +
-			'<stop offset="0%" stop-color="#27272A"/><stop offset="65%" stop-color="#0C0C0E"/><stop offset="100%" stop-color="#000000"/>' +
-			'</radialGradient>' +
-			'<linearGradient id="fg_crown" x1="5" y1="6" x2="19" y2="18" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFBEB"/><stop offset="40%" stop-color="#FFE600"/><stop offset="100%" stop-color="#B45309"/>' +
-			'</linearGradient>' +
-			'<linearGradient id="fg_sheen" x1="4" y1="3" x2="15" y2="13" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>' +
-			'</linearGradient>' +
-			'</defs>' +
-			'<path d="M12 1.6L15.1 4.4L19.4 3.8L20.3 8.0L23.2 11.3L21.3 15.3L22.1 19.6L17.9 20.9L15 23.6L12 22.1L9 23.6L6.1 20.9L1.9 19.6L2.7 15.3L0.8 11.3L3.7 8.0L4.6 3.8L8.9 4.4L12 1.6Z" fill="#000000" fill-opacity="0.48"/>' +
-			'<path d="M12 1.0L15.1 3.8L19.4 3.2L20.3 7.4L23.2 10.7L21.3 14.7L22.1 19.0L17.9 20.3L15 23.0L12 21.5L9 23.0L6.1 20.3L1.9 19.0L2.7 14.7L0.8 10.7L3.7 7.4L4.6 3.2L8.9 3.8L12 1.0Z" fill="url(#fg_rim)" stroke="#09090B" stroke-width="0.65" stroke-linejoin="round"/>' +
-			'<circle cx="12" cy="12" r="8.4" fill="url(#fg_enamel)" stroke="#FDE047" stroke-opacity="0.72" stroke-width="0.75"/>' +
-			'<circle cx="12" cy="12" r="7.5" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="0.4"/>' +
-			'<path d="M5.4 9.6A7.2 7.2 0 0 1 17.5 6.8C13.8 6.4 9.2 7.4 5.4 11.2Z" fill="url(#fg_sheen)"/>' +
-			'<path d="M6.6 16.0L5.8 9.6L9.5 12.1L12 7.1L14.5 12.1L18.2 9.6L17.4 16.0H6.6Z" fill="#000000" fill-opacity="0.55" transform="translate(0,0.6)"/>' +
-			'<path d="M6.6 16.0L5.8 9.6L9.5 12.1L12 7.1L14.5 12.1L18.2 9.6L17.4 16.0H6.6Z" fill="url(#fg_crown)" stroke="#451A03" stroke-width="0.65" stroke-linejoin="round"/>' +
-			'<circle cx="12" cy="7.2" r="0.95" fill="#FFFBEB"/>' +
-			'<rect x="7.0" y="16.45" width="10.0" height="1.55" rx="0.75" fill="url(#fg_crown)" stroke="#451A03" stroke-width="0.55"/>' +
-			'<circle cx="12" cy="14.0" r="0.85" fill="#FFFFFF" fill-opacity="0.9"/>' +
+			'<defs><linearGradient id="fg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
+			'<stop offset="0%" stop-color="#FFF066"/><stop offset="45%" stop-color="#FFB800"/><stop offset="100%" stop-color="#FF5100"/>' +
+			'</linearGradient></defs>' +
+			'<path d="M12 1.2L15.1 4.1L19.4 3.5L20.3 7.7L23.2 11L21.3 15L22.1 19.3L17.9 20.6L15 23.3L12 21.8L9 23.3L6.1 20.6L1.9 19.3L2.7 15L0.8 11L3.7 7.7L4.6 3.5L8.9 4.1L12 1.2Z" fill="url(#fg)" stroke="#000000" stroke-width="1"/>' +
+			'<path d="M6.2 16.5L5.2 9.4L9.2 12.2L12 6.8L14.8 12.2L18.8 9.4L17.8 16.5H6.2Z" fill="#FFFFFF" stroke="#000000" stroke-width="0.9" stroke-linejoin="round"/>' +
+			'<rect x="6.6" y="17.3" width="10.8" height="1.8" rx="0.9" fill="#FFF7A6" stroke="#000000" stroke-width="0.7"/>' +
 			'</svg>',
 	},
 	{
@@ -291,23 +149,8 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 		color: '#0095F6',
 		svg:
 			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-			'<defs>' +
-			'<linearGradient id="vf_rim" x1="2" y1="1" x2="22" y2="23" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFFFF"/><stop offset="35%" stop-color="#CBD5E1"/><stop offset="72%" stop-color="#64748B"/><stop offset="100%" stop-color="#1E293B"/>' +
-			'</linearGradient>' +
-			'<linearGradient id="vf_enamel" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#38BDF8"/><stop offset="48%" stop-color="#0284C7"/><stop offset="100%" stop-color="#1E3A8A"/>' +
-			'</linearGradient>' +
-			'<linearGradient id="vf_sheen" x1="4" y1="3" x2="15" y2="12" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>' +
-			'</linearGradient>' +
-			'</defs>' +
-			'<path d="M8.58 4.23 A3.72 3.72 0 0 1 15.42 4.23 A3.72 3.72 0 0 1 20.27 9.08 A3.72 3.72 0 0 1 20.27 15.92 A3.72 3.72 0 0 1 15.42 20.77 A3.72 3.72 0 0 1 8.58 20.77 A3.72 3.72 0 0 1 3.73 15.92 A3.72 3.72 0 0 1 3.73 9.08 A3.72 3.72 0 0 1 8.58 4.23 Z" fill="#000000" fill-opacity="0.44"/>' +
-			'<path d="M8.58 3.63 A3.72 3.72 0 0 1 15.42 3.63 A3.72 3.72 0 0 1 20.27 8.48 A3.72 3.72 0 0 1 20.27 15.32 A3.72 3.72 0 0 1 15.42 20.17 A3.72 3.72 0 0 1 8.58 20.17 A3.72 3.72 0 0 1 3.73 15.32 A3.72 3.72 0 0 1 3.73 8.48 A3.72 3.72 0 0 1 8.58 3.63 Z" fill="url(#vf_rim)" stroke="#0F172A" stroke-width="0.6"/>' +
-			'<circle cx="12" cy="11.9" r="7.9" fill="url(#vf_enamel)" stroke="#E0F2FE" stroke-opacity="0.65" stroke-width="0.55"/>' +
-			'<path d="M5.4 9.5A7.2 7.2 0 0 1 17.5 6.8C13.8 6.4 9.4 7.4 5.4 11.2Z" fill="url(#vf_sheen)"/>' +
-			'<path d="M8.2 12.8L10.8 15.4L16.1 9.6" stroke="#0C2461" stroke-opacity="0.5" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,0.6)"/>' +
-			'<path d="M8.2 12.8L10.8 15.4L16.1 9.6" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+			'<path d="M8.58 3.73 A3.72 3.72 0 0 1 15.42 3.73 A3.72 3.72 0 0 1 20.27 8.58 A3.72 3.72 0 0 1 20.27 15.42 A3.72 3.72 0 0 1 15.42 20.27 A3.72 3.72 0 0 1 8.58 20.27 A3.72 3.72 0 0 1 3.73 15.42 A3.72 3.72 0 0 1 3.73 8.58 A3.72 3.72 0 0 1 8.58 3.73 Z" fill="#0095F6"/>' +
+			'<path d="M8.1 12.6L10.7 15.2L16.1 9.5" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>' +
 			'</svg>',
 	},
 	{
@@ -518,7 +361,7 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 			'b15',
 			'#2DD4BF',
 			'#0F766E',
-			'<circle cx="9.5" cy="12" r="2.7" fill="none" stroke="#FFFFFF" stroke-width="1.65"/><circle cx="14.5" cy="12" r="2.7" fill="none" stroke="#CCFBF1" stroke-width="1.65"/><path d="M11.6 10.1A2.7 2.7 0 0 1 12.2 12" fill="none" stroke="#FFFFFF" stroke-width="1.65" stroke-linecap="round"/>',
+			'<path d="M8.5 12A2.5 2.5 0 1 1 12 14.2A2.5 2.5 0 1 1 15.5 12" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/><circle cx="8.5" cy="12" r="1" fill="#FFFFFF"/><circle cx="15.5" cy="12" r="1" fill="#FFFFFF"/>',
 		),
 	},
 	{
@@ -600,7 +443,7 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 			'b20',
 			'#C4B5FD',
 			'#5B21B6',
-			'<path d="M7.6 16.4L13.2 10.8" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round"/><path d="M14.6 6.8L15.45 9.05L17.7 9.9L15.45 10.75L14.6 13.0L13.75 10.75L11.5 9.9L13.75 9.05L14.6 6.8Z" fill="#FFFFFF"/><circle cx="17.2" cy="14.6" r="1.05" fill="#FDE047"/>',
+			'<path d="M7.5 16.5L15 9M14 6.5L15 8L16.5 9L15 10L14 11.5L13 10L11.5 9L13 8L14 6.5Z" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.5" cy="14" r="1.1" fill="#FDE047"/>',
 		),
 	},
 	{
@@ -912,23 +755,11 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 		color: '#F43F5E',
 		svg:
 			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
-			'<defs>' +
-			'<linearGradient id="b39_rim" x1="1" y1="1" x2="23" y2="23" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFBEB"/><stop offset="32%" stop-color="#FDE047"/><stop offset="68%" stop-color="#B45309"/><stop offset="100%" stop-color="#451A03"/>' +
-			'</linearGradient>' +
-			'<radialGradient id="b39_gem" cx="40%" cy="32%" r="72%">' +
-			'<stop offset="0%" stop-color="#FDA4AF"/><stop offset="48%" stop-color="#BE123C"/><stop offset="100%" stop-color="#3B0764"/>' +
-			'</radialGradient>' +
-			'<linearGradient id="b39_sheen" x1="4" y1="2" x2="16" y2="12" gradientUnits="userSpaceOnUse">' +
-			'<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>' +
-			'</linearGradient>' +
-			'</defs>' +
-			'<path d="M12 1.8L15.1 8.1L22.1 9.0L17.0 13.9L18.2 20.8L12 17.5L5.8 20.8L7.0 13.9L1.9 9.0L8.9 8.1L12 1.8Z" fill="#000000" fill-opacity="0.5" stroke-linejoin="round"/>' +
-			'<path d="M12 1.2L15.1 7.5L22.1 8.4L17.0 13.3L18.2 20.2L12 16.9L5.8 20.2L7.0 13.3L1.9 8.4L8.9 7.5L12 1.2Z" fill="url(#b39_rim)" stroke="#09090B" stroke-width="0.65" stroke-linejoin="round"/>' +
-			'<path d="M12 3.8L14.2 8.4L19.2 9.1L15.6 12.6L16.5 17.6L12 15.2L7.5 17.6L8.4 12.6L4.8 9.1L9.8 8.4L12 3.8Z" fill="url(#b39_gem)" stroke="#FFFBEB" stroke-opacity="0.35" stroke-width="0.45" stroke-linejoin="round"/>' +
-			'<path d="M12 3.8L9.8 8.4L4.8 9.1L12 11.4Z" fill="url(#b39_sheen)"/>' +
-			'<circle cx="12" cy="11.6" r="2.25" fill="#000000" fill-opacity="0.4" transform="translate(0,0.45)"/>' +
-			'<circle cx="12" cy="11.6" r="2.1" fill="#FFFBEB" stroke="#FDE047" stroke-width="0.7"/>' +
+			'<defs><linearGradient id="b39" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
+			'<stop offset="0%" stop-color="#FDE047"/><stop offset="50%" stop-color="#F43F5E"/><stop offset="100%" stop-color="#6D28D9"/>' +
+			'</linearGradient></defs>' +
+			'<path d="M12 1.5L14.9 7.9L21.8 8.8L16.8 13.7L18 20.5L12 17.2L6 20.5L7.2 13.7L2.2 8.8L9.1 7.9L12 1.5Z" fill="url(#b39)" stroke="#000000" stroke-width="0.9" stroke-linejoin="round"/>' +
+			'<circle cx="12" cy="12" r="2.6" fill="#FFFFFF"/>' +
 			'</svg>',
 	},
 	{
