@@ -242,7 +242,11 @@ export async function completeForgotRecoveryRequest(payload: {
 	});
 }
 
-import {getProtectedSessionStorage} from '@app/features/platform/state/ProtectedWebStorage';
+import {
+	getProtectedIndexedDB,
+	getProtectedLocalStorage,
+	getProtectedSessionStorage,
+} from '@app/features/platform/state/ProtectedWebStorage';
 
 const FIREBASE_SDK_VERSION = '11.6.1';
 
@@ -271,48 +275,53 @@ function createMemoryStorage(): Storage {
 }
 
 /**
- * ProtectedWebStorage deletes window.sessionStorage in production bundles.
- * Firebase Auth SDK checks window.sessionStorage during signInWithPopup/OAuth state tracking.
- * Temporarily expose the protected sessionStorage (or an ephemeral memory fallback) only
- * for the duration of the popup so Firebase never fails with "missing initial state".
+ * ProtectedWebStorage deletes window.sessionStorage, localStorage, and indexedDB in production bundles.
+ * Firebase Auth SDK (and browserPopupRedirectResolver) checks these storage APIs during signInWithPopup.
+ * Temporarily expose the protected backends (or ephemeral memory fallbacks) only for the duration of
+ * the popup, then restore the original window descriptors in finally.
  */
 async function withWindowSessionStorage<T>(fn: () => Promise<T>): Promise<T> {
 	if (typeof window === 'undefined') return fn();
-	const hadDescriptor = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
-	let usable = false;
-	try {
-		usable = Boolean(window.sessionStorage);
-	} catch {
-		usable = false;
-	}
-	if (usable) return fn();
+	const w = window as unknown as Record<string, unknown>;
+	const restores: Array<() => void> = [];
 
-	const backing = getProtectedSessionStorage() ?? createMemoryStorage();
-	let restored = false;
-	try {
-		Object.defineProperty(window, 'sessionStorage', {
-			value: backing,
-			configurable: true,
-			writable: true,
-		});
-		restored = true;
-	} catch {
-		// Browser refused redefining sessionStorage; proceed normally
-	}
+	const ensureProp = (prop: 'sessionStorage' | 'localStorage' | 'indexedDB', fallback: unknown) => {
+		if (!fallback) return;
+		let usable = false;
+		try {
+			usable = Boolean(w[prop]);
+		} catch {
+			usable = false;
+		}
+		if (usable) return;
+		const prev = Object.getOwnPropertyDescriptor(window, prop);
+		try {
+			Object.defineProperty(window, prop, {
+				value: fallback,
+				configurable: true,
+				writable: true,
+			});
+			restores.push(() => {
+				try {
+					if (prev) Object.defineProperty(window, prop, prev);
+					else delete w[prop];
+				} catch {
+					// Ignore cleanup errors
+				}
+			});
+		} catch {
+			// Browser refused redefining property
+		}
+	};
+
+	ensureProp('sessionStorage', getProtectedSessionStorage() ?? createMemoryStorage());
+	ensureProp('localStorage', getProtectedLocalStorage() ?? createMemoryStorage());
+	ensureProp('indexedDB', getProtectedIndexedDB());
+
 	try {
 		return await fn();
 	} finally {
-		if (restored) {
-			try {
-				if (hadDescriptor) {
-					Object.defineProperty(window, 'sessionStorage', hadDescriptor);
-				} else {
-					delete (window as unknown as Record<string, unknown>).sessionStorage;
-				}
-			} catch {
-				// Ignore cleanup errors
-			}
-		}
+		for (const restore of restores) restore();
 	}
 }
 
