@@ -75,7 +75,7 @@ export const BackupCodesModal = observer(({backupCodes, user, challenge}: Backup
 							onClick={() => {
 								downloadTextFile(
 									backupCodes.map(({code}) => code).join('\n'),
-									`fluxer_${user.email ?? user.username}_backup_codes.txt`,
+									`sync_${user.email ?? user.username}_backup_codes.txt`,
 								);
 							}}
 							data-flx="auth.backup-codes-modal.button.click"
