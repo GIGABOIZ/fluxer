@@ -235,7 +235,7 @@ function guildBannerUrl(guildId: string, hash: string | null): string | null {
 }
 
 function safeUserSummary(user: User, restriction: {reason: string; at: string} | null) {
-	const createdAt = snowflakeToDate(user.id.toString()).toISOString();
+	const createdAt = snowflakeToDate(BigInt(user.id)).toISOString();
 	const isSuspended = user.tempBannedUntil !== null && user.tempBannedUntil.getTime() > Date.now();
 	const isPremium =
 		(user.premiumFlags & PremiumFlags.ENABLED_OVERRIDE) !== 0 ||
