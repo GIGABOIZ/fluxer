@@ -690,11 +690,6 @@ export class SyncRuntime {
 			);
 		}
 
-		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
-			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
-			return withCorsHeaders(adminRes, reqOrigin);
-		}
-
 		if (
 			reqUrl.pathname.startsWith('/api/v1/sync/communities') ||
 			reqUrl.pathname.startsWith('/api/v1/sync/notifications') ||
@@ -725,6 +720,11 @@ export class SyncRuntime {
 					reqOrigin,
 				);
 			}
+		}
+
+		if (reqUrl.pathname.startsWith('/api/v1/sync/admin/')) {
+			const adminRes = await this.handleSyncAdminRequest(request, reqUrl);
+			return withCorsHeaders(adminRes, reqOrigin);
 		}
 
 		if (reqUrl.pathname.startsWith('/api/v1/sync/integrations')) {
