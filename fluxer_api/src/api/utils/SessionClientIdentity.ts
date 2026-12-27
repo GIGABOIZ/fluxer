@@ -16,6 +16,8 @@ interface SessionClientInfo {
 	platform: string | null;
 	os: string | null;
 	browser: string | null;
+	browserVersion: string | null;
+	deviceModel: string | null;
 	device: SessionDeviceClass;
 }
 
@@ -170,7 +172,14 @@ export function resolveSessionClientInfo({
 		} else {
 			platform = `${productName} Lite ${osDisplay}`;
 		}
-		return {platform, os: osDisplay, browser: null, device: mobile ? 'mobile' : 'desktop'};
+		return {
+			platform,
+			os: osDisplay,
+			browser: null,
+			browserVersion: null,
+			deviceModel: null,
+			device: mobile ? 'mobile' : 'desktop',
+		};
 	}
 
 	if (ELECTRON_UA_REGEX.test(ua)) {
@@ -181,18 +190,53 @@ export function resolveSessionClientInfo({
 			platform: osDisplay ? `${productName} ${osDisplay}` : productName,
 			os: osDisplay,
 			browser: null,
+			browserVersion: null,
+			deviceModel: osToken === 'windows' ? 'Windows PC' : osToken === 'macos' ? 'Mac' : osToken === 'linux' ? 'Linux Desktop' : null,
 			device: mobile ? 'mobile' : 'desktop',
 		};
 	}
 
 	const parser = ua ? parseUserAgent(ua) : null;
-	const browser = parser?.getBrowserName() || null;
+	const rawBrowser = parser?.getBrowserName() || null;
+	const rawBrowserVersion = parser?.getBrowserVersion() || null;
+	const browserVersion = rawBrowserVersion ? rawBrowserVersion.split('.').slice(0, 2).join('.') : null;
+	const browser =
+		rawBrowser && /\bSamsungBrowser\//i.test(ua)
+			? 'Samsung Internet'
+			: rawBrowser;
 	const os = parser?.getOSName() || null;
 	const platformType = parser?.getPlatformType(true) ?? '';
+	const isMobile = MOBILE_PLATFORM_TYPES.has(platformType) || /\b(iPhone|iPad|Android)\b/i.test(ua);
+
+	// Conservative device model detection — only return labels directly supported by the User-Agent.
+	let deviceModel: string | null = null;
+	if (/\biPhone\b/i.test(ua)) {
+		deviceModel = 'iPhone';
+	} else if (/\biPad\b/i.test(ua)) {
+		deviceModel = 'iPad';
+	} else if (/\bSamsungBrowser\//i.test(ua) || /\bSM-[A-Z0-9]{3,}\b/i.test(ua) || /\bSAMSUNG\b/i.test(ua)) {
+		deviceModel = 'Samsung Galaxy';
+	} else {
+		const pixelMatch = /\b(Pixel \d+[a-zA-Z]?)\b/.exec(ua);
+		if (pixelMatch) {
+			deviceModel = `Google ${pixelMatch[1]}`;
+		} else if (os === 'Android') {
+			deviceModel = platformType === 'tablet' ? 'Android Tablet' : 'Android Phone';
+		} else if (os === 'Windows') {
+			deviceModel = 'Windows PC';
+		} else if (os === 'macOS') {
+			deviceModel = 'Mac';
+		} else if (os === 'Linux') {
+			deviceModel = 'Linux Desktop';
+		}
+	}
+
 	return {
 		platform: browser ?? os,
 		os,
 		browser,
-		device: MOBILE_PLATFORM_TYPES.has(platformType) ? 'mobile' : 'desktop',
+		browserVersion,
+		deviceModel,
+		device: isMobile ? 'mobile' : 'desktop',
 	};
 }

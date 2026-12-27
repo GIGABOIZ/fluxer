@@ -20,7 +20,9 @@ import {
 	isFluxerNativeUserAgent,
 	parseReportedClientApp,
 	parseReportedClientOs,
+	resolveSessionClientInfo,
 } from '@app/api/utils/SessionClientIdentity';
+import {pushUserSecurityNotification} from '@app/api/admin/SyncPlatformService';
 import {AccountBelowMinimumAgeError} from '@fluxer/errors/src/domains/auth/AccountBelowMinimumAgeError';
 import {BotUserAuthSessionCreationDeniedError} from '@fluxer/errors/src/domains/auth/BotUserAuthSessionCreationDeniedError';
 import {RegistrationPendingApprovalError} from '@fluxer/errors/src/domains/auth/RegistrationPendingApprovalError';
@@ -100,6 +102,7 @@ export async function createAuthSession(
 	} catch (error) {
 		Logger.warn({userId: user.id.toString(), error}, 'GeoIP lookup failed at session creation');
 	}
+	const existingSessions = signedInAt ? [] : await users.listAuthSessions(user.id).catch(() => []);
 	const authSession = await users.createAuthSession({
 		user_id: user.id,
 		session_id_hash: Buffer.from(AuthUtility.getTokenIdHash(ctx, token)),
@@ -117,6 +120,25 @@ export async function createAuthSession(
 		auth_method: authMethod ?? null,
 		version: 1,
 	});
+	// Notify user of a new sign-in when they already had active sessions (skip session refreshes/replacements).
+	if (!signedInAt && existingSessions.length > 0) {
+		const info = resolveSessionClientInfo({
+			userAgent: origin.userAgent,
+			reportedOs: origin.clientOs,
+			productName: 'SYNC',
+		});
+		const browserPart = info.browser
+			? `${info.browser}${info.browserVersion ? ` ${info.browserVersion}` : ''}`
+			: info.platform ?? 'Unknown client';
+		const devicePart = info.deviceModel ?? info.os ?? 'Unknown device';
+		const locationPart = clientCountry ? ` (approx. country: ${clientCountry}, IP-based)` : '';
+		void pushUserSecurityNotification({
+			userId: user.id.toString(),
+			title: 'New sign-in to your SYNC account',
+			body: `${devicePart} · ${browserPart}${locationPart}. If this wasn't you, review Devices & Active Sessions and sign it out.`,
+			actionUrl: 'sync://settings/devices',
+		}).catch(() => undefined);
+	}
 	return [token, authSession];
 }
 

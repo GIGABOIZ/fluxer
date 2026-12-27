@@ -4,10 +4,13 @@ import type {AuthSessionLocation, AuthSessionResponse} from '@fluxer/schema/src/
 
 export class AuthSession {
 	readonly id: string;
+	readonly createdAt: Date | null;
 	readonly approxLastUsedAt: Date | null;
 	readonly clientOs: string | null;
 	readonly clientPlatform: string | null;
 	readonly clientBrowser: string | null;
+	readonly clientBrowserVersion: string | null;
+	readonly clientDeviceModel: string | null;
 	readonly clientDevice: 'mobile' | 'desktop';
 	readonly clientLocation: string | null;
 	readonly maskedIp: string | null;
@@ -16,11 +19,14 @@ export class AuthSession {
 
 	constructor(data: AuthSessionResponse) {
 		this.id = data.id_hash;
+		this.createdAt = data.created_at ? new Date(data.created_at) : null;
 		this.approxLastUsedAt = data.approx_last_used_at ? new Date(data.approx_last_used_at) : null;
 		this.clientInfo = data.client_info ?? null;
 		this.clientOs = this.clientInfo?.os ?? null;
 		this.clientPlatform = this.clientInfo?.platform ?? null;
 		this.clientBrowser = this.clientInfo?.browser ?? null;
+		this.clientBrowserVersion = this.clientInfo?.browser_version ?? null;
+		this.clientDeviceModel = this.clientInfo?.device_model ?? null;
 		this.clientDevice = this.clientInfo?.device ?? 'desktop';
 		this.clientLocation = getLocationLabel(this.clientInfo?.location ?? null);
 		this.maskedIp = data.masked_ip ?? null;
@@ -30,6 +36,7 @@ export class AuthSession {
 	toJSON(): AuthSessionResponse {
 		return {
 			id_hash: this.id,
+			created_at: this.createdAt?.toISOString() ?? null,
 			approx_last_used_at: this.approxLastUsedAt?.toISOString() ?? null,
 			client_info: this.clientInfo,
 			masked_ip: this.maskedIp,

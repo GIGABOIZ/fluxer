@@ -300,14 +300,17 @@ const AuthSessionClientInfo = z.object({
 	platform: z.string().nullish().describe('The platform reported by the client'),
 	os: z.string().nullish().describe('The operating system reported by the client'),
 	browser: z.string().nullish().describe('The browser reported by the client'),
+	browser_version: z.string().nullish().describe('The browser version reported by the client, if available'),
+	device_model: z.string().nullish().describe('The device model or family when reliably identifiable'),
 	device: z.enum(['mobile', 'desktop']).describe('Device class of the session, decided by the server'),
-	location: AuthSessionLocation.nullish().describe('The geolocation data sent by the client'),
+	location: AuthSessionLocation.nullish().describe('Approximate location derived from IP address (not GPS)'),
 });
 
 export const AuthSessionResponse = z.object({
 	id_hash: z.string().describe('The base64url-encoded session id hash'),
 	client_info: AuthSessionClientInfo.nullish().describe('Client metadata recorded for this session'),
 	masked_ip: z.string().nullable().describe('Semi-redacted IP address recorded for this session'),
+	created_at: z.iso.datetime().nullish().describe('Timestamp when this session was created'),
 	approx_last_used_at: z.iso.datetime().nullish().describe('Approximate timestamp of the last session activity'),
 	current: z.boolean().describe('Whether this is the current session making the request'),
 });

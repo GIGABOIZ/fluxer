@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch, fmtDate, type AdminUserSummary } from '../api';
+import { apiFetch, fmtDate, type AdminSession, type AdminUserSummary } from '../api';
 
 interface GiftItem {
   item_type: 'badge' | 'entitlement';
@@ -9,6 +9,7 @@ interface GiftItem {
   description: string;
   color: string;
   svg: string | null;
+  owner_only?: boolean;
 }
 
 interface GiftHistoryRow {
@@ -22,7 +23,14 @@ interface GiftHistoryRow {
   createdAt: string;
 }
 
-export function GiftsView({ initialRecipient }: { initialRecipient?: { id: string; username: string } | null }) {
+export function GiftsView({
+  initialRecipient,
+  session,
+}: {
+  initialRecipient?: { id: string; username: string } | null;
+  session: AdminSession;
+}) {
+  const isOwner = session.role === 'owner';
   const [catalog, setCatalog] = useState<GiftItem[]>([]);
   const [history, setHistory] = useState<GiftHistoryRow[]>([]);
   const [searchQ, setSearchQ] = useState(initialRecipient?.username ?? '');
@@ -161,10 +169,13 @@ export function GiftsView({ initialRecipient }: { initialRecipient?: { id: strin
           <div style={{ maxHeight: 390, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {catalog.map((item) => {
               const active = selectedItem?.item_id === item.item_id;
+              const locked = Boolean(item.owner_only && !isOwner);
               return (
                 <button
                   key={`${item.item_type}:${item.item_id}`}
                   className="btn between"
+                  disabled={locked}
+                  title={locked ? 'Only the verified SYNC Owner can grant this privileged badge.' : undefined}
                   style={{
                     width: '100%',
                     height: 'auto',
@@ -172,8 +183,9 @@ export function GiftsView({ initialRecipient }: { initialRecipient?: { id: strin
                     textAlign: 'left',
                     borderColor: active ? 'var(--yellow)' : undefined,
                     background: active ? 'var(--yellow-soft)' : undefined,
+                    opacity: locked ? 0.55 : 1,
                   }}
-                  onClick={() => setSelectedItem(item)}
+                  onClick={() => !locked && setSelectedItem(item)}
                 >
                   <div className="row" style={{ flexWrap: 'nowrap' }}>
                     {item.svg ? (
@@ -182,7 +194,10 @@ export function GiftsView({ initialRecipient }: { initialRecipient?: { id: strin
                       <span className="pill pillYellow">VIP</span>
                     )}
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: 13 }}>{item.name}</div>
+                      <div style={{ fontWeight: 800, fontSize: 13 }}>
+                        {item.name}{' '}
+                        {item.owner_only && <span className="pill pillYellow">Owner-Only</span>}
+                      </div>
                       <div className="dim" style={{ fontSize: 11.5, fontWeight: 500 }}>{item.category} • {item.description}</div>
                     </div>
                   </div>

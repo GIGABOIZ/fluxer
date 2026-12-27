@@ -18,6 +18,11 @@ import {
 import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
 import {handleSyncIntegrationsRequest} from './SyncIntegrationsRouter';
 import {handleSyncPlatformRequest} from './SyncPlatformRouter';
+import {
+	auditExternalAdminEvent,
+	isOwnerAccount,
+	isOwnerOnlyBadgeId,
+} from '@app/api/admin/SyncPlatformService';
 import {setAdminLikeBonus} from '@app/api/auth/SyncAccountLikesService';
 import {
 	DEFAULT_SYNC_TIER_LIMITS,
@@ -856,7 +861,7 @@ export class SyncRuntime {
 		if (!caller) {
 			return json({message: 'Admin user not found'}, 401);
 		}
-		const isOwner = caller.acls.has('*') || isFounderUsername(caller.username);
+		const isOwner = isOwnerAccount(caller.username, caller.acls, caller.id.toString());
 		const isAdmin =
 			isOwner ||
 			caller.acls.has('admin:authenticate') ||
@@ -1045,6 +1050,18 @@ export class SyncRuntime {
 			if (!target) {
 				return json({message: 'User not found'}, 404);
 			}
+			const targetIsOwner = isOwnerAccount(target.username, target.acls, targetId);
+			if (targetIsOwner && !isOwner) {
+				await auditExternalAdminEvent({
+					actor: {userId: caller.id.toString(), username: caller.username, role: 'admin', ipHash: null},
+					action: 'owner_account_modification_denied',
+					targetType: 'user',
+					targetId,
+					reason: 'Blocked non-owner legacy PATCH against owner account',
+					metadata: {target_username: target.username},
+				}).catch(() => undefined);
+				return json({code: 'OWNER_PROTECTED', message: 'Forbidden: Only the verified SYNC Owner can modify the owner account.'}, 403);
+			}
 			const body = (await request.json().catch(() => null)) as {
 				badge_ids?: Array<string>;
 				is_staff?: boolean;
@@ -1088,11 +1105,41 @@ export class SyncRuntime {
 				premium_flags: nextPremiumFlags,
 				premium_type: nextPremiumType,
 			};
+			const badgeDiffs: Array<{action: 'granted' | 'removed'; id: string}> = [];
 			if (Array.isArray(body.badge_ids)) {
 				const validIds = new Set<bigint>();
 				for (const raw of body.badge_ids) {
 					if (/^\d+$/.test(String(raw))) {
 						validIds.add(BigInt(String(raw)));
+					}
+				}
+				const prevIds = new Set<string>(Array.from(target.badgeIds, (id) => id.toString()));
+				const nextIds = new Set<string>(Array.from(validIds, (id) => id.toString()));
+				for (const id of nextIds) {
+					if (!prevIds.has(id)) badgeDiffs.push({action: 'granted', id});
+				}
+				for (const id of prevIds) {
+					if (!nextIds.has(id)) badgeDiffs.push({action: 'removed', id});
+				}
+				if (!isOwner) {
+					const privilegedAttempt = badgeDiffs.find((d) => isOwnerOnlyBadgeId(d.id));
+					if (privilegedAttempt) {
+						const badgeMeta = SYNC_BADGE_CATALOG.find((b) => b.id === privilegedAttempt.id);
+						await auditExternalAdminEvent({
+							actor: {userId: caller.id.toString(), username: caller.username, role: 'admin', ipHash: null},
+							action: 'privileged_badge_denied',
+							targetType: 'user',
+							targetId,
+							reason: `Blocked non-owner legacy PATCH attempt to ${privilegedAttempt.action === 'granted' ? 'grant' : 'remove'} ${badgeMeta?.name ?? privilegedAttempt.id}`,
+							metadata: {badge_id: privilegedAttempt.id, target_username: target.username, op: privilegedAttempt.action},
+						}).catch(() => undefined);
+						return json(
+							{
+								code: 'OWNER_ONLY_BADGE',
+								message: `Forbidden: Only the verified SYNC Owner can manage the ${badgeMeta?.name ?? 'privileged'} badge.`,
+							},
+							403,
+						);
 					}
 				}
 				patch.badge_ids = validIds;
@@ -1108,6 +1155,48 @@ export class SyncRuntime {
 			}
 
 			await userRepo.patchUpsert(target.id, patch as never, target.toRow());
+
+			for (const diff of badgeDiffs) {
+				const badgeMeta = SYNC_BADGE_CATALOG.find((b) => b.id === diff.id);
+				const privileged = isOwnerOnlyBadgeId(diff.id);
+				await auditExternalAdminEvent({
+					actor: {
+						userId: caller.id.toString(),
+						username: caller.username,
+						role: isOwner ? 'owner' : 'admin',
+						ipHash: null,
+					},
+					action: privileged
+						? diff.action === 'granted'
+							? 'privileged_badge_granted'
+							: 'privileged_badge_removed'
+						: diff.action === 'granted'
+							? 'badge_granted'
+							: 'badge_removed',
+					targetType: 'user',
+					targetId,
+					reason: `${diff.action === 'granted' ? 'Granted' : 'Removed'} ${badgeMeta?.name ?? diff.id} via legacy admin API`,
+					metadata: {
+						badge_id: diff.id,
+						badge_name: badgeMeta?.name ?? diff.id,
+						target_username: target.username,
+						privileged,
+					},
+					badgeRecord: {
+						action: diff.action,
+						badgeId: diff.id,
+						badgeName: badgeMeta?.name ?? diff.id,
+						badgeCategory: badgeMeta?.category ?? 'Other',
+						targetUserId: targetId,
+						targetUsername: target.username,
+						actorUserId: caller.id.toString(),
+						actorUsername: caller.username,
+						actorRole: isOwner ? 'owner' : 'admin',
+						reason: 'Updated via legacy admin API',
+						privileged,
+					},
+				}).catch(() => undefined);
+			}
 
 			if (body.custom_limits !== undefined) {
 				if (body.custom_limits === null || Object.keys(body.custom_limits).length === 0) {

@@ -210,3 +210,36 @@
 	line-height: 1.25rem;
 	color: var(--text-primary-muted);
 }
+
+.currentBadge {
+	display: inline-flex;
+	align-items: center;
+	margin-inline-start: 0.5rem;
+	padding: 0.1rem 0.45rem;
+	border-radius: 999px;
+	font-size: 0.65rem;
+	font-weight: 700;
+	line-height: 1rem;
+	letter-spacing: 0.01em;
+	color: var(--status-positive, #22c55e);
+	background: color-mix(in srgb, var(--status-positive, #22c55e) 14%, transparent);
+	border: 1px solid color-mix(in srgb, var(--status-positive, #22c55e) 32%, transparent);
+	vertical-align: middle;
+}
+
+.locationDisclosure {
+	margin-top: 0.15rem;
+	font-size: 0.7rem;
+	color: var(--text-primary-muted);
+}
+
+.privacyNote {
+	margin: 0 0 0.75rem;
+	padding: 0.55rem 0.75rem;
+	border-radius: 0.5rem;
+	font-size: 0.75rem;
+	line-height: 1.35;
+	color: var(--text-primary-muted);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-header-secondary);
+}

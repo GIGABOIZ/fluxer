@@ -27,10 +27,7 @@ import {
 	AccountSecuritySwitchRow,
 } from '@app/features/user/components/modals/tabs/account_security_tab/AccountSecurityCard';
 import styles from '@app/features/user/components/modals/tabs/account_security_tab/SecurityTab.module.css';
-import {
-	AUTHORIZED_APPS_DESCRIPTOR,
-	DEVICES_DESCRIPTOR as LINKED_DEVICES_DESCRIPTOR,
-} from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
+import {AUTHORIZED_APPS_DESCRIPTOR} from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
 import type {User} from '@app/features/user/models/User';
 import type {WebAuthnCredential} from '@app/features/user/state/WebAuthnCredentials';
 import {getAccountGatePresentation} from '@app/features/user/utils/AccountGatePresentation';
@@ -132,10 +129,6 @@ const MANAGE_APPS_AND_DEVICES_WITH_ACCESS_TO_YOUR_DESCRIPTOR = msg({
 const REVIEW_APPS_THAT_CAN_ACCESS_YOUR_ACCOUNT_DESCRIPTOR = msg({
 	message: 'Review apps that can access your account.',
 	comment: 'Security settings row description for authorized apps.',
-});
-const REVIEW_SIGNED_IN_DEVICES_DESCRIPTOR = msg({
-	message: "Review signed-in devices and sign out of sessions you don't recognize.",
-	comment: 'Security settings row description for linked devices.',
 });
 const logger = new Logger('SecurityTab');
 
@@ -507,8 +500,8 @@ export const SecurityTabContent: React.FC<SecurityTabProps> = observer(
 						)}
 						{onManageLinkedDevices && (
 							<AccountSecurityRow
-								label={i18n._(LINKED_DEVICES_DESCRIPTOR)}
-								description={i18n._(REVIEW_SIGNED_IN_DEVICES_DESCRIPTOR)}
+								label="Devices & Active Sessions"
+								description="Review signed-in devices, login times, and sign out of sessions you don't recognise."
 								data-flx="user.account-security-tab.security-tab.security-tab-content.account-access.devices-row"
 							>
 								<Button

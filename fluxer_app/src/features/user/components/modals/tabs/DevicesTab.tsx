@@ -75,6 +75,23 @@ function formatAuthSessionLastUsed(authSession: AuthSession, i18n: I18n): string
 	return formatTimestamp(Math.floor(authSession.approxLastUsedAt.getTime() / 1000), TimestampStyle.RelativeTime, i18n);
 }
 
+function formatAuthSessionCreated(authSession: AuthSession, i18n: I18n): string {
+	if (!authSession.createdAt) return i18n._(UNKNOWN_DESCRIPTOR);
+	return formatTimestamp(Math.floor(authSession.createdAt.getTime() / 1000), TimestampStyle.ShortDateTime, i18n);
+}
+
+function formatDeviceTitle(authSession: AuthSession, i18n: I18n): {primary: string; secondary: string | null} {
+	const fallbackOs = authSession.clientOs ?? i18n._(UNKNOWN_DEVICE_DESCRIPTOR);
+	const primary = authSession.clientDeviceModel ?? fallbackOs;
+	if (!authSession.clientBrowser) {
+		return {primary: authSession.clientPlatform ?? primary, secondary: authSession.clientDeviceModel && authSession.clientOs ? authSession.clientOs : null};
+	}
+	const browserLabel = authSession.clientBrowserVersion
+		? `${authSession.clientBrowser} ${authSession.clientBrowserVersion}`
+		: authSession.clientBrowser;
+	return {primary, secondary: browserLabel};
+}
+
 const DeviceMetadataLine = ({value, dataFlx}: {value: string; dataFlx: string}) => {
 	const [element, setElement] = useState<HTMLSpanElement | null>(null);
 	const isOverflowing = useElementOverflow(element);
@@ -111,54 +128,49 @@ const DeviceDetailRow = ({
 
 const DeviceDetailsModal = observer(({authSession, isCurrent}: {authSession: AuthSession; isCurrent: boolean}) => {
 	const {i18n} = useLingui();
+	const titleParts = formatDeviceTitle(authSession, i18n);
 	const clientOs = authSession.clientOs ?? i18n._(UNKNOWN_DEVICE_DESCRIPTOR);
-	const platformLabel = authSession.clientPlatform ?? i18n._(UNKNOWN_DESCRIPTOR);
+	const browserLabel = authSession.clientBrowser
+		? `${authSession.clientBrowser}${authSession.clientBrowserVersion ? ` ${authSession.clientBrowserVersion}` : ''}`
+		: authSession.clientPlatform ?? i18n._(UNKNOWN_DESCRIPTOR);
 	return (
 		<Modal.Root size="small" centered data-flx="user.devices-tab.device-details-modal.modal-root">
-			<Modal.Header title={<Trans>Device details</Trans>} data-flx="user.devices-tab.device-details-modal.header" />
+			<Modal.Header title={<Trans>Session details</Trans>} data-flx="user.devices-tab.device-details-modal.header" />
 			<Modal.Content data-flx="user.devices-tab.device-details-modal.content">
 				<Modal.ContentLayout data-flx="user.devices-tab.device-details-modal.content-layout">
 					<div className={styles.deviceDetailList} data-flx="user.devices-tab.device-details-modal.detail-list">
-						<DeviceDetailRow
-							label={<Trans>Device</Trans>}
-							dataFlx="user.devices-tab.device-details-modal.device"
-							data-flx="user.devices-tab.device-details-modal.device-detail-row"
-						>
+						<DeviceDetailRow label={<Trans>Device</Trans>} dataFlx="user.devices-tab.device-details-modal.device">
+							{titleParts.primary}
+						</DeviceDetailRow>
+						<DeviceDetailRow label={<Trans>Operating system</Trans>} dataFlx="user.devices-tab.device-details-modal.os">
 							{clientOs}
 						</DeviceDetailRow>
-						<DeviceDetailRow
-							label={<Trans>Client</Trans>}
-							dataFlx="user.devices-tab.device-details-modal.client"
-							data-flx="user.devices-tab.device-details-modal.device-detail-row--2"
-						>
-							{platformLabel}
+						<DeviceDetailRow label={<Trans>Client / Browser</Trans>} dataFlx="user.devices-tab.device-details-modal.client">
+							{browserLabel}
 						</DeviceDetailRow>
 						{authSession.clientLocation && (
 							<DeviceDetailRow
-								label={<Trans>Location</Trans>}
+								label={<Trans>Approx. location</Trans>}
 								dataFlx="user.devices-tab.device-details-modal.location"
-								data-flx="user.devices-tab.device-details-modal.device-detail-row--3"
 							>
-								{authSession.clientLocation}
+								<span>{authSession.clientLocation}</span>
+								<div className={styles.locationDisclosure}>
+									<Trans>Approximate location based on IP address (not GPS).</Trans>
+								</div>
 							</DeviceDetailRow>
 						)}
 						{authSession.maskedIp && (
-							<DeviceDetailRow
-								label={<Trans>IP address</Trans>}
-								dataFlx="user.devices-tab.device-details-modal.ip"
-								data-flx="user.devices-tab.device-details-modal.device-detail-row--4"
-							>
+							<DeviceDetailRow label={<Trans>IP address</Trans>} dataFlx="user.devices-tab.device-details-modal.ip">
 								<span className={styles.deviceDetailMono} data-flx="user.devices-tab.device-details-modal.ip-text">
 									{authSession.maskedIp}
 								</span>
 							</DeviceDetailRow>
 						)}
-						<DeviceDetailRow
-							label={<Trans>Last used</Trans>}
-							dataFlx="user.devices-tab.device-details-modal.last-used"
-							data-flx="user.devices-tab.device-details-modal.device-detail-row--5"
-						>
-							{isCurrent ? <Trans>Current session</Trans> : formatAuthSessionLastUsed(authSession, i18n)}
+						<DeviceDetailRow label={<Trans>Signed in</Trans>} dataFlx="user.devices-tab.device-details-modal.signed-in">
+							{formatAuthSessionCreated(authSession, i18n)}
+						</DeviceDetailRow>
+						<DeviceDetailRow label={<Trans>Last active</Trans>} dataFlx="user.devices-tab.device-details-modal.last-used">
+							{isCurrent ? <Trans>Active now (this device)</Trans> : formatAuthSessionLastUsed(authSession, i18n)}
 						</DeviceDetailRow>
 					</div>
 				</Modal.ContentLayout>
@@ -180,8 +192,7 @@ interface AuthSessionProps {
 const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 	({authSession, target, isCurrent = false, isSelected, onSelect, index, selectionMode}) => {
 		const {i18n} = useLingui();
-		const clientOs = authSession.clientOs ?? i18n._(UNKNOWN_DEVICE_DESCRIPTOR);
-		const platformLabel = authSession.clientPlatform ?? i18n._(UNKNOWN_DESCRIPTOR);
+		const titleParts = formatDeviceTitle(authSession, i18n);
 		const isMobile = authSession.clientDevice === 'mobile';
 		const isSelectionInteractive = Boolean(selectionMode && !isCurrent && onSelect && index !== undefined);
 		const openRevokeModal = () => {
@@ -220,7 +231,11 @@ const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 			selected: isSelected,
 			onSelect,
 		});
-		const metadataLine = [authSession.clientLocation, isCurrent ? null : formatAuthSessionLastUsed(authSession, i18n)]
+		const metadataLine = [
+			authSession.clientLocation ? `~${authSession.clientLocation}` : null,
+			authSession.createdAt ? `Signed in ${formatAuthSessionCreated(authSession, i18n)}` : null,
+			isCurrent ? null : `Active ${formatAuthSessionLastUsed(authSession, i18n)}`,
+		]
 			.filter((value): value is string => Boolean(value))
 			.join(' · ');
 		return (
@@ -239,14 +254,19 @@ const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 					</div>
 					<div className={styles.authSessionInfo} data-flx="user.devices-tab.auth-session-item.auth-session-info">
 						<span className={styles.authSessionTitle} data-flx="user.devices-tab.auth-session-item.auth-session-title">
-							{authSession.clientBrowser === null ? (
-								platformLabel
+							{!titleParts.secondary ? (
+								titleParts.primary
 							) : (
 								<>
-									{clientOs}
+									{titleParts.primary}
 									<StatusDot data-flx="user.devices-tab.auth-session-item.status-dot" />
-									{platformLabel}
+									{titleParts.secondary}
 								</>
+							)}
+							{isCurrent && (
+								<span className={styles.currentBadge}>
+									<Trans>This device</Trans>
+								</span>
 							)}
 						</span>
 						{metadataLine && (
@@ -257,7 +277,6 @@ const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 								<DeviceMetadataLine
 									value={metadataLine}
 									dataFlx="user.devices-tab.auth-session-item.metadata-line"
-									data-flx="user.devices-tab.auth-session-item.device-metadata-line"
 								/>
 							</div>
 						)}
@@ -440,11 +459,16 @@ const DevicesTabContent: React.FC = observer(() => {
 			<Modal.Content data-flx="user.devices-tab.modal-content">
 				<SettingsTabContainer data-flx="user.devices-tab.modal-settings-tab-container">
 					<SettingsTabContent data-flx="user.devices-tab.modal-settings-tab-content">
+						<p className={styles.privacyNote}>
+							<Trans>
+								Device labels are derived from your browser or app User-Agent and may be generic. Any location shown is approximate and IP-based (not GPS).
+							</Trans>
+						</p>
 						{devicesContent}
 					</SettingsTabContent>
 				</SettingsTabContainer>
 			</Modal.Content>
-			{(selectionMode || otherDeviceIds.length > 1) && (
+			{(selectionMode || otherDeviceIds.length >= 1) && (
 				<Modal.Footer data-flx="user.devices-tab.modal-footer">
 					{selectionMode && (
 						<Button variant="secondary" onClick={clearSelection} data-flx="user.devices-tab.button.clear-selection">
@@ -460,13 +484,13 @@ const DevicesTabContent: React.FC = observer(() => {
 							{i18n._(SIGN_OUT_SELECTED_DEVICES_DESCRIPTOR, {deviceCount: selectedDeviceIds.length})}
 						</Button>
 					) : null}
-					{!selectionMode && otherDeviceIds.length > 1 ? (
+					{!selectionMode && otherDeviceIds.length >= 1 ? (
 						<Button
 							variant="danger"
 							onClick={openAllOtherDevicesRevokeModal}
 							data-flx="user.devices-tab.button.sign-out-all-other"
 						>
-							<Trans>Sign out all other devices</Trans>
+							<Trans>Log out all other devices</Trans>
 						</Button>
 					) : null}
 				</Modal.Footer>
@@ -478,7 +502,7 @@ const DevicesTabContent: React.FC = observer(() => {
 export const LinkedDevicesManagementModal = observer(() => (
 	<Modal.Root size="medium" centered data-flx="user.devices-tab.linked-devices-management-modal.modal-root">
 		<Modal.Header
-			title={<Trans>Devices</Trans>}
+			title={<Trans>Devices &amp; Active Sessions</Trans>}
 			data-flx="user.devices-tab.linked-devices-management-modal.modal-header"
 		/>
 		<DevicesTabContent data-flx="user.devices-tab.linked-devices-management-modal.devices-tab-content" />

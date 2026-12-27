@@ -11,6 +11,7 @@ import {
   type AdminSession,
 } from './api';
 import {
+  IconAward,
   IconFileText,
   IconGift,
   IconGlobe,
@@ -29,6 +30,7 @@ import {
 import { AccountDetailView } from './views/AccountDetailView';
 import { AccountsView } from './views/AccountsView';
 import { AdminSettingsView, AuditLogsView } from './views/AuditAndSettingsView';
+import { BadgesView } from './views/BadgesView';
 import { CommunitiesView } from './views/CommunitiesView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { GiftsView } from './views/GiftsView';
@@ -41,6 +43,7 @@ type TabKey =
   | 'communities'
   | 'accounts'
   | 'account_detail'
+  | 'badges'
   | 'gifts'
   | 'reports'
   | 'connections'
@@ -53,6 +56,7 @@ const NAV_ITEMS: Array<{ id: TabKey; label: string; icon: typeof IconLayout; per
   { id: 'communities', label: 'Communities', icon: IconGlobe, perm: 'discovery:review' },
   { id: 'accounts', label: 'Accounts', icon: IconUsers, perm: 'accounts:view_basic' },
   { id: 'account_detail', label: 'Account Details', icon: IconUser, perm: 'accounts:view_full' },
+  { id: 'badges', label: 'Badge Management', icon: IconAward, perm: 'badges:manage' },
   { id: 'gifts', label: 'Gifts & Entitlements', icon: IconGift, perm: 'gifts:grant' },
   { id: 'reports', label: 'Reports & Moderation', icon: IconShield, perm: 'reports:view' },
   { id: 'connections', label: 'Connections Status', icon: IconLink, perm: 'connections:view' },
@@ -73,6 +77,7 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [badgeTargetUserId, setBadgeTargetUserId] = useState<string | null>(null);
   const [giftTarget, setGiftTarget] = useState<{ id: string; username: string } | null>(null);
 
   useEffect(() => {
@@ -280,6 +285,10 @@ export default function App() {
                   setGiftTarget({ id, username });
                   setTab('gifts');
                 }}
+                onManageBadges={(id) => {
+                  setBadgeTargetUserId(id);
+                  setTab('badges');
+                }}
               />
             ) : (
               <div className="card muted">
@@ -287,7 +296,8 @@ export default function App() {
               </div>
             )
           )}
-          {tab === 'gifts' && <GiftsView initialRecipient={giftTarget} />}
+          {tab === 'badges' && <BadgesView session={session} initialUserId={badgeTargetUserId} />}
+          {tab === 'gifts' && <GiftsView initialRecipient={giftTarget} session={session} />}
           {tab === 'reports' && <ReportsView session={session} />}
           {tab === 'connections' && <ConnectionsView />}
           {tab === 'audit' && <AuditLogsView />}

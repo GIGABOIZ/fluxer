@@ -4,21 +4,28 @@ import {SYNC_BADGE_CATALOG} from '@app/SyncBadgeCatalog';
 import {
 	accessSyncReportCase,
 	type CommunitySubmissionStatus,
+	dismissUserNotification,
 	editCommunitySubmissionByOwner,
 	fileSyncReport,
 	getAccountModerationState,
+	getBadgeHistory,
+	getBadgeManagementCatalog,
 	getGovernanceSnapshot,
 	getGuildSubmissionStatus,
 	getRealGiftCatalog,
 	getUserNotifications,
+	grantBadgeToUser,
 	grantGiftToUser,
 	hashIpSafe,
 	hasPermission,
+	isOwnerAccount,
+	isOwnerOnlyBadgeId,
 	listCommunitySubmissionsAdmin,
 	listStaffRoles,
 	listSyncReports,
 	markUserNotificationsRead,
 	recordAccountModeration,
+	removeBadgeFromUser,
 	resolveStaffRole,
 	reviewCommunitySubmission,
 	revokeAdminToken,
@@ -385,6 +392,15 @@ export async function handleSyncPlatformRequest(
 		return json({ok: true});
 	}
 
+	if (pathname === '/api/v1/sync/notifications/dismiss' && method === 'POST') {
+		const session = await resolveSession(app, request);
+		if (!session) return json({code: 'UNAUTHORIZED', message: 'Unauthorized'}, 401);
+		const body = await readJson(request);
+		const notifId = typeof body.notification_id === 'string' ? body.notification_id : undefined;
+		await dismissUserNotification(session.user.id.toString(), notifId);
+		return json({ok: true});
+	}
+
 	// ===== 3. USER-SUBMITTED MODERATION REPORTS =====
 	if (pathname === '/api/v1/sync/reports' && method === 'POST') {
 		const session = await resolveSession(app, request);
@@ -680,6 +696,7 @@ export async function handleSyncPlatformRequest(
 			color: b.color,
 			description: b.description,
 			svg: b.svg,
+			owner_only: isOwnerOnlyBadgeId(b.id),
 		}));
 
 		// Friend count only when caller holds friends:view permission (never exposes private friend list)
@@ -722,7 +739,8 @@ export async function handleSyncPlatformRequest(
 				banner_color: target.bannerColor ?? null,
 				avatar_color: target.avatarColor ?? null,
 				email: hasPermission(actor.role, 'accounts:flags') ? target.email : null,
-				staff_role: target.username.trim().toLowerCase() === 'gigaboiz' ? 'owner' : (staffAssignment?.role ?? null),
+				staff_role: isOwnerAccount(target.username, target.acls, targetId) ? 'owner' : (staffAssignment?.role ?? null),
+				is_owner: isOwnerAccount(target.username, target.acls, targetId),
 				badges,
 				connected_accounts: connections,
 				likes_count: likesSummary.count,
@@ -767,7 +785,7 @@ export async function handleSyncPlatformRequest(
 		const userRepo = getUserRepository();
 		const target = await userRepo.findUnique(createUserID(BigInt(targetId)));
 		if (!target) return json({message: 'Account not found.'}, 404);
-		if (target.username.trim().toLowerCase() === 'gigaboiz' && actor.role !== 'owner') {
+		if (isOwnerAccount(target.username, target.acls, targetId) && actor.role !== 'owner') {
 			return json({message: 'Cannot moderate the SYNC owner account.'}, 403);
 		}
 
@@ -802,6 +820,93 @@ export async function handleSyncPlatformRequest(
 			durationHours,
 		});
 		return json({ok: true, record});
+	}
+
+	// GET /badges/catalog
+	if (pathname === '/api/v1/sync/admin/v2/badges/catalog' && method === 'GET') {
+		const denied = requirePerm('badges:manage');
+		if (denied) return denied;
+		return json({
+			badges: getBadgeManagementCatalog().map((b) => ({
+				...b,
+				can_manage: !b.owner_only || actor.role === 'owner',
+			})),
+		});
+	}
+
+	// GET /badges/history
+	if (pathname === '/api/v1/sync/admin/v2/badges/history' && method === 'GET') {
+		const denied = requirePerm('badges:manage');
+		if (denied) return denied;
+		const userIdFilter = reqUrl.searchParams.get('user_id')?.trim() || null;
+		return json({history: await getBadgeHistory(userIdFilter)});
+	}
+
+	// POST /accounts/:userId/badges — grant badge
+	const badgeGrantMatch = /^\/api\/v1\/sync\/admin\/v2\/accounts\/(\d{1,22})\/badges$/.exec(pathname);
+	if (badgeGrantMatch && method === 'POST') {
+		const denied = requirePerm('badges:manage');
+		if (denied) return denied;
+		const targetId = badgeGrantMatch[1]!;
+		const body = await readJson(request);
+		const badgeId = typeof body.badge_id === 'string' ? body.badge_id.trim() : '';
+		if (!/^\d{1,22}$/.test(badgeId)) {
+			return json({message: 'Provide a valid badge_id.'}, 400);
+		}
+		const userRepo = getUserRepository();
+		const target = await userRepo.findUnique(createUserID(BigInt(targetId)));
+		if (!target) return json({message: 'Account not found.'}, 404);
+		const res = await grantBadgeToUser({
+			actor,
+			targetUserId: targetId,
+			targetUsername: target.username,
+			targetIsOwner: isOwnerAccount(target.username, target.acls, targetId),
+			badgeId,
+			reason: typeof body.reason === 'string' ? body.reason : null,
+			confirmPrivileged: body.confirm_privileged === true,
+			alreadyOwned: target.badgeIds.has(BigInt(badgeId)),
+			applyGrant: async () => {
+				const nextBadges = new Set<bigint>(target.badgeIds);
+				nextBadges.add(BigInt(badgeId));
+				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges}, target.toRow());
+			},
+		});
+		if (!res.ok) return json({code: res.code, message: res.message}, res.status);
+		return json({ok: true, record: res.record}, 201);
+	}
+
+	// DELETE /accounts/:userId/badges/:badgeId — remove badge
+	const badgeRemoveMatch = /^\/api\/v1\/sync\/admin\/v2\/accounts\/(\d{1,22})\/badges\/(\d{1,22})$/.exec(pathname);
+	if (badgeRemoveMatch && method === 'DELETE') {
+		const denied = requirePerm('badges:manage');
+		if (denied) return denied;
+		const targetId = badgeRemoveMatch[1]!;
+		const badgeId = badgeRemoveMatch[2]!;
+		const body = await readJson(request);
+		const reason = typeof body.reason === 'string'
+			? body.reason
+			: reqUrl.searchParams.get('reason');
+		const confirmPrivileged = body.confirm_privileged === true || reqUrl.searchParams.get('confirm_privileged') === 'true';
+		const userRepo = getUserRepository();
+		const target = await userRepo.findUnique(createUserID(BigInt(targetId)));
+		if (!target) return json({message: 'Account not found.'}, 404);
+		const res = await removeBadgeFromUser({
+			actor,
+			targetUserId: targetId,
+			targetUsername: target.username,
+			targetIsOwner: isOwnerAccount(target.username, target.acls, targetId),
+			badgeId,
+			reason: reason ?? null,
+			confirmPrivileged,
+			currentlyOwned: target.badgeIds.has(BigInt(badgeId)),
+			applyRemove: async () => {
+				const nextBadges = new Set<bigint>(target.badgeIds);
+				nextBadges.delete(BigInt(badgeId));
+				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges}, target.toRow());
+			},
+		});
+		if (!res.ok) return json({code: res.code, message: res.message}, res.status);
+		return json({ok: true, record: res.record});
 	}
 
 	// GET /gifts/catalog
@@ -844,11 +949,13 @@ export async function handleSyncPlatformRequest(
 			actor,
 			recipientUserId,
 			recipientUsername: target.username,
+			recipientIsOwner: isOwnerAccount(target.username, target.acls, recipientUserId),
 			itemType,
 			itemId,
 			message: typeof body.message === 'string' ? body.message : null,
 			idempotencyKey: typeof body.idempotency_key === 'string' ? body.idempotency_key : null,
 			alreadyOwned,
+			confirmPrivileged: body.confirm_privileged === true,
 			applyGrant: async () => {
 				if (itemType === 'entitlement' && itemId === 'sync_premium_override') {
 					await userRepo.patchUpsert(
@@ -980,6 +1087,7 @@ export async function handleSyncPlatformRequest(
 				actor,
 				targetUserId,
 				targetUsername: target.username,
+				targetIsOwner: isOwnerAccount(target.username, target.acls, targetUserId),
 				role: rawRole as Exclude<StaffRole, 'owner'> | null,
 			});
 			if (!res.ok) return json({message: res.message}, res.status);

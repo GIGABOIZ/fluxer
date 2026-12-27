@@ -58,6 +58,8 @@ export async function mapAuthSessionsToResponse({
 				platform: clientInfo.platform,
 				os: clientInfo.os,
 				browser: clientInfo.browser,
+				browser_version: clientInfo.browserVersion,
+				device_model: clientInfo.deviceModel,
 				device: clientInfo.device,
 				location: clientLocation
 					? {
@@ -68,6 +70,7 @@ export async function mapAuthSessionsToResponse({
 					: null,
 			},
 			masked_ip: maskIpForDisplay(authSession.clientIp),
+			created_at: authSession.createdAt?.toISOString() || null,
 			approx_last_used_at: authSession.approximateLastUsedAt?.toISOString() || null,
 			current: isCurrent,
 		};

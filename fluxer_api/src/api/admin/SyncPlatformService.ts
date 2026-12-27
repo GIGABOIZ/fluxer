@@ -15,6 +15,47 @@ import {sha256Hex} from '@app/api/utils/SecretHash';
 
 export type StaffRole = 'owner' | 'admin' | 'moderator' | 'reviewer';
 
+export const OWNER_ONLY_FOUNDER_BADGE_ID = '900000000000000002';
+export const OWNER_ONLY_ADMIN_BADGE_ID = '900000000000000005';
+export const OWNER_ONLY_BADGE_IDS: ReadonlySet<string> = new Set([
+	OWNER_ONLY_FOUNDER_BADGE_ID,
+	OWNER_ONLY_ADMIN_BADGE_ID,
+]);
+
+export function isOwnerOnlyBadgeId(badgeId: string): boolean {
+	return OWNER_ONLY_BADGE_IDS.has(badgeId.trim());
+}
+
+function readCsvEnvSet(name: string): Set<string> {
+	const raw = process.env[name];
+	if (!raw) return new Set();
+	return new Set(
+		raw
+			.split(',')
+			.map((v) => v.trim().toLowerCase())
+			.filter(Boolean),
+	);
+}
+
+/**
+ * Authoritative server-side owner identity check.
+ * Initial owner is established via bootstrap configuration (`gigaboiz` founder account,
+ * `*` ACL, or optional SYNC_OWNER_USER_IDS / SYNC_OWNER_USERNAMES deployment env vars) —
+ * never from any frontend-supplied value.
+ */
+export function isOwnerAccount(
+	username: string,
+	acls?: ReadonlySet<string>,
+	userId?: string,
+): boolean {
+	const normalizedName = username.trim().toLowerCase();
+	if (normalizedName === 'gigaboiz') return true;
+	if (acls?.has('*')) return true;
+	if (userId && readCsvEnvSet('SYNC_OWNER_USER_IDS').has(userId.trim().toLowerCase())) return true;
+	if (normalizedName && readCsvEnvSet('SYNC_OWNER_USERNAMES').has(normalizedName)) return true;
+	return false;
+}
+
 export type AdminPermission =
 	| 'dashboard:view'
 	| 'discovery:review'
@@ -24,6 +65,7 @@ export type AdminPermission =
 	| 'accounts:moderate'
 	| 'accounts:suspend'
 	| 'accounts:flags'
+	| 'badges:manage'
 	| 'friends:view'
 	| 'gifts:grant'
 	| 'reports:view'
@@ -43,6 +85,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>>
 		'accounts:moderate',
 		'accounts:suspend',
 		'accounts:flags',
+		'badges:manage',
 		'friends:view',
 		'gifts:grant',
 		'reports:view',
@@ -61,6 +104,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>>
 		'accounts:moderate',
 		'accounts:suspend',
 		'accounts:flags',
+		'badges:manage',
 		'friends:view',
 		'gifts:grant',
 		'reports:view',
@@ -188,14 +232,32 @@ export interface GiftRecord {
 	createdAt: string;
 }
 
+export interface BadgeActionRecord {
+	id: string;
+	action: 'granted' | 'removed';
+	badgeId: string;
+	badgeName: string;
+	badgeCategory: string;
+	targetUserId: string;
+	targetUsername: string;
+	actorUserId: string;
+	actorUsername: string;
+	actorRole: StaffRole;
+	reason: string | null;
+	privileged: boolean;
+	createdAt: string;
+}
+
 export interface UserNotificationItem {
 	id: string;
-	type: 'gift' | 'warning' | 'community_update' | 'system';
+	type: 'gift' | 'warning' | 'community_update' | 'security' | 'system';
 	title: string;
 	body: string;
 	itemId?: string | null;
 	submissionId?: string | null;
+	actionUrl?: string | null;
 	read: boolean;
+	dismissed?: boolean;
 	createdAt: string;
 }
 
@@ -236,6 +298,7 @@ interface AdminGovernanceDoc {
 	moderationByUser: Record<string, Array<ModerationRecord>>;
 	restrictedUsers: Record<string, {reason: string; byUserId: string; byUsername: string; at: string}>;
 	gifts: Array<GiftRecord>;
+	badgeHistory: Array<BadgeActionRecord>;
 	notificationsByUser: Record<string, Array<UserNotificationItem>>;
 	reportsById: Record<string, SyncModerationReport>;
 }
@@ -251,6 +314,7 @@ const MAX_CAS_RETRIES = 8;
 const MAX_AUDIT_ENTRIES = 1500;
 const MAX_NOTIFICATIONS_PER_USER = 50;
 const MAX_GIFTS_STORED = 1000;
+const MAX_BADGE_HISTORY_STORED = 1000;
 const RATE_WINDOW_MS = 60_000;
 const MAX_ADMIN_MUTATIONS_PER_MIN = 60;
 const MAX_SUBMISSIONS_PER_MIN = 10;
@@ -273,6 +337,7 @@ export interface GiftCatalogItem {
 	color: string;
 	asset_url: string | null;
 	svg: string | null;
+	owner_only: boolean;
 }
 
 export function getRealGiftCatalog(): Array<GiftCatalogItem> {
@@ -285,15 +350,31 @@ export function getRealGiftCatalog(): Array<GiftCatalogItem> {
 		color: b.color,
 		asset_url: `/api/media/${b.asset}`,
 		svg: b.svg,
+		owner_only: isOwnerOnlyBadgeId(b.id),
 	}));
 	return [
 		{
 			...PREMIUM_ENTITLEMENT_ITEM,
 			asset_url: null,
 			svg: null,
+			owner_only: false,
 		},
 		...badges,
 	];
+}
+
+export function getBadgeManagementCatalog() {
+	return SYNC_BADGE_CATALOG.toSorted((a, b) => a.position - b.position).map((b: SyncBadgeDefinition) => ({
+		id: b.id,
+		slug: b.slug,
+		name: b.name,
+		category: b.category,
+		description: b.description,
+		color: b.color,
+		asset_url: `/api/media/${b.asset}`,
+		svg: b.svg,
+		owner_only: isOwnerOnlyBadgeId(b.id),
+	}));
 }
 
 function emptySubmissionsDoc(): CommunitySubmissionsDoc {
@@ -309,6 +390,7 @@ function emptyGovernanceDoc(): AdminGovernanceDoc {
 		moderationByUser: {},
 		restrictedUsers: {},
 		gifts: [],
+		badgeHistory: [],
 		notificationsByUser: {},
 		reportsById: {},
 	};
@@ -344,6 +426,7 @@ function parseGovernanceDoc(rawJson: string | null): AdminGovernanceDoc {
 			moderationByUser: p.moderationByUser && typeof p.moderationByUser === 'object' ? p.moderationByUser : {},
 			restrictedUsers: p.restrictedUsers && typeof p.restrictedUsers === 'object' ? p.restrictedUsers : {},
 			gifts: Array.isArray(p.gifts) ? p.gifts.slice(-MAX_GIFTS_STORED) : [],
+			badgeHistory: Array.isArray(p.badgeHistory) ? p.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED) : [],
 			notificationsByUser:
 				p.notificationsByUser && typeof p.notificationsByUser === 'object' ? p.notificationsByUser : {},
 			reportsById: p.reportsById && typeof p.reportsById === 'object' ? p.reportsById : {},
@@ -505,7 +588,7 @@ export async function resolveStaffRole(params: {
 	if (doc.revokedTokenHashes[tokenHash]) {
 		return {role: null, revoked: true, permissions: []};
 	}
-	const isFounder = params.username.trim().toLowerCase() === 'gigaboiz' || params.acls.has('*');
+	const isFounder = isOwnerAccount(params.username, params.acls, params.userId);
 	if (isFounder) {
 		return {role: 'owner', revoked: false, permissions: ROLE_PERMISSIONS.owner};
 	}
@@ -563,14 +646,15 @@ export async function setStaffRoleAssignment(params: {
 	actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
 	targetUserId: string;
 	targetUsername: string;
+	targetIsOwner?: boolean;
 	role: Exclude<StaffRole, 'owner'> | null;
 	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
 }): Promise<{ok: true; staffRoles: Array<StaffRoleAssignment>} | {ok: false; status: number; message: string}> {
 	if (!hasPermission(params.actor.role, 'staff:manage')) {
 		return {ok: false, status: 403, message: 'Only the SYNC owner can manage staff roles.'};
 	}
-	if (params.targetUserId === params.actor.userId) {
-		return {ok: false, status: 400, message: 'Cannot alter your own owner role.'};
+	if (params.targetUserId === params.actor.userId || params.targetIsOwner || isOwnerAccount(params.targetUsername)) {
+		return {ok: false, status: 403, message: 'Cannot alter a SYNC owner account role.'};
 	}
 	const adapter = params.adapter ?? firebaseGovernanceAdapter;
 	return mutateTable('gov', adapter, (doc) => {
@@ -990,6 +1074,7 @@ export async function reviewCommunitySubmission(params: {
 					? 'Your server is now listed in SYNC Communities.'
 					: `Submission status changed to ${result.submission.status}.`),
 			submissionId: result.submission.submissionId,
+			actionUrl: 'sync://communities',
 		});
 	});
 
@@ -1002,11 +1087,13 @@ export async function grantGiftToUser(params: {
 	actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
 	recipientUserId: string;
 	recipientUsername: string;
+	recipientIsOwner?: boolean;
 	itemType: 'badge' | 'entitlement';
 	itemId: string;
 	message?: string | null;
 	idempotencyKey?: string | null;
 	alreadyOwned: boolean;
+	confirmPrivileged?: boolean;
 	applyGrant: () => Promise<void>;
 	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
 }): Promise<{ok: true; gift: GiftRecord} | {ok: false; status: number; code: string; message: string}> {
@@ -1021,6 +1108,36 @@ export async function grantGiftToUser(params: {
 	if (!item) {
 		return {ok: false, status: 404, code: 'UNKNOWN_ITEM', message: 'Selected item does not exist in SYNC catalog.'};
 	}
+	const adapter = params.adapter ?? firebaseGovernanceAdapter;
+	if (item.item_type === 'badge' && isOwnerOnlyBadgeId(item.item_id) && params.actor.role !== 'owner') {
+		await mutateTable('gov', adapter, (doc) => {
+			pushAudit(doc, {
+				actorUserId: params.actor.userId,
+				actorUsername: params.actor.username,
+				actorRole: params.actor.role,
+				action: 'privileged_badge_denied',
+				targetType: 'gift',
+				targetId: params.recipientUserId,
+				reason: `Blocked non-owner attempt to grant privileged badge ${item.name}`,
+				metadata: {badge_id: item.item_id, badge_name: item.name, recipient_username: params.recipientUsername},
+				ipHash: params.actor.ipHash,
+			});
+		});
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_ONLY_BADGE',
+			message: `Only the verified SYNC Owner can grant the ${item.name} badge.`,
+		};
+	}
+	if ((params.recipientIsOwner || isOwnerAccount(params.recipientUsername)) && params.actor.role !== 'owner') {
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_PROTECTED',
+			message: 'Only the verified SYNC Owner can modify the owner account.',
+		};
+	}
 	if (params.alreadyOwned) {
 		return {
 			ok: false,
@@ -1030,7 +1147,6 @@ export async function grantGiftToUser(params: {
 		};
 	}
 
-	const adapter = params.adapter ?? firebaseGovernanceAdapter;
 	const cleanMsg = typeof params.message === 'string' && params.message.trim() ? params.message.trim().slice(0, 280) : null;
 	const idemKey = typeof params.idempotencyKey === 'string' && params.idempotencyKey.trim()
 		? params.idempotencyKey.trim().slice(0, 128)
@@ -1072,7 +1188,29 @@ export async function grantGiftToUser(params: {
 				? `${params.actor.username} gifted you ${item.name}: "${cleanMsg}"`
 				: `${params.actor.username} gifted you ${item.name} on SYNC.`,
 			itemId: item.item_id,
+			actionUrl: 'sync://settings/profile',
 		});
+		if (item.item_type === 'badge') {
+			const rec: BadgeActionRecord = {
+				id: crypto.randomUUID(),
+				action: 'granted',
+				badgeId: item.item_id,
+				badgeName: item.name,
+				badgeCategory: item.category,
+				targetUserId: params.recipientUserId,
+				targetUsername: params.recipientUsername,
+				actorUserId: params.actor.userId,
+				actorUsername: params.actor.username,
+				actorRole: params.actor.role,
+				reason: cleanMsg ?? `Granted via Gifts`,
+				privileged: isOwnerOnlyBadgeId(item.item_id),
+				createdAt: gift.createdAt,
+			};
+			doc.badgeHistory.unshift(rec);
+			if (doc.badgeHistory.length > MAX_BADGE_HISTORY_STORED) {
+				doc.badgeHistory = doc.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED);
+			}
+		}
 		pushAudit(doc, {
 			actorUserId: params.actor.userId,
 			actorUsername: params.actor.username,
@@ -1134,6 +1272,7 @@ export async function recordAccountModeration(params: {
 				type: 'warning',
 				title: params.action === 'warn' ? 'Moderation Warning from SYNC' : 'Account Restriction Notice',
 				body: rec.reason,
+				actionUrl: 'sync://settings/account',
 			});
 		}
 		pushAudit(doc, {
@@ -1175,7 +1314,7 @@ export async function getUserNotifications(
 	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
 ): Promise<Array<UserNotificationItem>> {
 	const {doc} = await adapter.read();
-	return doc.notificationsByUser[userId] ?? [];
+	return (doc.notificationsByUser[userId] ?? []).filter((n) => !n.dismissed);
 }
 
 export async function markUserNotificationsRead(
@@ -1189,6 +1328,327 @@ export async function markUserNotificationsRead(
 		for (const item of list) {
 			if (!notificationId || item.id === notificationId) item.read = true;
 		}
+	});
+}
+
+export async function dismissUserNotification(
+	userId: string,
+	notificationId?: string,
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<void> {
+	await mutateTable('gov', adapter, (doc) => {
+		const list = doc.notificationsByUser[userId];
+		if (!list) return;
+		for (const item of list) {
+			if (!notificationId || item.id === notificationId) {
+				item.read = true;
+				item.dismissed = true;
+			}
+		}
+	});
+}
+
+export async function pushUserSecurityNotification(params: {
+	userId: string;
+	title: string;
+	body: string;
+	actionUrl?: string | null;
+	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
+}): Promise<void> {
+	const adapter = params.adapter ?? firebaseGovernanceAdapter;
+	await mutateTable('gov', adapter, (doc) => {
+		pushNotification(doc, params.userId, {
+			type: 'security',
+			title: params.title.slice(0, 120),
+			body: params.body.slice(0, 400),
+			actionUrl: params.actionUrl ?? 'sync://settings/devices',
+		});
+	});
+}
+
+// ===== BADGE MANAGEMENT (GRANT, REMOVE, OWNER-ONLY ENFORCEMENT, HISTORY) =====
+
+export async function grantBadgeToUser(params: {
+	actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
+	targetUserId: string;
+	targetUsername: string;
+	targetIsOwner?: boolean;
+	badgeId: string;
+	reason?: string | null;
+	confirmPrivileged?: boolean;
+	alreadyOwned: boolean;
+	applyGrant: () => Promise<void>;
+	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
+}): Promise<{ok: true; record: BadgeActionRecord} | {ok: false; status: number; code: string; message: string}> {
+	if (!hasPermission(params.actor.role, 'badges:manage')) {
+		return {ok: false, status: 403, code: 'FORBIDDEN', message: 'You do not have permission to manage badges.'};
+	}
+	if (!checkPlatformRateLimit(`adm:${params.actor.userId}`, MAX_ADMIN_MUTATIONS_PER_MIN)) {
+		return {ok: false, status: 429, code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment.'};
+	}
+	const badge = SYNC_BADGE_CATALOG.find((b) => b.id === params.badgeId);
+	if (!badge) {
+		return {ok: false, status: 404, code: 'UNKNOWN_BADGE', message: 'Badge does not exist in SYNC catalog.'};
+	}
+	const privileged = isOwnerOnlyBadgeId(badge.id);
+	const adapter = params.adapter ?? firebaseGovernanceAdapter;
+
+	if (privileged && params.actor.role !== 'owner') {
+		await mutateTable('gov', adapter, (doc) => {
+			pushAudit(doc, {
+				actorUserId: params.actor.userId,
+				actorUsername: params.actor.username,
+				actorRole: params.actor.role,
+				action: 'privileged_badge_denied',
+				targetType: 'user',
+				targetId: params.targetUserId,
+				reason: `Blocked non-owner attempt to grant ${badge.name}`,
+				metadata: {badge_id: badge.id, badge_name: badge.name, target_username: params.targetUsername, op: 'grant'},
+				ipHash: params.actor.ipHash,
+			});
+		});
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_ONLY_BADGE',
+			message: `Only the verified SYNC Owner can grant the ${badge.name} badge.`,
+		};
+	}
+	if ((params.targetIsOwner || isOwnerAccount(params.targetUsername)) && params.actor.role !== 'owner') {
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_PROTECTED',
+			message: 'Only the verified SYNC Owner can modify badges on the owner account.',
+		};
+	}
+	if (privileged && !params.confirmPrivileged) {
+		return {
+			ok: false,
+			status: 400,
+			code: 'CONFIRMATION_REQUIRED',
+			message: `Explicit confirmation is required to grant the privileged ${badge.name} badge.`,
+		};
+	}
+	if (params.alreadyOwned) {
+		return {
+			ok: false,
+			status: 409,
+			code: 'ALREADY_OWNED',
+			message: `${params.targetUsername} already owns the ${badge.name} badge.`,
+		};
+	}
+
+	const cleanReason = typeof params.reason === 'string' && params.reason.trim() ? params.reason.trim().slice(0, 280) : null;
+	await params.applyGrant();
+
+	return mutateTable('gov', adapter, (doc) => {
+		const record: BadgeActionRecord = {
+			id: crypto.randomUUID(),
+			action: 'granted',
+			badgeId: badge.id,
+			badgeName: badge.name,
+			badgeCategory: badge.category,
+			targetUserId: params.targetUserId,
+			targetUsername: params.targetUsername,
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			reason: cleanReason,
+			privileged,
+			createdAt: new Date().toISOString(),
+		};
+		doc.badgeHistory.unshift(record);
+		if (doc.badgeHistory.length > MAX_BADGE_HISTORY_STORED) {
+			doc.badgeHistory = doc.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED);
+		}
+		pushNotification(doc, params.targetUserId, {
+			type: 'gift',
+			title: `New Badge: ${badge.name}`,
+			body: cleanReason
+				? `${params.actor.username} granted you the ${badge.name} badge: "${cleanReason}"`
+				: `${params.actor.username} granted you the ${badge.name} badge on SYNC.`,
+			itemId: badge.id,
+			actionUrl: 'sync://settings/profile',
+		});
+		pushAudit(doc, {
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			action: privileged ? 'privileged_badge_granted' : 'badge_granted',
+			targetType: 'user',
+			targetId: params.targetUserId,
+			reason: cleanReason ?? `Granted ${badge.name} badge`,
+			metadata: {
+				badge_id: badge.id,
+				badge_name: badge.name,
+				target_username: params.targetUsername,
+				privileged,
+			},
+			ipHash: params.actor.ipHash,
+		});
+		return {ok: true as const, record};
+	});
+}
+
+export async function removeBadgeFromUser(params: {
+	actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
+	targetUserId: string;
+	targetUsername: string;
+	targetIsOwner?: boolean;
+	badgeId: string;
+	reason?: string | null;
+	confirmPrivileged?: boolean;
+	currentlyOwned: boolean;
+	applyRemove: () => Promise<void>;
+	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
+}): Promise<{ok: true; record: BadgeActionRecord} | {ok: false; status: number; code: string; message: string}> {
+	if (!hasPermission(params.actor.role, 'badges:manage')) {
+		return {ok: false, status: 403, code: 'FORBIDDEN', message: 'You do not have permission to manage badges.'};
+	}
+	if (!checkPlatformRateLimit(`adm:${params.actor.userId}`, MAX_ADMIN_MUTATIONS_PER_MIN)) {
+		return {ok: false, status: 429, code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment.'};
+	}
+	const badge = SYNC_BADGE_CATALOG.find((b) => b.id === params.badgeId);
+	if (!badge) {
+		return {ok: false, status: 404, code: 'UNKNOWN_BADGE', message: 'Badge does not exist in SYNC catalog.'};
+	}
+	const privileged = isOwnerOnlyBadgeId(badge.id);
+	const adapter = params.adapter ?? firebaseGovernanceAdapter;
+
+	if (privileged && params.actor.role !== 'owner') {
+		await mutateTable('gov', adapter, (doc) => {
+			pushAudit(doc, {
+				actorUserId: params.actor.userId,
+				actorUsername: params.actor.username,
+				actorRole: params.actor.role,
+				action: 'privileged_badge_denied',
+				targetType: 'user',
+				targetId: params.targetUserId,
+				reason: `Blocked non-owner attempt to remove ${badge.name}`,
+				metadata: {badge_id: badge.id, badge_name: badge.name, target_username: params.targetUsername, op: 'remove'},
+				ipHash: params.actor.ipHash,
+			});
+		});
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_ONLY_BADGE',
+			message: `Only the verified SYNC Owner can remove the ${badge.name} badge.`,
+		};
+	}
+	if ((params.targetIsOwner || isOwnerAccount(params.targetUsername)) && params.actor.role !== 'owner') {
+		return {
+			ok: false,
+			status: 403,
+			code: 'OWNER_PROTECTED',
+			message: 'Only the verified SYNC Owner can remove badges from the owner account.',
+		};
+	}
+	if (privileged && !params.confirmPrivileged) {
+		return {
+			ok: false,
+			status: 400,
+			code: 'CONFIRMATION_REQUIRED',
+			message: `Explicit confirmation is required to remove the privileged ${badge.name} badge.`,
+		};
+	}
+	if (!params.currentlyOwned) {
+		return {
+			ok: false,
+			status: 404,
+			code: 'NOT_OWNED',
+			message: `${params.targetUsername} does not currently own the ${badge.name} badge.`,
+		};
+	}
+
+	const cleanReason = typeof params.reason === 'string' && params.reason.trim() ? params.reason.trim().slice(0, 280) : null;
+	await params.applyRemove();
+
+	return mutateTable('gov', adapter, (doc) => {
+		const record: BadgeActionRecord = {
+			id: crypto.randomUUID(),
+			action: 'removed',
+			badgeId: badge.id,
+			badgeName: badge.name,
+			badgeCategory: badge.category,
+			targetUserId: params.targetUserId,
+			targetUsername: params.targetUsername,
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			reason: cleanReason,
+			privileged,
+			createdAt: new Date().toISOString(),
+		};
+		doc.badgeHistory.unshift(record);
+		if (doc.badgeHistory.length > MAX_BADGE_HISTORY_STORED) {
+			doc.badgeHistory = doc.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED);
+		}
+		pushAudit(doc, {
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			action: privileged ? 'privileged_badge_removed' : 'badge_removed',
+			targetType: 'user',
+			targetId: params.targetUserId,
+			reason: cleanReason ?? `Removed ${badge.name} badge`,
+			metadata: {
+				badge_id: badge.id,
+				badge_name: badge.name,
+				target_username: params.targetUsername,
+				privileged,
+			},
+			ipHash: params.actor.ipHash,
+		});
+		return {ok: true as const, record};
+	});
+}
+
+export async function getBadgeHistory(
+	targetUserId?: string | null,
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<Array<BadgeActionRecord>> {
+	const {doc} = await adapter.read();
+	if (targetUserId) {
+		return doc.badgeHistory.filter((entry) => entry.targetUserId === targetUserId);
+	}
+	return doc.badgeHistory;
+}
+
+export async function auditExternalAdminEvent(params: {
+	actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
+	action: string;
+	targetType: AdminAuditLogEntry['targetType'];
+	targetId: string;
+	reason: string | null;
+	metadata?: Record<string, string | number | boolean | null>;
+	badgeRecord?: Omit<BadgeActionRecord, 'id' | 'createdAt'>;
+	adapter?: PlatformStoreAdapter<AdminGovernanceDoc>;
+}): Promise<void> {
+	const adapter = params.adapter ?? firebaseGovernanceAdapter;
+	await mutateTable('gov', adapter, (doc) => {
+		if (params.badgeRecord) {
+			doc.badgeHistory.unshift({
+				id: crypto.randomUUID(),
+				createdAt: new Date().toISOString(),
+				...params.badgeRecord,
+			});
+			if (doc.badgeHistory.length > MAX_BADGE_HISTORY_STORED) {
+				doc.badgeHistory = doc.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED);
+			}
+		}
+		pushAudit(doc, {
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			action: params.action,
+			targetType: params.targetType,
+			targetId: params.targetId,
+			reason: params.reason,
+			metadata: params.metadata ?? {},
+			ipHash: params.actor.ipHash,
+		});
 	});
 }
 

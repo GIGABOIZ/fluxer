@@ -8,7 +8,7 @@ interface AccountDetail extends AdminUserSummary {
   avatar_color: number | null;
   email: string | null;
   staff_role: string | null;
-  badges: Array<{ id: string; name: string; category: string; description: string; svg: string }>;
+  badges: Array<{ id: string; name: string; category: string; description: string; svg: string; owner_only?: boolean }>;
   connected_accounts: Array<{ connection_id: string; provider_name: string; display_name: string; profile_url: string | null; verified: boolean }>;
   likes_count: number;
   friend_count: number | null;
@@ -23,11 +23,13 @@ export function AccountDetailView({
   session,
   onBack,
   onGiftUser,
+  onManageBadges,
 }: {
   userId: string;
   session: AdminSession;
   onBack: () => void;
   onGiftUser: (id: string, username: string) => void;
+  onManageBadges: (id: string) => void;
 }) {
   const [account, setAccount] = useState<AccountDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -96,6 +98,9 @@ export function AccountDetailView({
       <div className="between">
         <button className="btn btnSm" onClick={onBack}>← Back to Accounts</button>
         <div className="row">
+          {canPerm(session, 'badges:manage') && (
+            <button className="btn btnSm" onClick={() => onManageBadges(account.id)}>Manage Badges</button>
+          )}
           {canPerm(session, 'gifts:grant') && (
             <button className="btn btnSm btnPrimary" onClick={() => onGiftUser(account.id, account.username)}>Gift Item</button>
           )}

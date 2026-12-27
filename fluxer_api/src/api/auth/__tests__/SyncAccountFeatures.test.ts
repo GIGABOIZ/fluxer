@@ -27,8 +27,8 @@ function makeSnowflakeAt(dateIso: string, seq = 1n): string {
 	return ((deltaMs << 22n) | seq).toString();
 }
 
-describe('SYNC Premium Metallic Badge Catalog', () => {
-	it('preserves all 40 badges with unique IDs, slugs, valid layered SVGs, and no colliding gradient IDs', () => {
+describe('SYNC Badge Catalog', () => {
+	it('preserves all 40 badges with unique IDs, slugs, valid SVGs, and no colliding def IDs', () => {
 		expect(SYNC_BADGE_CATALOG).toHaveLength(40);
 		const ids = new Set<string>();
 		const slugs = new Set<string>();
@@ -41,11 +41,9 @@ describe('SYNC Premium Metallic Badge Catalog', () => {
 			slugs.add(badge.slug);
 
 			expect(badge.svg).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
-			expect(badge.svg).toContain('linearGradient');
 			expect(badge.svg).toContain('</svg>');
 
 			const matches = [...badge.svg.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-			expect(matches.length).toBeGreaterThanOrEqual(2);
 			for (const defId of matches) {
 				expect(defIds.has(defId), `duplicate SVG def id "${defId}" in ${badge.slug}`).toBe(false);
 				defIds.add(defId);
