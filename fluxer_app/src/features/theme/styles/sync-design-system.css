@@ -1,0 +1,245 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* ==========================================================================
+   SYNC "Carbon Studio" Design System
+   Original visual identity: deep AMOLED graphite surfaces, warm ivory type,
+   precision hairline framing, restrained Signal Amber-Gold accent.
+   Applied across verified real component modules without duplicating screens
+   or breaking Light / custom user themes.
+   ========================================================================== */
+
+:root {
+	--sync-r-xs: 0.375rem;
+	--sync-r-sm: 0.55rem;
+	--sync-r-md: 0.75rem;
+	--sync-r-lg: 1rem;
+	--sync-r-pill: 999px;
+
+	--sync-amber: #f3b31d;
+	--sync-amber-hover: #f7c348;
+	--sync-amber-soft: rgba(243, 179, 29, 0.13);
+	--sync-amber-ring: rgba(243, 179, 29, 0.42);
+	--sync-emerald: #2cb67d;
+	--sync-danger: #e5484d;
+	--sync-info: #6cbceb;
+
+	--sync-border: rgba(255, 255, 255, 0.075);
+	--sync-border-strong: rgba(255, 255, 255, 0.13);
+	--sync-surface-hover: rgba(255, 255, 255, 0.045);
+	--sync-surface-row-hover: rgba(255, 255, 255, 0.024);
+
+	--sync-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+	--sync-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+	--sync-shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Global Typography & Rendering Polish ---- */
+html {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+body {
+	overflow-x: clip;
+	font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+/* Accessible, refined focus rings across keyboard navigation */
+:focus-visible {
+	outline: 2px solid var(--sync-amber-ring);
+	outline-offset: 2px;
+}
+
+/* Calm, slim custom scrollbars (dark modes) */
+html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar {
+	width: 7px;
+	height: 7px;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-thumb:hover {
+	background: rgba(255, 255, 255, 0.22);
+}
+
+/* ---- 1. App Shell, Server Rail & Sidebar Framing ---- */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildsLayout.module__guildListScrollerWrapper___'] {
+	border-inline-end: 1px solid var(--sync-border);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelHeader.module__headerContainer___'] {
+	border-bottom: 1px solid var(--sync-border);
+	letter-spacing: -0.01em;
+}
+
+/* Signature editorial Server Rail squircles */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildIcon.module__container___'] {
+	border-radius: 0.9rem;
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Signature pill-shaped Channel Items with crisp left precision tick */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCore___'] {
+	position: relative;
+	border-radius: var(--sync-r-sm);
+	margin-inline: 0.35rem;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCoreSelected___'] {
+	background: rgba(255, 255, 255, 0.065) !important;
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCoreSelected___']::before {
+	content: '';
+	position: absolute;
+	inset-block: 0.38rem;
+	inset-inline-start: 0.1rem;
+	width: 2.5px;
+	border-radius: 999px;
+	background: var(--sync-amber);
+}
+
+/* Sleek floating-dock User Area inside sidebar footer */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='UserArea.module__userAreaContainer___'] {
+	margin: 0.45rem;
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border);
+	box-shadow: var(--sync-shadow-sm);
+}
+
+/* Hairline Member List separation */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='MemberListItem.module__button___'] {
+	border-radius: var(--sync-r-sm);
+}
+
+/* ---- 2. Chat Experience: Rhythm, Composer, Action Bar & Code ---- */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='Message.module__message___'] {
+	border-radius: var(--sync-r-xs);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	html:not(.theme-light):not(.theme-matcha-cream) [class*='Message.module__message___']:hover {
+		background-color: var(--sync-surface-row-hover);
+	}
+}
+
+/* Floating studio-grade Composer */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___'] {
+	border-radius: var(--sync-r-lg);
+	border: 1px solid var(--sync-border);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+	transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___']:focus-within {
+	border-color: var(--sync-amber-ring);
+	box-shadow:
+		0 6px 24px rgba(0, 0, 0, 0.34),
+		0 0 0 3px rgba(243, 179, 29, 0.11),
+		inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Clean pill Message Action Bar */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='MessageActionBar.module__actionBarContainer___'] {
+	border-radius: 0.65rem;
+	border: 1px solid var(--sync-border-strong);
+	box-shadow: var(--sync-shadow-md);
+}
+
+/* Refined Reactions, Attachments & Code Blocks */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='reactionButton'] {
+	border-radius: var(--sync-r-pill);
+	border: 1px solid var(--sync-border);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='reactionMe'] {
+	border-color: var(--sync-amber-ring);
+	background: var(--sync-amber-soft);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='embedWrapper'] {
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border);
+}
+
+/* ---- 3. Shared Component System: Buttons, Menus, Popovers, Modals, Toasts ---- */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='Button.module__button___'] {
+	border-radius: var(--sync-r-sm);
+	letter-spacing: -0.005em;
+	font-weight: 600;
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ContextMenu.module__contextMenu___'] {
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border-strong);
+	box-shadow: var(--sync-shadow-lg);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='PopoverPopout.module__popout___'] {
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border-strong);
+	box-shadow: var(--sync-shadow-lg);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='Modal.module__modalBackdrop___'] {
+	backdrop-filter: blur(5px);
+	-webkit-backdrop-filter: blur(5px);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='Toast.module__toast___'] {
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border-strong);
+	box-shadow: var(--sync-shadow-md);
+}
+
+/* ---- 4. Profiles & Community Cards ---- */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='ProfileHighlights.module__statTile___'] {
+	border-radius: var(--sync-r-md);
+	border: 1px solid var(--sync-border);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='DiscoveryGuildCard.module__card___'] {
+	border-radius: var(--sync-r-lg);
+	border: 1px solid var(--sync-border);
+	overflow: hidden;
+}
+
+/* ---- 5. Voice & Video Console ---- */
+html:not(.theme-light):not(.theme-matcha-cream) [class*='VoiceControlBar.module__container___'] {
+	border-radius: var(--sync-r-pill);
+	border: 1px solid var(--sync-border-strong);
+	box-shadow: var(--sync-shadow-lg);
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='VoiceControlBar.module__button___'] {
+	border-radius: var(--sync-r-pill);
+}
+
+/* ---- 6. Mobile & Touch Ergonomics ---- */
+@media (pointer: coarse) {
+	[class*='ChannelItem.module__channelItemCore___'] {
+		min-height: 2.35rem;
+	}
+	[class*='MemberListItem.module__button___'] {
+		min-height: 2.5rem;
+	}
+}
+
+html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildsLayout.module__guildsLayoutContainer___'] {
+	overflow-x: clip;
+}
+
+/* ---- 7. Reduced Motion Guard ---- */
+@media (prefers-reduced-motion: reduce) {
+	html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___'] {
+		transition: none;
+	}
+}

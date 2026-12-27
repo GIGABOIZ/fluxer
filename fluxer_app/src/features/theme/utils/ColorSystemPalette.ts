@@ -52,22 +52,22 @@ interface ThemePalette {
 }
 
 export const COLOR_FAMILIES: Record<string, ColorFamily> = {
-	neutralDark: {hue: 248, saturation: 16, useSaturationFactor: true},
-	neutralLight: {hue: 220, saturation: 10, useSaturationFactor: true},
-	brand: {hue: 252, saturation: 82, useSaturationFactor: true},
-	link: {hue: 202, saturation: 94, useSaturationFactor: true},
-	accentPurple: {hue: 274, saturation: 88, useSaturationFactor: true},
-	statusOnline: {hue: 152, saturation: 72, useSaturationFactor: true},
-	legacyDark: {hue: 220, saturation: 13, useSaturationFactor: true},
-	legacyLink: {hue: 210, saturation: 100, useSaturationFactor: true},
-	legacyAccentPurple: {hue: 270, saturation: 80, useSaturationFactor: true},
-	legacyStatusOnline: {hue: 142, saturation: 76, useSaturationFactor: true},
-	statusIdle: {hue: 45, saturation: 93, useSaturationFactor: true},
-	statusDnd: {hue: 0, saturation: 84, useSaturationFactor: true},
-	statusOffline: {hue: 218, saturation: 11, useSaturationFactor: true},
-	statusDanger: {hue: 1, saturation: 77, useSaturationFactor: true},
-	textCode: {hue: 340, saturation: 50, useSaturationFactor: true},
-	brandIcon: {hue: 38, saturation: 92, useSaturationFactor: true},
+	neutralDark: {hue: 222, saturation: 7, useSaturationFactor: true},
+	neutralLight: {hue: 220, saturation: 8, useSaturationFactor: true},
+	brand: {hue: 42, saturation: 92, useSaturationFactor: true},
+	link: {hue: 204, saturation: 82, useSaturationFactor: true},
+	accentPurple: {hue: 262, saturation: 68, useSaturationFactor: true},
+	statusOnline: {hue: 156, saturation: 62, useSaturationFactor: true},
+	legacyDark: {hue: 220, saturation: 10, useSaturationFactor: true},
+	legacyLink: {hue: 206, saturation: 90, useSaturationFactor: true},
+	legacyAccentPurple: {hue: 264, saturation: 68, useSaturationFactor: true},
+	legacyStatusOnline: {hue: 152, saturation: 64, useSaturationFactor: true},
+	statusIdle: {hue: 38, saturation: 88, useSaturationFactor: true},
+	statusDnd: {hue: 356, saturation: 76, useSaturationFactor: true},
+	statusOffline: {hue: 220, saturation: 9, useSaturationFactor: true},
+	statusDanger: {hue: 356, saturation: 76, useSaturationFactor: true},
+	textCode: {hue: 35, saturation: 38, useSaturationFactor: true},
+	brandIcon: {hue: 42, saturation: 92, useSaturationFactor: true},
 };
 
 export const COLOR_SCALES: Record<string, Scale> = {
@@ -189,13 +189,13 @@ export const COLOR_SCALES: Record<string, Scale> = {
 	},
 };
 
-const DARK_BRAND_TINT: BrandTint = {surface: '--background-secondary', rest: 26, hover: 36};
+const DARK_BRAND_TINT: BrandTint = {surface: '--background-secondary', rest: 18, hover: 26};
 
 export const THEME_PALETTES: Record<ColorSystemTheme, ThemePalette> = {
 	[ThemeTypes.DARK]: {
 		surfaceScale: 'darkSurface',
 		surfaceAliases: {},
-		selectedOverlay: {hue: 252, saturation: 82, lightness: 66, alpha: 0.16, useSaturationFactor: true},
+		selectedOverlay: {hue: 42, saturation: 68, lightness: 58, alpha: 0.13, useSaturationFactor: true},
 		brandTint: DARK_BRAND_TINT,
 	},
 	[ThemeTypes.COAL]: {
