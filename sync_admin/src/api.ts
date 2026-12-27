@@ -101,20 +101,61 @@ export async function apiFetch<T>(
   return body as T;
 }
 
-export async function loginStaff(login: string, password: string): Promise<AdminSession> {
+export type StaffLoginResult =
+  | { kind: 'ok'; session: AdminSession }
+  | { kind: 'mfa_required'; ticket: string; totp: boolean; webauthn: boolean };
+
+export async function loginStaff(login: string, password: string): Promise<StaffLoginResult> {
   const trimmed = login.trim();
   const payload = trimmed.includes('@') ? { email: trimmed, password } : { login: trimmed, password };
-  const loginRes = await apiFetch<{ token?: string; access_token?: string; session_token?: string }>(
-    '/api/v1/auth/login',
-    {
-      method: 'POST',
-      auth: false,
-      body: JSON.stringify(payload),
-    },
-  );
+  const loginRes = await apiFetch<{
+    token?: string;
+    access_token?: string;
+    session_token?: string;
+    mfa?: boolean;
+    ticket?: string;
+    totp?: boolean;
+    webauthn?: boolean;
+  }>('/api/v1/auth/login', {
+    method: 'POST',
+    auth: false,
+    body: JSON.stringify(payload),
+  });
+  if (loginRes.ticket && !loginRes.token && !loginRes.access_token && !loginRes.session_token) {
+    return {
+      kind: 'mfa_required',
+      ticket: loginRes.ticket,
+      totp: loginRes.totp !== false,
+      webauthn: Boolean(loginRes.webauthn),
+    };
+  }
   const token = loginRes.token || loginRes.access_token || loginRes.session_token;
   if (!token) {
-    throw new ApiError('Server did not return a session token.', 500);
+    const keys = Object.keys(loginRes || {}).join(', ') || 'empty';
+    throw new ApiError(
+      `Server did not return a session token (received: ${keys}). Complete 2FA or check account verification on app.synchat.cv.`,
+      500,
+    );
+  }
+  setStoredToken(token);
+  try {
+    return { kind: 'ok', session: await apiFetch<AdminSession>('/api/v1/sync/admin/v2/me') };
+  } catch (err) {
+    setStoredToken(null);
+    throw err;
+  }
+}
+
+export async function completeMfaLogin(ticket: string, code: string): Promise<AdminSession> {
+  const cleanCode = code.replace(/\s+/g, '');
+  const mfaRes = await apiFetch<{ token?: string; access_token?: string }>('/api/v1/auth/login/mfa/totp', {
+    method: 'POST',
+    auth: false,
+    body: JSON.stringify({ ticket, code: cleanCode }),
+  });
+  const token = mfaRes.token || mfaRes.access_token;
+  if (!token) {
+    throw new ApiError('2FA succeeded but server did not return a session token.', 500);
   }
   setStoredToken(token);
   try {

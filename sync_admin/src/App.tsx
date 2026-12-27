@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   apiFetch,
   canPerm,
+  completeMfaLogin,
   getStoredToken,
   loginStaff,
   logoutStaff,
@@ -66,6 +67,8 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [mfaTicket, setMfaTicket] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
 
   const [tab, setTab] = useState<TabKey>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -89,8 +92,21 @@ export default function App() {
     setSigningIn(true);
     setAuthError(null);
     try {
-      const s = await loginStaff(loginId, password);
-      setSession(s);
+      if (mfaTicket) {
+        const s = await completeMfaLogin(mfaTicket, mfaCode);
+        setSession(s);
+        setMfaTicket(null);
+        setMfaCode('');
+        setPassword('');
+        return;
+      }
+      const res = await loginStaff(loginId, password);
+      if (res.kind === 'mfa_required') {
+        setMfaTicket(res.ticket);
+        setMfaCode('');
+        return;
+      }
+      setSession(res.session);
       setPassword('');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
@@ -134,17 +150,52 @@ export default function App() {
             Sign in with an authorized SYNC staff account. Role permissions are enforced server-side. No public registration is available.
           </p>
           {authError && <div className="alert alertError">{authError}</div>}
-          <div className="field">
-            <label className="label" htmlFor="admin-login">Username or Email</label>
-            <input id="admin-login" className="input" autoComplete="username" value={loginId} onChange={(e) => setLoginId(e.target.value)} required />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="admin-pw">Password</label>
-            <input id="admin-pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </div>
-          <button type="submit" className="btn btnPrimary" disabled={signingIn}>
-            {signingIn ? 'Verifying Staff Access…' : 'Sign In to Admin Portal'}
-          </button>
+          {mfaTicket ? (
+            <>
+              <div className="field">
+                <label className="label" htmlFor="admin-mfa">Two-Factor Code (6-digit Authenticator Code)</label>
+                <input
+                  id="admin-mfa"
+                  className="input mono"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+              <button type="submit" className="btn btnPrimary" disabled={signingIn}>
+                {signingIn ? 'Verifying 2FA…' : 'Verify Code & Sign In'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setMfaTicket(null);
+                  setMfaCode('');
+                  setAuthError(null);
+                }}
+              >
+                Back to Password
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="field">
+                <label className="label" htmlFor="admin-login">Username or Email</label>
+                <input id="admin-login" className="input" autoComplete="username" value={loginId} onChange={(e) => setLoginId(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="admin-pw">Password</label>
+                <input id="admin-pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </div>
+              <button type="submit" className="btn btnPrimary" disabled={signingIn}>
+                {signingIn ? 'Verifying Staff Access…' : 'Sign In to Admin Portal'}
+              </button>
+            </>
+          )}
         </form>
       </div>
     );
