@@ -10,6 +10,7 @@ import {
 	getAccountModerationState,
 	getBadgeHistory,
 	getBadgeManagementCatalog,
+	getDynamicIslandPreferences,
 	getGovernanceSnapshot,
 	getGuildSubmissionStatus,
 	getRealGiftCatalog,
@@ -26,10 +27,12 @@ import {
 	markUserNotificationsRead,
 	recordAccountModeration,
 	removeBadgeFromUser,
+	resetDynamicIslandPreferences,
 	resolveStaffRole,
 	reviewCommunitySubmission,
 	revokeAdminToken,
 	ROLE_PERMISSIONS,
+	saveDynamicIslandPreferences,
 	setStaffRoleAssignment,
 	type StaffRole,
 	submitCommunityServer,
@@ -399,6 +402,24 @@ export async function handleSyncPlatformRequest(
 		const notifId = typeof body.notification_id === 'string' ? body.notification_id : undefined;
 		await dismissUserNotification(session.user.id.toString(), notifId);
 		return json({ok: true});
+	}
+
+	// ===== 2b. DYNAMIC ISLAND SYNCED USER PREFERENCES =====
+	if (pathname === '/api/v1/sync/dynamic-island/preferences') {
+		const session = await resolveSession(app, request);
+		if (!session) return json({code: 'UNAUTHORIZED', message: 'Unauthorized'}, 401);
+		const uid = session.user.id.toString();
+		if (method === 'GET') {
+			return json({preferences: await getDynamicIslandPreferences(uid)});
+		}
+		if (method === 'PUT') {
+			const body = await readJson(request);
+			const updated = await saveDynamicIslandPreferences(uid, body);
+			return json({ok: true, preferences: updated});
+		}
+		if (method === 'DELETE') {
+			return json({ok: true, preferences: await resetDynamicIslandPreferences(uid)});
+		}
 	}
 
 	// ===== 3. USER-SUBMITTED MODERATION REPORTS =====

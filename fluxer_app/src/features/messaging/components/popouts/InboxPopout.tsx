@@ -5,12 +5,15 @@ import {
 	UnreadChannelsContent,
 } from '@app/features/app/components/floating/UnreadChannelsContent';
 import {MENTIONS_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import SyncNotificationsStore from '@app/features/app/state/SyncNotificationsStore';
+import Authentication from '@app/features/auth/state/Authentication';
 import * as InboxCommands from '@app/features/inbox/commands/InboxCommands';
 import Inbox, {type InboxTab} from '@app/features/inbox/state/Inbox';
 import styles from '@app/features/messaging/components/popouts/InboxPopout.module.css';
 import {OtherAccountsInboxSection} from '@app/features/messaging/components/popouts/inbox/OtherAccountsInboxSection';
 import {RecentMentionsContent} from '@app/features/messaging/components/popouts/RecentMentionsContent';
 import {SavedMessagesContent} from '@app/features/messaging/components/popouts/SavedMessagesContent';
+import {SyncInboxUpdatesContent} from '@app/features/messaging/components/popouts/SyncInboxUpdatesContent';
 import {AppStorageKey} from '@app/features/platform/state/AppStorageKeys';
 import ReadStates from '@app/features/read_state/state/ReadStates';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
@@ -26,11 +29,11 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {AtIcon, BellIcon, BookmarkSimpleIcon, CheckIcon} from '@phosphor-icons/react';
+import {AtIcon, BellIcon, BookmarkSimpleIcon, CheckIcon, ShieldCheckIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 const UNREAD_DESCRIPTOR = msg({
 	message: 'Unread',
@@ -122,6 +125,13 @@ export const InboxPopout = observer(({initialTab}: {initialTab?: InboxTab} = {})
 	});
 	const readStateVersion = ReadStates.version;
 	const settingsVersion = UserGuildSettings.version;
+	const userId = Authentication.isAuthenticated ? Authentication.currentUserId : null;
+	const syncUnreadCount = SyncNotificationsStore.unreadCount;
+	useEffect(() => {
+		if (userId) {
+			SyncNotificationsStore.startForUser(userId);
+		}
+	}, [userId]);
 	const markableUnreadChannels = useMemo(() => getMarkableUnreadChannels(), [readStateVersion, settingsVersion]);
 	const tabs: Array<TabConfig> = [
 		{
@@ -138,6 +148,11 @@ export const InboxPopout = observer(({initialTab}: {initialTab?: InboxTab} = {})
 			key: 'mentions',
 			label: i18n._(MENTIONS_DESCRIPTOR),
 			icon: <AtIcon weight="bold" className={styles.iconSmall} data-flx="messaging.inbox-popout.icon-small--3" />,
+		},
+		{
+			key: 'syncUpdates',
+			label: syncUnreadCount > 0 ? `SYNC Updates (${syncUnreadCount})` : 'SYNC Updates',
+			icon: <ShieldCheckIcon weight={syncUnreadCount > 0 ? 'fill' : 'regular'} className={styles.iconSmall} data-flx="messaging.inbox-popout.icon-sync-updates" />,
 		},
 	];
 	const normalizedActiveTab = tabs.some((tab) => tab.key === activeTab) ? activeTab : tabs[0].key;
@@ -241,6 +256,19 @@ export const InboxPopout = observer(({initialTab}: {initialTab?: InboxTab} = {})
 						onHeaderActionsChange={setHeaderActions}
 						data-flx="messaging.inbox-popout.recent-mentions-content"
 					/>
+				</div>
+			)}
+			{normalizedActiveTab === 'syncUpdates' && (
+				<div
+					id="inbox-panel-syncUpdates"
+					className={styles.tabContent}
+					role="tabpanel"
+					tabIndex={-1}
+					aria-labelledby="syncUpdates"
+					data-autofocus=""
+					data-flx="messaging.inbox-popout.inbox-panel-sync-updates"
+				>
+					<SyncInboxUpdatesContent />
 				</div>
 			)}
 		</div>

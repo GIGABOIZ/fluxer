@@ -67,6 +67,7 @@ class CloudUploadManager {
 	private readonly attachmentIndex: Map<number, CloudAttachment> = new Map();
 	private readonly textareaListeners: Map<string, Set<Listener>> = new Map();
 	private readonly messageUploadListeners: Map<string, Set<MessageUploadListener>> = new Map();
+	private readonly activeUploadsListeners: Set<Listener> = new Set();
 	constructor() {
 		interval(CloudUploadManager.CLEANUP_INTERVAL_MS).subscribe(() => {
 			this.cleanupStaleUploads();
@@ -104,6 +105,53 @@ class CloudUploadManager {
 			this.messageUploadTimestamps.delete(nonce);
 		}
 		subject.next(upload);
+		this.notifyActiveUploadsListeners();
+	}
+
+	private notifyActiveUploadsListeners(): void {
+		for (const listener of this.activeUploadsListeners) {
+			listener();
+		}
+	}
+
+	subscribeActiveUploads(listener: Listener): () => void {
+		this.activeUploadsListeners.add(listener);
+		return () => {
+			this.activeUploadsListeners.delete(listener);
+		};
+	}
+
+	getActiveUploadsSummary(): {count: number; filename: string; progress: number | null; stage: UploadStage} | null {
+		let count = 0;
+		let filename = '';
+		let progressSum = 0;
+		let progressCount = 0;
+		let stage: UploadStage = 'uploading';
+		for (const subject of this.messageUploadSubjects.values()) {
+			const upload = subject.value;
+			if (!upload) continue;
+			if (upload.stage !== 'queued' && upload.stage !== 'uploading' && upload.stage !== 'processing') continue;
+			count += 1;
+			if (!filename) {
+				filename = upload.attachments[0]?.filename || 'Attachment';
+				stage = upload.stage;
+			}
+			const pct =
+				typeof upload.sendingProgress === 'number' && Number.isFinite(upload.sendingProgress)
+					? upload.sendingProgress
+					: null;
+			if (pct !== null) {
+				progressSum += Math.max(0, Math.min(100, pct));
+				progressCount += 1;
+			}
+		}
+		if (count === 0) return null;
+		return {
+			count,
+			filename,
+			progress: progressCount > 0 ? Math.round(progressSum / progressCount) : null,
+			stage,
+		};
 	}
 
 	private updateMessageUpload(nonce: string, updater: (current: MessageUpload) => MessageUpload): void {

@@ -9,6 +9,7 @@ import ChatSettingsTab from '@app/features/user/components/modals/tabs/ChatSetti
 import ComponentGalleryTab from '@app/features/user/components/modals/tabs/component_gallery_tab';
 import CreditsTab from '@app/features/user/components/modals/tabs/CreditsTab';
 import DesktopSettingsTab from '@app/features/user/components/modals/tabs/DesktopSettingsTab';
+import {DynamicIslandTab} from '@app/features/user/components/modals/tabs/DynamicIslandTab';
 import EmbedDebuggerTab from '@app/features/user/components/modals/tabs/EmbedDebuggerTab';
 import GiftInventoryTab from '@app/features/user/components/modals/tabs/GiftInventoryTab';
 import KeybindsTab from '@app/features/user/components/modals/tabs/KeybindsTab';
@@ -45,6 +46,7 @@ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.Componen
 	voice_video: VoiceVideoTab,
 	keybinds: KeybindsTab,
 	notifications: NotificationsTab,
+	dynamic_island: DynamicIslandTab,
 	language: LanguageTab,
 	desktop_settings: DesktopSettingsTab,
 	advanced_settings: AdvancedSettingsTab,

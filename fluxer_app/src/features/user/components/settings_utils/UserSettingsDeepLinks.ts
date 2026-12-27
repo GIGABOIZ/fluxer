@@ -25,6 +25,7 @@ const USER_SETTINGS_TAB_TYPES = new Set<UserSettingsTabType>([
 	'devices',
 	'appearance',
 	'themes',
+	'dynamic_island',
 	'accessibility',
 	'chat_settings',
 	'voice_video',

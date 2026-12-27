@@ -560,10 +560,24 @@ function pushNotification(
 	notif: Omit<UserNotificationItem, 'id' | 'read' | 'createdAt'>,
 ): UserNotificationItem {
 	const list = (doc.notificationsByUser[userId] ??= []);
+	const nowMs = Date.now();
+	const dup = list.slice(0, 10).find((existing) => {
+		const age = nowMs - (Date.parse(existing.createdAt) || 0);
+		return (
+			age >= 0 &&
+			age < 5 * 60_000 &&
+			existing.type === notif.type &&
+			existing.title === notif.title &&
+			existing.body === notif.body &&
+			(existing.submissionId ?? null) === (notif.submissionId ?? null) &&
+			(existing.itemId ?? null) === (notif.itemId ?? null)
+		);
+	});
+	if (dup) return dup;
 	const item: UserNotificationItem = {
 		id: crypto.randomUUID(),
 		read: false,
-		createdAt: new Date().toISOString(),
+		createdAt: new Date(nowMs).toISOString(),
 		...notif,
 	};
 	list.unshift(item);
@@ -1274,6 +1288,13 @@ export async function recordAccountModeration(params: {
 				body: rec.reason,
 				actionUrl: 'sync://settings/account',
 			});
+		} else if (params.action === 'unrestrict' || params.action === 'restore') {
+			pushNotification(doc, params.targetUserId, {
+				type: 'system',
+				title: params.action === 'restore' ? 'Account Restored' : 'Account Restriction Lifted',
+				body: rec.reason,
+				actionUrl: 'sync://settings/account',
+			});
 		}
 		pushAudit(doc, {
 			actorUserId: params.actor.userId,
@@ -1878,10 +1899,232 @@ export async function recordAdminAuditEvent(params: {
 	});
 }
 
+// ===== DYNAMIC ISLAND SYNCED USER PREFERENCES =====
+
+export type DynamicIslandPositionPreset =
+	| 'top-center'
+	| 'top-left'
+	| 'top-right'
+	| 'bottom-center'
+	| 'bottom-left'
+	| 'bottom-right'
+	| 'custom';
+
+export interface DynamicIslandPreferences {
+	enabled: boolean;
+	positionPreset: DynamicIslandPositionPreset;
+	customX: number | null;
+	customY: number | null;
+	collapsedStyle: 'pill' | 'compact' | 'minimal';
+	animationIntensity: 'smooth' | 'subtle' | 'off';
+	autoCollapseSeconds: number;
+	tempDurationSeconds: number;
+	activities: {
+		calls: boolean;
+		incomingCalls: boolean;
+		uploads: boolean;
+		unreads: boolean;
+		adminUpdates: boolean;
+	};
+	adminCategories: {
+		community: boolean;
+		gift: boolean;
+		warning: boolean;
+		security: boolean;
+		system: boolean;
+	};
+	updatedAt: string;
+}
+
+const USER_PREFS_TABLE = 'sync_user_preferences';
+const VALID_POSITION_PRESETS = new Set<DynamicIslandPositionPreset>([
+	'top-center',
+	'top-left',
+	'top-right',
+	'bottom-center',
+	'bottom-left',
+	'bottom-right',
+	'custom',
+]);
+
+interface UserPreferencesDoc {
+	version: 1;
+	dynamicIslandByUser: Record<string, DynamicIslandPreferences>;
+}
+
+export function defaultDynamicIslandPreferences(): DynamicIslandPreferences {
+	return {
+		enabled: true,
+		positionPreset: 'top-center',
+		customX: null,
+		customY: null,
+		collapsedStyle: 'pill',
+		animationIntensity: 'smooth',
+		autoCollapseSeconds: 6,
+		tempDurationSeconds: 6,
+		activities: {
+			calls: true,
+			incomingCalls: true,
+			uploads: true,
+			unreads: true,
+			adminUpdates: true,
+		},
+		adminCategories: {
+			community: true,
+			gift: true,
+			warning: true,
+			security: true,
+			system: true,
+		},
+		updatedAt: new Date(0).toISOString(),
+	};
+}
+
+function sanitizeUnitCoord(v: unknown): number | null {
+	if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+	return Math.max(0.02, Math.min(0.98, Math.round(v * 1000) / 1000));
+}
+
+export function sanitizeDynamicIslandPatch(
+	base: DynamicIslandPreferences,
+	raw: Record<string, unknown>,
+): DynamicIslandPreferences {
+	const next: DynamicIslandPreferences = {
+		...base,
+		activities: {...base.activities},
+		adminCategories: {...base.adminCategories},
+		updatedAt: new Date().toISOString(),
+	};
+	if (typeof raw.enabled === 'boolean') next.enabled = raw.enabled;
+	if (typeof raw.positionPreset === 'string' && VALID_POSITION_PRESETS.has(raw.positionPreset as DynamicIslandPositionPreset)) {
+		next.positionPreset = raw.positionPreset as DynamicIslandPositionPreset;
+		if (next.positionPreset !== 'custom') {
+			next.customX = null;
+			next.customY = null;
+		}
+	}
+	if (raw.customX === null) next.customX = null;
+	else if (raw.customX !== undefined) next.customX = sanitizeUnitCoord(raw.customX);
+	if (raw.customY === null) next.customY = null;
+	else if (raw.customY !== undefined) next.customY = sanitizeUnitCoord(raw.customY);
+	if (raw.collapsedStyle === 'pill' || raw.collapsedStyle === 'compact' || raw.collapsedStyle === 'minimal') {
+		next.collapsedStyle = raw.collapsedStyle;
+	}
+	if (raw.animationIntensity === 'smooth' || raw.animationIntensity === 'subtle' || raw.animationIntensity === 'off') {
+		next.animationIntensity = raw.animationIntensity;
+	}
+	if (typeof raw.autoCollapseSeconds === 'number' && Number.isFinite(raw.autoCollapseSeconds)) {
+		const n = Math.round(raw.autoCollapseSeconds);
+		next.autoCollapseSeconds = n <= 0 ? 0 : Math.min(30, Math.max(3, n));
+	}
+	if (typeof raw.tempDurationSeconds === 'number' && Number.isFinite(raw.tempDurationSeconds)) {
+		next.tempDurationSeconds = Math.min(20, Math.max(3, Math.round(raw.tempDurationSeconds)));
+	}
+	if (raw.activities && typeof raw.activities === 'object') {
+		const a = raw.activities as Record<string, unknown>;
+		if (typeof a.calls === 'boolean') next.activities.calls = a.calls;
+		if (typeof a.incomingCalls === 'boolean') next.activities.incomingCalls = a.incomingCalls;
+		if (typeof a.uploads === 'boolean') next.activities.uploads = a.uploads;
+		if (typeof a.unreads === 'boolean') next.activities.unreads = a.unreads;
+		if (typeof a.adminUpdates === 'boolean') next.activities.adminUpdates = a.adminUpdates;
+	}
+	if (raw.adminCategories && typeof raw.adminCategories === 'object') {
+		const c = raw.adminCategories as Record<string, unknown>;
+		if (typeof c.community === 'boolean') next.adminCategories.community = c.community;
+		if (typeof c.gift === 'boolean') next.adminCategories.gift = c.gift;
+		if (typeof c.warning === 'boolean') next.adminCategories.warning = c.warning;
+		if (typeof c.security === 'boolean') next.adminCategories.security = c.security;
+		if (typeof c.system === 'boolean') next.adminCategories.system = c.system;
+	}
+	return next;
+}
+
+function emptyUserPrefsDoc(): UserPreferencesDoc {
+	return {version: 1, dynamicIslandByUser: {}};
+}
+
+function parseUserPrefsDoc(rawJson: string | null): UserPreferencesDoc {
+	if (!rawJson) return emptyUserPrefsDoc();
+	try {
+		const p = JSON.parse(rawJson) as Partial<UserPreferencesDoc>;
+		return {
+			version: 1,
+			dynamicIslandByUser:
+				p.dynamicIslandByUser && typeof p.dynamicIslandByUser === 'object' ? p.dynamicIslandByUser : {},
+		};
+	} catch (err) {
+		Logger.warn({err}, '[SYNC Platform] Failed to parse sync_user_preferences; resetting');
+		return emptyUserPrefsDoc();
+	}
+}
+
+const memUserPrefs = {doc: emptyUserPrefsDoc(), etag: 'mem-0'};
+
+export const firebaseUserPrefsAdapter: PlatformStoreAdapter<UserPreferencesDoc> = {
+	async read() {
+		if (!isFirebaseConfigured()) {
+			return {doc: structuredClone(memUserPrefs.doc), etag: memUserPrefs.etag};
+		}
+		const res = await getFirebaseTable(USER_PREFS_TABLE);
+		return {doc: parseUserPrefsDoc(res.rawJson), etag: res.etag};
+	},
+	async write(doc, etag) {
+		if (!isFirebaseConfigured()) {
+			if (etag !== null && etag !== memUserPrefs.etag) {
+				throw new FirebaseCasConflictError('In-memory CAS conflict');
+			}
+			memUserPrefs.doc = structuredClone(doc);
+			memUserPrefs.etag = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+			return {etag: memUserPrefs.etag};
+		}
+		return putFirebaseTable(USER_PREFS_TABLE, JSON.stringify(doc), etag);
+	},
+};
+
+export async function getDynamicIslandPreferences(
+	userId: string,
+	adapter: PlatformStoreAdapter<UserPreferencesDoc> = firebaseUserPrefsAdapter,
+): Promise<DynamicIslandPreferences> {
+	const {doc} = await adapter.read();
+	const stored = doc.dynamicIslandByUser[userId];
+	if (!stored) return defaultDynamicIslandPreferences();
+	return sanitizeDynamicIslandPatch(defaultDynamicIslandPreferences(), stored as unknown as Record<string, unknown>);
+}
+
+export async function saveDynamicIslandPreferences(
+	userId: string,
+	patch: Record<string, unknown>,
+	adapter: PlatformStoreAdapter<UserPreferencesDoc> = firebaseUserPrefsAdapter,
+): Promise<DynamicIslandPreferences> {
+	return mutateTable('user-prefs', adapter, (doc) => {
+		const current = doc.dynamicIslandByUser[userId]
+			? sanitizeDynamicIslandPatch(
+					defaultDynamicIslandPreferences(),
+					doc.dynamicIslandByUser[userId] as unknown as Record<string, unknown>,
+				)
+			: defaultDynamicIslandPreferences();
+		const updated = sanitizeDynamicIslandPatch(current, patch);
+		doc.dynamicIslandByUser[userId] = updated;
+		return updated;
+	});
+}
+
+export async function resetDynamicIslandPreferences(
+	userId: string,
+	adapter: PlatformStoreAdapter<UserPreferencesDoc> = firebaseUserPrefsAdapter,
+): Promise<DynamicIslandPreferences> {
+	return mutateTable('user-prefs', adapter, (doc) => {
+		delete doc.dynamicIslandByUser[userId];
+		return defaultDynamicIslandPreferences();
+	});
+}
+
 export function resetPlatformTestState(): void {
 	memSubmissions.doc = emptySubmissionsDoc();
 	memSubmissions.etag = 'mem-0';
 	memGovernance.doc = emptyGovernanceDoc();
 	memGovernance.etag = 'mem-0';
+	memUserPrefs.doc = emptyUserPrefsDoc();
+	memUserPrefs.etag = 'mem-0';
 	rateBuckets.clear();
 }

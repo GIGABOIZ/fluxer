@@ -8,6 +8,7 @@ import {
 	fileSyncReport,
 	getAccountModerationState,
 	getBadgeHistory,
+	getDynamicIslandPreferences,
 	getGovernanceSnapshot,
 	getGuildSubmissionStatus,
 	getRealGiftCatalog,
@@ -23,10 +24,12 @@ import {
 	pushUserSecurityNotification,
 	recordAccountModeration,
 	removeBadgeFromUser,
+	resetDynamicIslandPreferences,
 	resetPlatformTestState,
 	resolveStaffRole,
 	reviewCommunitySubmission,
 	revokeAdminToken,
+	saveDynamicIslandPreferences,
 	setStaffRoleAssignment,
 	submitCommunityServer,
 	updateSyncReportCase,
@@ -586,5 +589,74 @@ describe('SessionClientIdentity - Device & Browser Parsing', () => {
 		const empty = resolveSessionClientInfo({userAgent: null, reportedOs: null, productName: 'SYNC'});
 		expect(empty.deviceModel).toBeNull();
 		expect(empty.browser).toBeNull();
+	});
+});
+
+describe('SyncPlatformService - Dynamic Island Preferences & Notification Dedupe', () => {
+	beforeEach(() => {
+		resetPlatformTestState();
+	});
+
+	it('saves, clamps, merges, and resets synced Dynamic Island preferences per user', async () => {
+		const initial = await getDynamicIslandPreferences('u1');
+		expect(initial.enabled).toBe(true);
+		expect(initial.positionPreset).toBe('top-center');
+
+		const updated = await saveDynamicIslandPreferences('u1', {
+			positionPreset: 'custom',
+			customX: 1.5, // clamped to 0.98
+			customY: -0.2, // clamped to 0.02
+			collapsedStyle: 'compact',
+			animationIntensity: 'subtle',
+			autoCollapseSeconds: 45, // clamped to 30
+			tempDurationSeconds: 1, // clamped to 3
+			activities: {unreads: false},
+			adminCategories: {warning: false},
+		});
+		expect(updated.customX).toBe(0.98);
+		expect(updated.customY).toBe(0.02);
+		expect(updated.collapsedStyle).toBe('compact');
+		expect(updated.animationIntensity).toBe('subtle');
+		expect(updated.autoCollapseSeconds).toBe(30);
+		expect(updated.tempDurationSeconds).toBe(3);
+		expect(updated.activities.unreads).toBe(false);
+		expect(updated.activities.calls).toBe(true);
+		expect(updated.adminCategories.warning).toBe(false);
+		expect(updated.adminCategories.gift).toBe(true);
+
+		// Isolated per user
+		const otherUser = await getDynamicIslandPreferences('u2');
+		expect(otherUser.collapsedStyle).toBe('pill');
+		expect(otherUser.activities.unreads).toBe(true);
+
+		// Reset restores defaults
+		const reset = await resetDynamicIslandPreferences('u1');
+		expect(reset.positionPreset).toBe('top-center');
+		expect(reset.customX).toBeNull();
+		expect(reset.activities.unreads).toBe(true);
+	});
+
+	it('suppresses duplicate notifications within 5 minutes and notifies on unrestrict/restore', async () => {
+		await pushUserSecurityNotification({
+			userId: 'u55',
+			title: 'New sign-in to your SYNC account',
+			body: 'Windows PC · Chrome 131',
+		});
+		await pushUserSecurityNotification({
+			userId: 'u55',
+			title: 'New sign-in to your SYNC account',
+			body: 'Windows PC · Chrome 131',
+		});
+		expect((await getUserNotifications('u55')).length).toBe(1);
+
+		await recordAccountModeration({
+			actor: {userId: '1', username: 'gigaboiz', role: 'owner', ipHash: null},
+			targetUserId: 'u55',
+			targetUsername: 'alice',
+			action: 'restore',
+			reason: 'Appeal approved',
+		});
+		const after = await getUserNotifications('u55');
+		expect(after.some((n) => n.title === 'Account Restored')).toBe(true);
 	});
 });

@@ -271,6 +271,12 @@ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
 		icon: BellIcon,
 	},
 	{
+		type: 'dynamic_island',
+		category: 'app_settings',
+		label: () => 'Dynamic Island',
+		icon: SparkleIcon,
+	},
+	{
 		type: 'chat_settings',
 		category: 'app_settings',
 		label: MESSAGES_AND_MEDIA_DESCRIPTOR,
