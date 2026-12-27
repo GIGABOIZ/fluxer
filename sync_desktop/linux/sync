@@ -1,0 +1,41 @@
+#!/usr/bin/env sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SYNC Desktop CLI launcher for Linux (supports --help, --version, --minimized, --open, --url, --clear-cache, --reset-zoom, --devtools)
+
+set -eu
+
+resolve_bin() {
+	if [ -x "/opt/SYNC/sync-desktop" ]; then
+		printf '%s\n' "/opt/SYNC/sync-desktop"
+		return 0
+	fi
+	if [ -x "/usr/lib/sync-desktop/sync-desktop" ]; then
+		printf '%s\n' "/usr/lib/sync-desktop/sync-desktop"
+		return 0
+	fi
+	SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+	if [ -x "$SCRIPT_DIR/../../sync-desktop" ]; then
+		printf '%s\n' "$SCRIPT_DIR/../../sync-desktop"
+		return 0
+	fi
+	if command -v sync-desktop >/dev/null 2>&1; then
+		command -v sync-desktop
+		return 0
+	fi
+	return 1
+}
+
+if ! BIN=$(resolve_bin); then
+	echo "SYNC Desktop binary not found. Install the .deb or add sync-desktop to PATH." >&2
+	exit 1
+fi
+
+for arg in "$@"; do
+	case "$arg" in
+		-h|--help|-v|--version)
+			exec "$BIN" "$@"
+			;;
+	esac
+done
+
+exec "$BIN" --no-sandbox "$@"

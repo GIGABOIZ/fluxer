@@ -188,6 +188,7 @@ const ResetPasswordPageContent = observer(function ResetPasswordPageContent({
 					autoComplete="new-password"
 					required
 					label={i18n._(NEW_PASSWORD_DESCRIPTOR)}
+					placeholder="Enter your new password"
 					value={form.getValue('password')}
 					onChange={(value) => form.setValue('password', value)}
 					error={form.getError('password') || fieldErrors?.get('password')}
@@ -200,6 +201,7 @@ const ResetPasswordPageContent = observer(function ResetPasswordPageContent({
 					autoComplete="new-password"
 					required
 					label={i18n._(CONFIRM_NEW_PASSWORD_DESCRIPTOR)}
+					placeholder="Re-enter your new password"
 					value={form.getValue('confirmPassword')}
 					onChange={(value) => form.setValue('confirmPassword', value)}
 					error={form.getError('confirmPassword')}

@@ -15,6 +15,8 @@ import {
 import {
 	shouldDeleteWorkerCache,
 	WORKER_CACHE_PREFIX,
+	WORKER_IMMUTABLE_CACHE_PREFIX,
+	WORKER_MEDIA_CACHE_PREFIX,
 	WORKER_NAVIGATION_CACHE_PREFIX,
 } from '@app/features/platform/service_worker/WorkerCacheCleanup';
 import {getWorkerFetchRoute} from '@app/features/platform/service_worker/WorkerFetchRouting';
@@ -52,7 +54,10 @@ const SERVICE_WORKER_VERSION = typeof __FLUXER_SW_VERSION__ === 'string' ? __FLU
 const PRECACHE_MANIFEST = typeof __FLUXER_PRECACHE_MANIFEST__ === 'undefined' ? [] : __FLUXER_PRECACHE_MANIFEST__;
 const PRECACHE_CACHE = `${WORKER_CACHE_PREFIX}-precache-${SERVICE_WORKER_VERSION}`;
 const NAVIGATION_CACHE = `${WORKER_NAVIGATION_CACHE_PREFIX}${SERVICE_WORKER_VERSION}`;
-const EXPECTED_CACHES = new Set([PRECACHE_CACHE, NAVIGATION_CACHE]);
+const IMMUTABLE_CACHE = `${WORKER_IMMUTABLE_CACHE_PREFIX}${SERVICE_WORKER_VERSION}`;
+const MEDIA_CACHE = `${WORKER_MEDIA_CACHE_PREFIX}v1`;
+const EXPECTED_CACHES = new Set([PRECACHE_CACHE, NAVIGATION_CACHE, IMMUTABLE_CACHE, MEDIA_CACHE]);
+const MAX_MEDIA_CACHE_ENTRIES = 250;
 const NAVIGATION_NETWORK_TIMEOUT_MS = 4500;
 const serviceWorkerCaches = self.caches;
 const isNativeDesktopUserAgent = (userAgent: string): boolean => /\bElectron\/\d+(?:\.\d+)*/.test(userAgent);
@@ -118,6 +123,62 @@ const cleanupOldCaches = async (): Promise<void> => {
 		}),
 	);
 };
+const pruneCacheEntries = async (cacheName: string, maxEntries: number): Promise<void> => {
+	try {
+		if (!serviceWorkerCaches) return;
+		const cache = await serviceWorkerCaches.open(cacheName);
+		const keys = await cache.keys();
+		if (keys.length <= maxEntries) return;
+		const toDelete = keys.slice(0, keys.length - maxEntries);
+		await Promise.all(toDelete.map((req) => cache.delete(req)));
+	} catch {
+		// Best-effort cache pruning
+	}
+};
+
+const fetchCacheFirst = async (cacheName: string, request: Request): Promise<Response> => {
+	try {
+		const cache = await serviceWorkerCaches?.open(cacheName);
+		const cached = await cache?.match(request);
+		if (cached) {
+			return cached;
+		}
+		const response = await fetch(request);
+		if (isCacheableResponse(response) || response.type === 'opaque') {
+			void cache?.put(request, response.clone()).catch(() => {});
+		}
+		return response;
+	} catch (error) {
+		const fallback = await serviceWorkerCaches?.match(request);
+		if (fallback) return fallback;
+		throw error;
+	}
+};
+
+const fetchStaleWhileRevalidate = async (
+	cacheName: string,
+	request: Request,
+	maxEntries: number,
+): Promise<Response> => {
+	const cache = await serviceWorkerCaches?.open(cacheName).catch(() => undefined);
+	const cached = await cache?.match(request).catch(() => undefined);
+	const networkPromise = fetch(request)
+		.then((response) => {
+			if (cache && (isCacheableResponse(response) || response.type === 'opaque')) {
+				void cache
+					.put(request, response.clone())
+					.then(() => pruneCacheEntries(cacheName, maxEntries))
+					.catch(() => {});
+			}
+			return response;
+		})
+		.catch((err) => {
+			if (cached) return cached;
+			throw err;
+		});
+	return cached ?? networkPromise;
+};
+
 const fetchNetworkFirst = async (request: Request): Promise<Response> => {
 	try {
 		const response = await fetch(request);
@@ -178,6 +239,14 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	}
 	if (route === 'metadata') {
 		event.respondWith(fetchNetworkFirst(request));
+		return;
+	}
+	if (route === 'immutable') {
+		event.respondWith(fetchCacheFirst(IMMUTABLE_CACHE, request));
+		return;
+	}
+	if (route === 'media') {
+		event.respondWith(fetchStaleWhileRevalidate(MEDIA_CACHE, request, MAX_MEDIA_CACHE_ENTRIES));
 	}
 });
 

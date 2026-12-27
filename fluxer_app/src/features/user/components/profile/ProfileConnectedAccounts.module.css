@@ -9,9 +9,10 @@
 }
 
 .heading {
-	font-size: 0.65rem;
-	font-weight: 800;
-	letter-spacing: 0.08em;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
 	text-transform: uppercase;
 	color: var(--text-tertiary);
 	margin: 0;
@@ -41,8 +42,8 @@
 }
 
 .chip:hover {
-	border-color: rgba(255, 230, 0, 0.55);
-	background: rgba(255, 230, 0, 0.08);
+	border-color: var(--sync-amber-ring, rgba(243, 179, 29, 0.5));
+	background: var(--sync-amber-soft, rgba(243, 179, 29, 0.1));
 	transform: translateY(-1px);
 }
 
@@ -84,7 +85,7 @@
 }
 
 .card:hover {
-	border-color: rgba(255, 230, 0, 0.55);
+	border-color: var(--sync-amber-ring, rgba(243, 179, 29, 0.5));
 	transform: translateY(-1px);
 }
 

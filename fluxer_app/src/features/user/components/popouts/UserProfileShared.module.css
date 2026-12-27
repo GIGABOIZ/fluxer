@@ -3,9 +3,58 @@
 .bioContainer {
 	display: flex;
 	flex-direction: column;
-	gap: 0.5rem;
-	padding-block: 0.125rem;
-	margin-block: -0.125rem;
+	gap: 0.42rem;
+	width: 100%;
+	min-width: 0;
+}
+
+.bioHeading {
+	margin: 0;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+
+.bioContentBox {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	padding: 0.7rem 0.8rem;
+	border-radius: 0.625rem;
+	background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 70%, transparent);
+	min-width: 0;
+}
+
+.bioText {
+	font-size: 0.85rem;
+	line-height: 1.55;
+	color: var(--text-secondary);
+	min-width: 0;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.bioText p:last-child {
+	margin-bottom: 0;
+}
+
+.bioEmptyBox {
+	padding: 0.65rem 0.8rem;
+	border-radius: 0.625rem;
+	border: 1px dashed color-mix(in srgb, var(--background-modifier-accent) 95%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 45%, transparent);
+}
+
+.bioEmptyText {
+	display: block;
+	font-size: 0.8rem;
+	line-height: 1.45;
+	font-style: italic;
+	color: var(--text-tertiary);
 }
 
 .bioClamped {
@@ -15,15 +64,18 @@
 	line-clamp: 5;
 	overflow: hidden;
 	mask-image: linear-gradient(#000, #000);
-	padding-block-start: 0.125rem;
-	margin-block-start: -0.125rem;
 }
 
 .viewFullButton {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
 	text-align: start;
 	color: var(--text-link);
 	font-size: 0.75rem;
-	line-height: 1rem;
+	font-weight: 600;
+	line-height: 1.2;
 	cursor: pointer;
 }
 
@@ -31,31 +83,36 @@
 	.viewFullButton:hover {
 	color: var(--text-link);
 	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 
 .membershipContainer {
 	display: flex;
 	flex-direction: column;
-	gap: 0.25rem;
+	gap: 0.32rem;
+	min-width: 0;
 }
 
 .membershipTitle {
-	font-weight: 600;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-primary);
+	font-weight: 700;
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
 }
 
 .membershipDates {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.5rem;
+	gap: 0.5rem 0.75rem;
 }
 
 .membershipDate {
 	display: flex;
 	align-items: center;
-	gap: 0.25rem;
+	gap: 0.35rem;
 }
 
 .membershipIcon {
@@ -64,40 +121,44 @@
 }
 
 .membershipDateText {
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-chat);
+	font-size: 0.84rem;
+	line-height: 1.35;
+	color: var(--text-secondary);
 }
 
 .timeZoneContainer {
 	display: flex;
 	flex-direction: column;
-	gap: 0.125rem;
+	gap: 0.22rem;
+	min-width: 0;
 }
 
 .timeZoneTitle {
-	font-weight: 600;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-primary);
+	font-weight: 700;
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
 }
 
 .timeZoneTime {
-	color: var(--text-chat);
-	font-size: 0.875rem;
-	line-height: 1.25rem;
+	color: var(--text-secondary);
+	font-size: 0.84rem;
+	font-weight: 500;
+	line-height: 1.35;
 }
 
 .timeZoneDifference {
 	color: var(--text-tertiary);
 	font-size: 0.75rem;
-	line-height: 1rem;
+	line-height: 1.3;
 }
 
 .rolesContainer {
 	display: flex;
 	flex-direction: column;
-	gap: 0.25rem;
+	gap: 0.35rem;
 }
 
 .rolesHeader {
@@ -107,10 +168,12 @@
 }
 
 .rolesTitle {
-	font-weight: 600;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-primary);
+	font-weight: 700;
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
 }
 
 .rolesEmpty {
@@ -149,10 +212,12 @@
 }
 
 .connectionsTitle {
-	font-weight: 600;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-	color: var(--text-primary);
+	font-weight: 700;
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
 }
 
 .connectionsCompactWrapper {

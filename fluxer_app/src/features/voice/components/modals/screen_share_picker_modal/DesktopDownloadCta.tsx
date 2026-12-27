@@ -4,6 +4,7 @@ import {DESKTOP_DOWNLOAD_URL} from '@app/features/app/config/I18nDisplayConstant
 import {Button} from '@app/features/ui/button/Button';
 import {openExternalUrl} from '@app/features/ui/utils/NativeUtils';
 import styles from '@app/features/voice/components/modals/ScreenSharePickerModal.module.css';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {AppleLogoIcon, LinuxLogoIcon, WindowsLogoIcon} from '@phosphor-icons/react';
@@ -23,6 +24,9 @@ const GET_THE_DESKTOP_APP_DESCRIPTOR = msg({
 });
 export const DesktopDownloadCta: React.FC = () => {
 	const {i18n} = useLingui();
+	if (isRunningInSyncNativeOrInstalledApp()) {
+		return null;
+	}
 	return (
 		<div className={styles.downloadCta} data-flx="voice.screen-share-picker-modal.download-cta">
 			<div className={styles.downloadCopy} data-flx="voice.screen-share-picker-modal.download-copy">

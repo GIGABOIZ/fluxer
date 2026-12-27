@@ -101,111 +101,155 @@ export const UserProfileBio: React.FC<{
 	profile: Profile;
 	profileData?: Readonly<UserProfile> | null;
 	onShowMore?: () => void;
-}> = observer(({profile, profileData, onShowMore}) => {
-	const {i18n} = useLingui();
-	const resolvedProfile = profileData ?? profile?.getEffectiveProfile() ?? null;
-	const bioContent = resolvedProfile?.bio ?? '';
-	const shouldTruncate = !!onShowMore;
-	const bioRef = useRef<HTMLDivElement | null>(null);
-	const [isBioTruncated, setIsBioTruncated] = useState(false);
-	const checkBioTruncation = useCallback(() => {
-		if (!shouldTruncate || !bioContent) {
-			setIsBioTruncated(false);
-			return;
-		}
-		const bioElement = bioRef.current;
-		if (!bioElement) {
-			setIsBioTruncated(false);
-			return;
-		}
-		const isOverflowingHeight = bioElement.scrollHeight - bioElement.clientHeight > 1;
-		const isOverflowingWidth = bioElement.scrollWidth - bioElement.clientWidth > 1;
-		setIsBioTruncated(isOverflowingHeight || isOverflowingWidth);
-	}, [bioContent, shouldTruncate]);
-	useLayoutEffect(() => {
-		checkBioTruncation();
-	}, [checkBioTruncation]);
-	useEffect(() => {
-		if (!shouldTruncate || !bioContent) {
-			return;
-		}
-		const bioElement = bioRef.current;
-		if (!bioElement || typeof ResizeObserver === 'undefined') {
-			return;
-		}
-		let frameId: number | null = null;
-		const scheduleCheck = () => {
-			if (frameId != null) {
+	showHeading?: boolean;
+	showEmptyState?: boolean;
+	emptyText?: React.ReactNode;
+	className?: string;
+}> = observer(
+	({
+		profile,
+		profileData,
+		onShowMore,
+		showHeading = true,
+		showEmptyState = false,
+		emptyText,
+		className,
+	}) => {
+		const {i18n} = useLingui();
+		const resolvedProfile = profileData ?? profile?.getEffectiveProfile() ?? null;
+		const rawBioContent = resolvedProfile?.bio ?? '';
+		const bioContent = rawBioContent.trim();
+		const shouldTruncate = !!onShowMore;
+		const bioRef = useRef<HTMLDivElement | null>(null);
+		const [isBioTruncated, setIsBioTruncated] = useState(false);
+		const checkBioTruncation = useCallback(() => {
+			if (!shouldTruncate || !bioContent) {
+				setIsBioTruncated(false);
 				return;
 			}
-			frameId = requestAnimationFrame(() => {
-				frameId = null;
-				checkBioTruncation();
-			});
-		};
-		const resizeObserver = new ResizeObserver(scheduleCheck);
-		resizeObserver.observe(bioElement);
-		return () => {
-			if (frameId != null) {
-				cancelAnimationFrame(frameId);
+			const bioElement = bioRef.current;
+			if (!bioElement) {
+				setIsBioTruncated(false);
+				return;
 			}
-			resizeObserver.disconnect();
-		};
-	}, [bioContent, checkBioTruncation, shouldTruncate]);
-	if (!bioContent) {
-		return null;
-	}
-	return (
-		<section
-			className={styles.bioContainer}
-			aria-label={i18n._(ABOUT_ME_DESCRIPTOR)}
-			data-flx="user.user-profile-shared.user-profile-bio.bio-container"
-		>
-			<div
-				ref={bioRef}
-				className={clsx(markupStyles.markup, markupStyles.bio, markupStyles.mutedSpoilerContext, {
-					[styles.bioClamped]: shouldTruncate,
-				})}
-				data-flx="user.user-profile-shared.user-profile-bio.bio-clamped"
+			const isOverflowingHeight = bioElement.scrollHeight - bioElement.clientHeight > 1;
+			const isOverflowingWidth = bioElement.scrollWidth - bioElement.clientWidth > 1;
+			setIsBioTruncated(isOverflowingHeight || isOverflowingWidth);
+		}, [bioContent, shouldTruncate]);
+		useLayoutEffect(() => {
+			checkBioTruncation();
+		}, [checkBioTruncation]);
+		useEffect(() => {
+			if (!shouldTruncate || !bioContent) {
+				return;
+			}
+			const bioElement = bioRef.current;
+			if (!bioElement || typeof ResizeObserver === 'undefined') {
+				return;
+			}
+			let frameId: number | null = null;
+			const scheduleCheck = () => {
+				if (frameId != null) {
+					return;
+				}
+				frameId = requestAnimationFrame(() => {
+					frameId = null;
+					checkBioTruncation();
+				});
+			};
+			const resizeObserver = new ResizeObserver(scheduleCheck);
+			resizeObserver.observe(bioElement);
+			return () => {
+				if (frameId != null) {
+					cancelAnimationFrame(frameId);
+				}
+				resizeObserver.disconnect();
+			};
+		}, [bioContent, checkBioTruncation, shouldTruncate]);
+		if (!bioContent && !showEmptyState) {
+			return null;
+		}
+		return (
+			<section
+				className={clsx(styles.bioContainer, className)}
+				aria-label={i18n._(ABOUT_ME_DESCRIPTOR)}
+				data-flx="user.user-profile-shared.user-profile-bio.bio-container"
 			>
-				<SafeMarkdown
-					content={bioContent}
-					options={{
-						context: MarkdownContext.RESTRICTED_USER_BIO,
-						guildId: profile?.guildId ?? undefined,
-						disableEmojiInfoCard: true,
-					}}
-					data-flx="user.user-profile-shared.user-profile-bio.safe-markdown"
-				/>
-			</div>
-			{shouldTruncate && isBioTruncated && (
-				<FocusRing offset={-2} data-flx="user.user-profile-shared.user-profile-bio.focus-ring">
-					<button
-						type="button"
-						onClick={onShowMore}
-						className={styles.viewFullButton}
-						data-flx="user.user-profile-shared.user-profile-bio.view-full-button.show-more"
-					>
-						<Trans>View full profile</Trans>
-					</button>
-				</FocusRing>
-			)}
-		</section>
-	);
-});
+				{showHeading && (
+					<h4 className={styles.bioHeading} data-flx="user.user-profile-shared.user-profile-bio.bio-heading">
+						<Trans>Bio</Trans>
+					</h4>
+				)}
+				{bioContent ? (
+					<div className={styles.bioContentBox}>
+						<div
+							ref={bioRef}
+							className={clsx(markupStyles.markup, markupStyles.bio, markupStyles.mutedSpoilerContext, styles.bioText, {
+								[styles.bioClamped]: shouldTruncate,
+							})}
+							data-flx="user.user-profile-shared.user-profile-bio.bio-clamped"
+						>
+							<SafeMarkdown
+								content={rawBioContent}
+								options={{
+									context: MarkdownContext.RESTRICTED_USER_BIO,
+									guildId: profile?.guildId ?? undefined,
+									disableEmojiInfoCard: true,
+								}}
+								data-flx="user.user-profile-shared.user-profile-bio.safe-markdown"
+							/>
+						</div>
+						{shouldTruncate && isBioTruncated && (
+							<FocusRing offset={-2} data-flx="user.user-profile-shared.user-profile-bio.focus-ring">
+								<button
+									type="button"
+									onClick={onShowMore}
+									className={styles.viewFullButton}
+									data-flx="user.user-profile-shared.user-profile-bio.view-full-button.show-more"
+								>
+									<Trans>View full profile</Trans>
+								</button>
+							</FocusRing>
+						)}
+					</div>
+				) : (
+					<div className={styles.bioEmptyBox} data-flx="user.user-profile-shared.user-profile-bio.bio-empty">
+						<span className={styles.bioEmptyText}>{emptyText ?? <Trans>No bio added yet.</Trans>}</span>
+					</div>
+				)}
+			</section>
+		);
+	},
+);
 
 interface UserProfilePreviewBioProps {
 	profile: Profile;
 	profileData?: Readonly<UserProfile> | null;
 	onShowMore: () => void;
+	showHeading?: boolean;
+	showEmptyState?: boolean;
+	emptyText?: React.ReactNode;
+	className?: string;
 }
 
-export const UserProfilePreviewBio: React.FC<UserProfilePreviewBioProps> = ({profile, profileData, onShowMore}) => {
+export const UserProfilePreviewBio: React.FC<UserProfilePreviewBioProps> = ({
+	profile,
+	profileData,
+	onShowMore,
+	showHeading = true,
+	showEmptyState = false,
+	emptyText,
+	className,
+}) => {
 	return (
 		<UserProfileBio
 			profile={profile}
 			profileData={profileData}
 			onShowMore={onShowMore}
+			showHeading={showHeading}
+			showEmptyState={showEmptyState}
+			emptyText={emptyText}
+			className={className}
 			data-flx="user.user-profile-shared.user-profile-preview-bio.user-profile-bio"
 		/>
 	);

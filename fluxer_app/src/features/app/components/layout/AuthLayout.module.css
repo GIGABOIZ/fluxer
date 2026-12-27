@@ -364,7 +364,7 @@
    ========================================================================== */
 
 :global(html.auth-page) [data-flx='auth.flow.auth-login-core.auth-login-method-picker.button.email'],
-:global(html.auth-page) form button[type='submit'] {
+:global(html.auth-page) form button[type='submit']:not([data-sync-modal='dark'] *) {
 	min-height: 3rem !important;
 	background: #a8ff00 !important;
 	background-image: none !important;
@@ -382,14 +382,14 @@
 }
 
 :global(html.auth-page) [data-flx='auth.flow.auth-login-core.auth-login-method-picker.button.email']:hover:not(:disabled),
-:global(html.auth-page) form button[type='submit']:hover:not(:disabled) {
+:global(html.auth-page) form button[type='submit']:not([data-sync-modal='dark'] *):hover:not(:disabled) {
 	background: #ffe600 !important;
 	transform: translate(-2px, -2px) !important;
 	box-shadow: 6px 6px 0 #000000 !important;
 }
 
 :global(html.auth-page) [data-flx='auth.flow.auth-login-core.auth-login-method-picker.button.email']:active:not(:disabled),
-:global(html.auth-page) form button[type='submit']:active:not(:disabled) {
+:global(html.auth-page) form button[type='submit']:not([data-sync-modal='dark'] *):active:not(:disabled) {
 	transform: translate(2px, 2px) !important;
 	box-shadow: 1px 1px 0 #000000 !important;
 }
@@ -449,14 +449,17 @@
 	box-shadow: 1px 1px 0 #000000 !important;
 }
 
-:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']),
-:global(html.auth-page) select,
-:global(html.auth-page) textarea {
+:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([data-sync-modal='dark'] *),
+:global(html.auth-page) select:not([data-sync-modal='dark'] *),
+:global(html.auth-page) textarea:not([data-sync-modal='dark'] *) {
 	appearance: none !important;
 	-webkit-appearance: none !important;
 	box-sizing: border-box !important;
 	background: #ffffff !important;
 	color: #000000 !important;
+	-webkit-text-fill-color: #000000 !important;
+	caret-color: #000000 !important;
+	opacity: 1 !important;
 	border: 2px solid #000000 !important;
 	border-radius: 0.625rem !important;
 	color-scheme: light !important;
@@ -465,20 +468,40 @@
 	font-size: 1rem !important;
 }
 
-:global(html.auth-page) input::placeholder,
-:global(html.auth-page) textarea::placeholder {
-	color: #666666 !important;
+:global(html.auth-page) input:not([data-sync-modal='dark'] *)::-webkit-input-placeholder,
+:global(html.auth-page) input:not([data-sync-modal='dark'] *)::placeholder,
+:global(html.auth-page) textarea:not([data-sync-modal='dark'] *)::placeholder {
+	color: #595959 !important;
+	-webkit-text-fill-color: #595959 !important;
+	opacity: 1 !important;
 }
 
-:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):focus,
-:global(html.auth-page) select:focus,
-:global(html.auth-page) textarea:focus {
+:global(html.auth-page) input:not([data-sync-modal='dark'] *):-webkit-autofill,
+:global(html.auth-page) input:not([data-sync-modal='dark'] *):-webkit-autofill:hover,
+:global(html.auth-page) input:not([data-sync-modal='dark'] *):-webkit-autofill:focus,
+:global(html.auth-page) input:not([data-sync-modal='dark'] *):autofill {
+	-webkit-text-fill-color: #000000 !important;
+	caret-color: #000000 !important;
+	-webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+	box-shadow: 0 0 0 1000px #ffffff inset !important;
+	color-scheme: light !important;
+	transition: background-color 9999s ease-in-out 0s;
+}
+
+:global(html.auth-page) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([data-sync-modal='dark'] *):focus,
+:global(html.auth-page) select:not([data-sync-modal='dark'] *):focus,
+:global(html.auth-page) textarea:not([data-sync-modal='dark'] *):focus {
 	outline: none !important;
 	border-color: #000000 !important;
 	box-shadow: 0 0 0 3px #ffe600 !important;
 }
 
-:global(html.auth-page) a {
+:global(html.auth-page) input:not([data-sync-modal='dark'] *):disabled {
+	opacity: 0.6 !important;
+	cursor: not-allowed;
+}
+
+:global(html.auth-page) a:not([data-sync-modal='dark'] *) {
 	color: #111111;
 	font-weight: 700;
 }
@@ -490,20 +513,20 @@
 	box-sizing: border-box;
 }
 
-:global(html.auth-page) h1 {
+:global(html.auth-page) h1:not([data-sync-modal='dark'] *) {
 	color: #000000 !important;
 	line-height: 1.12;
 }
 
-:global(html.auth-page) label {
+:global(html.auth-page) label:not([data-sync-modal='dark'] *) {
 	color: #111111 !important;
 	font-weight: 800 !important;
 	letter-spacing: 0.03em;
 }
 
-:global(html.auth-page) button:focus-visible,
-:global(html.auth-page) a:focus-visible {
-	outline: 3px solid #ffe600 !important;
+:global(html.auth-page) button:not([data-sync-modal='dark'] *):focus-visible,
+:global(html.auth-page) a:not([data-sync-modal='dark'] *):focus-visible {
+	outline: 2.5px solid #0b5cad !important;
 	outline-offset: 2px !important;
 }
 

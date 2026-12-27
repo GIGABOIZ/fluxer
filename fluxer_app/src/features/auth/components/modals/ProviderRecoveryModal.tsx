@@ -11,7 +11,8 @@ import {
 	startForgotRecoveryRequest,
 	verifyForgotRecoveryRequest,
 } from '@app/features/auth/utils/SyncAccountRecoveryClient';
-import {useEffect, useState} from 'react';
+import {EyeIcon, EyeSlashIcon, XIcon} from '@phosphor-icons/react';
+import {useEffect, useId, useState} from 'react';
 
 interface ProviderRecoveryModalProps {
 	onClose: () => void;
@@ -29,9 +30,14 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 	const [resetToken, setResetToken] = useState('');
 	const [newPassword, setNewPassword] = useState('');
 	const [confirmPassword, setConfirmPassword] = useState('');
+	const [showNewPassword, setShowNewPassword] = useState(false);
+	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 	const [newRecoveryKey, setNewRecoveryKey] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const loginInputId = useId();
+	const newPasswordId = useId();
+	const confirmPasswordId = useId();
 
 	useEffect(() => {
 		void fetchRecoveryConfig().then((res) => {
@@ -115,27 +121,32 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 		}
 	};
 
+	const passwordTooShort = newPassword.length > 0 && newPassword.length < 8;
+	const passwordsMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
+	const passwordsMatch = confirmPassword.length > 0 && newPassword.length >= 8 && newPassword === confirmPassword;
+
 	return (
 		<div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="sync-provider-recovery-title">
-			<div className={styles.panel}>
+			<div className={styles.panel} data-sync-modal="dark">
 				<div className={styles.top}>
 					<h2 id="sync-provider-recovery-title" className={styles.title}>
 						Forgot Recovery Code?
 					</h2>
 					<button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close">
-						×
+						<XIcon size={16} weight="bold" aria-hidden="true" />
 					</button>
 				</div>
 
 				{step === 'identify' && (
-					<form onSubmit={(e) => void handleStart(e)} style={{display: 'flex', flexDirection: 'column', gap: '0.85rem'}}>
+					<form onSubmit={(e) => void handleStart(e)} className={styles.formStack}>
 						<p className={styles.desc}>
 							Recover access using the Google, Microsoft, or GitHub account previously linked to this exact SYNC
 							account.
 						</p>
-						<label className={styles.label}>
+						<label htmlFor={loginInputId} className={styles.label}>
 							<span>SYNC username or email</span>
 							<input
+								id={loginInputId}
 								className={styles.input}
 								value={login}
 								onChange={(e) => setLogin(e.target.value)}
@@ -144,7 +155,11 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 								required
 							/>
 						</label>
-						{error && <div className={styles.error}>{error}</div>}
+						{error && (
+							<div className={styles.error} role="alert">
+								{error}
+							</div>
+						)}
 						<button type="submit" className={styles.primaryBtn} disabled={busy}>
 							{busy ? 'Starting verification…' : 'Continue'}
 						</button>
@@ -176,42 +191,90 @@ export function ProviderRecoveryModal({onClose}: ProviderRecoveryModalProps) {
 								</button>
 							))}
 						</div>
-						{error && <div className={styles.error}>{error}</div>}
+						{error && (
+							<div className={styles.error} role="alert">
+								{error}
+							</div>
+						)}
 					</>
 				)}
 
 				{step === 'reset' && (
-					<form
-						onSubmit={(e) => void handleComplete(e)}
-						style={{display: 'flex', flexDirection: 'column', gap: '0.85rem'}}
-					>
+					<form onSubmit={(e) => void handleComplete(e)} className={styles.formStack}>
 						<p className={styles.desc}>
 							Identity verified. Choose a new SYNC password. Completing this step will sign out existing sessions,
 							generate a new recovery kit, and permanently invalidate your old recovery kit.
 						</p>
-						<label className={styles.label}>
-							<span>New password</span>
-							<input
-								type="password"
-								className={styles.input}
-								value={newPassword}
-								onChange={(e) => setNewPassword(e.target.value)}
-								autoComplete="new-password"
-								required
-							/>
-						</label>
-						<label className={styles.label}>
-							<span>Confirm new password</span>
-							<input
-								type="password"
-								className={styles.input}
-								value={confirmPassword}
-								onChange={(e) => setConfirmPassword(e.target.value)}
-								autoComplete="new-password"
-								required
-							/>
-						</label>
-						{error && <div className={styles.error}>{error}</div>}
+						<div className={styles.fieldGroup}>
+							<label htmlFor={newPasswordId} className={styles.labelText}>
+								New Password
+							</label>
+							<div className={styles.passwordWrap}>
+								<input
+									id={newPasswordId}
+									type={showNewPassword ? 'text' : 'password'}
+									className={`${styles.input} ${styles.passwordInput} ${passwordTooShort ? styles.inputInvalid : ''}`}
+									value={newPassword}
+									onChange={(e) => setNewPassword(e.target.value)}
+									placeholder="Enter your new password"
+									autoComplete="new-password"
+									disabled={busy}
+									required
+								/>
+								<button
+									type="button"
+									className={styles.passwordToggle}
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={() => setShowNewPassword((prev) => !prev)}
+									aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+									disabled={busy}
+								>
+									{showNewPassword ? <EyeSlashIcon size={18} weight="bold" /> : <EyeIcon size={18} weight="bold" />}
+								</button>
+							</div>
+							<span className={passwordTooShort ? styles.fieldError : styles.fieldHint}>
+								Must be at least 8 characters.
+							</span>
+						</div>
+						<div className={styles.fieldGroup}>
+							<label htmlFor={confirmPasswordId} className={styles.labelText}>
+								Confirm New Password
+							</label>
+							<div className={styles.passwordWrap}>
+								<input
+									id={confirmPasswordId}
+									type={showConfirmPassword ? 'text' : 'password'}
+									className={`${styles.input} ${styles.passwordInput} ${passwordsMismatch ? styles.inputInvalid : ''}`}
+									value={confirmPassword}
+									onChange={(e) => setConfirmPassword(e.target.value)}
+									placeholder="Re-enter your new password"
+									autoComplete="new-password"
+									disabled={busy}
+									required
+								/>
+								<button
+									type="button"
+									className={styles.passwordToggle}
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={() => setShowConfirmPassword((prev) => !prev)}
+									aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+									disabled={busy}
+								>
+									{showConfirmPassword ? (
+										<EyeSlashIcon size={18} weight="bold" />
+									) : (
+										<EyeIcon size={18} weight="bold" />
+									)}
+								</button>
+							</div>
+							{passwordsMismatch && <span className={styles.fieldError}>Passwords do not match.</span>}
+							{passwordsMatch && <span className={styles.fieldSuccess}>Passwords match.</span>}
+						</div>
+						{error && (
+							<div className={styles.error} role="alert">
+								{error}
+							</div>
+						)}
 						<button type="submit" className={styles.primaryBtn} disabled={busy}>
 							{busy ? 'Resetting password…' : 'Reset Password & Rotate Recovery Kit'}
 						</button>

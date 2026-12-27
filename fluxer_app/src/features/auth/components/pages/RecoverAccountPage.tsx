@@ -256,6 +256,7 @@ export const RecoverAccountForm = observer(function RecoverAccountForm({
 					autoComplete="new-password"
 					required
 					label={i18n._(NEW_PASSWORD_DESCRIPTOR)}
+					placeholder="Enter your new password"
 					value={form.getValue('password')}
 					onChange={(value) => form.setValue('password', value)}
 					error={form.getError('password') || fieldErrors?.get('password')}
@@ -268,6 +269,7 @@ export const RecoverAccountForm = observer(function RecoverAccountForm({
 					autoComplete="new-password"
 					required
 					label={i18n._(CONFIRM_NEW_PASSWORD_DESCRIPTOR)}
+					placeholder="Re-enter your new password"
 					value={form.getValue('confirm_password')}
 					onChange={(value) => form.setValue('confirm_password', value)}
 					error={form.getError('confirm_password')}
@@ -286,16 +288,24 @@ export const RecoverAccountForm = observer(function RecoverAccountForm({
 				<p className={styles.hint} data-flx="auth.recover-account-page.no-kit-hint">
 					<Trans>No recovery kit? Use a linked recovery provider or ask an admin for a password reset link.</Trans>
 				</p>
-				<button
-					type="button"
-					onClick={() => setShowProviderRecovery(true)}
-					className={styles.link}
-					style={{background: 'none', border: 0, padding: 0, cursor: 'pointer', color: '#FFE600', fontWeight: 700}}
-					data-flx="auth.recover-account-page.forgot-recovery-code"
-				>
-					Forgot Recovery Code?
-				</button>
-				{footerLink}
+				<div className={styles.footerActions}>
+					<button
+						type="button"
+						onClick={() => setShowProviderRecovery(true)}
+						className={styles.recoveryActionLink}
+						data-flx="auth.recover-account-page.forgot-recovery-code"
+					>
+						Forgot Recovery Code?
+					</button>
+					{footerLink && (
+						<>
+							<span className={styles.actionDivider} aria-hidden="true">
+								·
+							</span>
+							{footerLink}
+						</>
+					)}
+				</div>
 			</div>
 			{showProviderRecovery && <ProviderRecoveryModal onClose={() => setShowProviderRecovery(false)} />}
 		</>

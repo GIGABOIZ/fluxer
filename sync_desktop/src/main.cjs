@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -26,6 +27,62 @@ app.commandLine.appendSwitch('disk-cache-size', String(256 * 1024 * 1024));
 
 const APP_NAME = 'SYNC';
 const DEFAULT_APP_URL = process.env.SYNC_DESKTOP_URL || 'https://app.synchat.cv/channels/@me';
+
+function parseCliArgs(argv) {
+	const out = {
+		help: false,
+		version: false,
+		minimized: false,
+		devtools: false,
+		resetZoom: false,
+		clearCache: false,
+		openPath: null,
+		url: null,
+	};
+	for (let i = 0; i < argv.length; i++) {
+		const raw = String(argv[i] || '');
+		if (raw === '--help' || raw === '-h') out.help = true;
+		else if (raw === '--version' || raw === '-v') out.version = true;
+		else if (raw === '--minimized' || raw === '--hidden' || raw === '-m') out.minimized = true;
+		else if (raw === '--devtools') out.devtools = true;
+		else if (raw === '--reset-zoom') out.resetZoom = true;
+		else if (raw === '--clear-cache') out.clearCache = true;
+		else if (raw === '--open' && argv[i + 1]) out.openPath = String(argv[++i]);
+		else if (raw.startsWith('--open=')) out.openPath = raw.slice('--open='.length);
+		else if (raw === '--url' && argv[i + 1]) out.url = String(argv[++i]);
+		else if (raw.startsWith('--url=')) out.url = raw.slice('--url='.length);
+		else if (raw.startsWith('sync://')) out.url = raw;
+	}
+	return out;
+}
+
+const cliArgs = parseCliArgs(process.argv.slice(app.isPackaged ? 1 : 2));
+if (cliArgs.help) {
+	process.stdout.write(
+		[
+			'SYNC Desktop CLI',
+			'',
+			'Usage: sync [options] [sync://path]',
+			'',
+			'Options:',
+			'  -h, --help         Show this help message and exit',
+			'  -v, --version      Show SYNC Desktop version and exit',
+			'  -m, --minimized    Start minimized in the system tray',
+			'  --open <path>      Open a SYNC route (e.g. /channels/@me)',
+			'  --url <url>        Open an allowed SYNC URL or sync:// deep link',
+			'  --reset-zoom       Reset window zoom to 100%',
+			'  --clear-cache      Clear cached HTTP assets on launch',
+			'  --devtools         Open Developer Tools on launch',
+			'',
+		].join('\n'),
+	);
+	process.exit(0);
+}
+if (cliArgs.version) {
+	process.stdout.write(`SYNC Desktop v${app.getVersion()}\n`);
+	process.exit(0);
+}
+
 const APP_ORIGIN = (() => {
 	try {
 		return new URL(DEFAULT_APP_URL).origin;
@@ -36,9 +93,66 @@ const APP_ORIGIN = (() => {
 const ALLOWED_HOSTS = new Set(['app.synchat.cv', 'synchat.cv', 'localhost', '127.0.0.1']);
 const PROTOCOL = 'sync';
 const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'sync-desktop-settings.json');
-const ICON_PATH = path.join(__dirname, '..', 'build', 'icon.ico');
+const ICON_ICO_PATH = path.join(__dirname, '..', 'build', 'icon.ico');
 const ICON_PNG_PATH = path.join(__dirname, '..', 'build', 'icon.png');
+const ICON_PATH = process.platform === 'win32' && fs.existsSync(ICON_ICO_PATH) ? ICON_ICO_PATH : ICON_PNG_PATH;
 const TRAY_ICON_PATH = path.join(__dirname, '..', 'build', 'tray.png');
+const LINUX_AUTOSTART_FILE = () =>
+	path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'sync.desktop');
+
+function setAutostartEnabled(enabled) {
+	if (process.platform === 'linux') {
+		try {
+			const file = LINUX_AUTOSTART_FILE();
+			if (enabled) {
+				fs.mkdirSync(path.dirname(file), {recursive: true});
+				const execPath = process.execPath.replace(/"/g, '\\"');
+				const desktopEntry = [
+					'[Desktop Entry]',
+					'Type=Application',
+					'Name=SYNC',
+					`Exec="${execPath}" --minimized`,
+					'Terminal=false',
+					'Hidden=false',
+					'X-GNOME-Autostart-enabled=true',
+					'',
+				].join('\n');
+				fs.writeFileSync(file, desktopEntry, 'utf8');
+			} else if (fs.existsSync(file)) {
+				fs.unlinkSync(file);
+			}
+		} catch {
+			// Best-effort Linux autostart toggle
+		}
+		return;
+	}
+	try {
+		app.setLoginItemSettings({openAtLogin: Boolean(enabled)});
+	} catch {
+		// Ignore unsupported OS login item errors
+	}
+}
+
+function getSafeWindowBounds(saved) {
+	const fallback = {width: 1280, height: 800};
+	const w = Math.max(800, Number(saved?.width) || fallback.width);
+	const h = Math.max(600, Number(saved?.height) || fallback.height);
+	const x = Number.isFinite(saved?.x) ? Number(saved.x) : undefined;
+	const y = Number.isFinite(saved?.y) ? Number(saved.y) : undefined;
+	if (x === undefined || y === undefined) {
+		return {width: w, height: h};
+	}
+	try {
+		const visible = screen.getAllDisplays().some((d) => {
+			const area = d.workArea;
+			return x + 120 > area.x && x < area.x + area.width - 80 && y + 60 > area.y && y < area.y + area.height - 60;
+		});
+		if (visible) return {x, y, width: w, height: h};
+	} catch {
+		// Fallback to centered bounds
+	}
+	return {width: w, height: h};
+}
 
 const DEFAULT_SETTINGS = {
 	minimizeToTray: true,
@@ -408,12 +522,12 @@ function buildTrayMenu() {
 			},
 		},
 		{
-			label: 'Launch on Windows startup',
+			label: 'Launch on startup',
 			type: 'checkbox',
 			checked: settings.launchOnStartup,
 			click: (item) => {
 				settings.launchOnStartup = item.checked;
-				app.setLoginItemSettings({openAtLogin: item.checked});
+				setAutostartEnabled(item.checked);
 				saveSettings();
 			},
 		},
@@ -516,17 +630,17 @@ function createMainWindow() {
 		});
 	}
 
+	const bounds = getSafeWindowBounds(settings.windowBounds);
 	mainWindow = new BrowserWindow({
 		title: APP_NAME,
-		width: Math.max(800, settings.windowBounds.width || 1280),
-		height: Math.max(600, settings.windowBounds.height || 800),
+		...bounds,
 		minWidth: 800,
 		minHeight: 600,
 		backgroundColor: '#050507',
 		icon: ICON_PATH,
 		autoHideMenuBar: true,
 		show: false,
-		titleBarStyle: 'default',
+		titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
 		webPreferences: {
 			partition: 'persist:sync',
 			preload: path.join(__dirname, 'preload.cjs'),
@@ -537,6 +651,10 @@ function createMainWindow() {
 			backgroundThrottling: true,
 		},
 	});
+
+	if (cliArgs.devtools) {
+		mainWindow.webContents.openDevTools({mode: 'detach'});
+	}
 
 	mainWindow.webContents.on('did-finish-load', () => {
 		try {
@@ -636,7 +754,7 @@ function createMainWindow() {
 			settings.maximized = mainWindow.isMaximized();
 			if (!settings.maximized) {
 				const b = mainWindow.getBounds();
-				settings.windowBounds = {width: b.width, height: b.height};
+				settings.windowBounds = {x: b.x, y: b.y, width: b.width, height: b.height};
 			}
 			saveSettings();
 		}
@@ -663,8 +781,28 @@ function createMainWindow() {
 		}
 	});
 
+	let startUrl = DEFAULT_APP_URL;
+	if (cliArgs.openPath && cliArgs.openPath.startsWith('/')) {
+		const candidate = new URL(cliArgs.openPath, DEFAULT_APP_URL).href;
+		if (isAllowedAppUrl(candidate)) startUrl = candidate;
+	} else if (cliArgs.url) {
+		const linkPath = extractDeepLinkPath(cliArgs.url);
+		if (linkPath) {
+			const candidate = new URL(linkPath, DEFAULT_APP_URL).href;
+			if (isAllowedAppUrl(candidate)) startUrl = candidate;
+		} else if (isAllowedAppUrl(cliArgs.url)) {
+			startUrl = cliArgs.url;
+		}
+	}
+
 	updateSplashStatus('Connecting to SYNC…');
-	void mainWindow.loadURL(DEFAULT_APP_URL);
+	if (cliArgs.clearCache) {
+		void syncSession.clearCache().finally(() => {
+			if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL(startUrl);
+		});
+	} else {
+		void mainWindow.loadURL(startUrl);
+	}
 }
 
 // Single-instance lock
@@ -689,24 +827,38 @@ if (!gotLock) {
 
 	app.whenReady().then(() => {
 		loadSettings();
-		app.setLoginItemSettings({openAtLogin: settings.launchOnStartup});
-		createSplashWindow();
+		if (cliArgs.resetZoom) {
+			settings.zoomFactor = 1.0;
+			saveSettings();
+		}
+		setAutostartEnabled(settings.launchOnStartup);
+		if (!cliArgs.minimized) {
+			createSplashWindow();
+		}
 		createMainWindow();
 		createTray();
 
+		if (cliArgs.minimized && mainWindow && !mainWindow.isDestroyed()) {
+			mainWindow.hide();
+		}
+
 		const coldDeepLink = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
 		const coldPath = extractDeepLinkPath(coldDeepLink);
-		if (coldPath && mainWindow && !mainWindow.isDestroyed()) {
+		if (coldPath && !cliArgs.url && mainWindow && !mainWindow.isDestroyed()) {
 			mainWindow.webContents.once('did-finish-load', () => {
 				focusMainWindow(coldPath);
 			});
 		}
 
-		globalShortcut.register('F11', () => {
-			if (mainWindow && mainWindow.isFocused()) {
-				mainWindow.setFullScreen(!mainWindow.isFullScreen());
-			}
-		});
+		try {
+			globalShortcut.register('F11', () => {
+				if (mainWindow && mainWindow.isFocused()) {
+					mainWindow.setFullScreen(!mainWindow.isFullScreen());
+				}
+			});
+		} catch {
+			// Ignore global shortcut conflict
+		}
 
 		ipcMain.handle('sync:get-settings', () => ({...settings}));
 		ipcMain.handle('sync:get-display-info', () => getRealDisplayInfo());
@@ -735,7 +887,7 @@ if (!gotLock) {
 				if (typeof patch.minimizeToTray === 'boolean') settings.minimizeToTray = patch.minimizeToTray;
 				if (typeof patch.launchOnStartup === 'boolean') {
 					settings.launchOnStartup = patch.launchOnStartup;
-					app.setLoginItemSettings({openAtLogin: patch.launchOnStartup});
+					setAutostartEnabled(patch.launchOnStartup);
 				}
 				if (typeof patch.notificationsEnabled === 'boolean') settings.notificationsEnabled = patch.notificationsEnabled;
 				if (typeof patch.soundEnabled === 'boolean') settings.soundEnabled = patch.soundEnabled;
@@ -796,6 +948,10 @@ if (!gotLock) {
 			splashSafetyTimer = null;
 		}
 		dismissIncomingCallWindow();
+	});
+
+	app.on('activate', () => {
+		focusMainWindow();
 	});
 
 	app.on('window-all-closed', () => {

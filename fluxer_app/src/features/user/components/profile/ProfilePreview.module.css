@@ -3,10 +3,10 @@
 .previewInteractive {
 	display: flex;
 	flex-direction: column;
-	gap: 0.4rem;
+	gap: 0.5rem;
 	outline: none;
 	width: 100%;
-	max-width: 21.5rem;
+	max-width: 22.5rem;
 	margin: 0 auto;
 }
 
@@ -14,8 +14,10 @@
 	--profile-card-width: 100%;
 	--profile-card-border-width: 0.125rem;
 	border-radius: 0.9rem !important;
-	background: #0a0a0c !important;
-	box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+	background: var(--background-primary) !important;
+	box-shadow:
+		0 18px 42px -18px rgba(0, 0, 0, 0.72),
+		0 0 0 1px color-mix(in srgb, var(--background-modifier-accent) 85%, transparent);
 	padding-bottom: 0 !important;
 	overflow: visible;
 }
@@ -23,14 +25,16 @@
 .bodySection {
 	display: flex;
 	flex-direction: column;
-	gap: 0.6rem;
-	padding: 0.35rem 0.9rem 0.8rem;
+	gap: 0.85rem;
+	padding: 0.5rem 1rem 0.95rem;
+	min-width: 0;
 }
 
 .identityBlock {
 	display: flex;
 	flex-direction: column;
-	gap: 0.25rem;
+	gap: 0.35rem;
+	min-width: 0;
 }
 
 .profileCustomStatus {
@@ -38,17 +42,19 @@
 	align-items: center;
 	align-self: flex-start;
 	gap: 0.35rem;
-	padding: 0.26rem 0.55rem;
+	padding: 0.3rem 0.6rem;
 	border-radius: 0.55rem;
-	background: rgba(255, 255, 255, 0.05);
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: color-mix(in srgb, var(--background-secondary) 92%, transparent);
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 75%, transparent);
 	max-width: 100%;
+	min-width: 0;
 }
 
 .profileCustomStatusText {
-	font-size: 0.74rem;
-	line-height: 1rem;
-	color: var(--text-primary);
+	font-size: 0.78rem;
+	line-height: 1.35;
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
 }
 
 .profileCustomStatus:hover .profileCustomStatusText {
@@ -57,8 +63,8 @@
 
 .statsStrip {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(3.8rem, 1fr));
-	gap: 0.35rem;
+	grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr));
+	gap: 0.4rem;
 }
 
 .statPill {
@@ -66,63 +72,66 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 0.08rem;
-	padding: 0.42rem 0.3rem;
-	border-radius: 0.6rem;
-	background: rgba(255, 255, 255, 0.04);
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	gap: 0.12rem;
+	padding: 0.48rem 0.35rem;
+	border-radius: 0.625rem;
+	background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 70%, transparent);
 	min-width: 0;
 }
 
 .statValue {
-	font-size: 0.8rem;
-	font-weight: 800;
-	color: #ffffff;
+	font-size: 0.84rem;
+	font-weight: 700;
+	color: var(--text-primary);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.15;
 	white-space: nowrap;
 }
 
 .statValueAccent {
-	color: #ffe600;
+	color: var(--sync-amber, #f3b31d);
 }
 
 .statLabel {
-	font-size: 0.6rem;
+	font-size: 0.625rem;
 	font-weight: 700;
-	letter-spacing: 0.05em;
+	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	color: #a1a1aa;
+	color: var(--text-tertiary);
 	white-space: nowrap;
 }
 
-.infoSurface {
+.sectionDivider {
+	height: 1px;
+	width: 100%;
+	background: color-mix(in srgb, var(--background-modifier-accent) 70%, transparent);
+}
+
+.metaSurface {
 	display: flex;
 	flex-direction: column;
-	gap: 0.5rem;
-	padding: 0.65rem 0.7rem;
-	border-radius: 0.7rem;
-	background: rgba(255, 255, 255, 0.035);
-	border: 1px solid rgba(255, 255, 255, 0.07);
+	gap: 0.65rem;
+	min-width: 0;
 }
 
 .metaDivider {
 	height: 1px;
 	width: 100%;
-	background: rgba(255, 255, 255, 0.08);
+	background: color-mix(in srgb, var(--background-modifier-accent) 45%, transparent);
 }
 
 .connectionsBlock {
 	display: flex;
 	flex-direction: column;
-	gap: 0.35rem;
+	gap: 0.4rem;
 }
 
 .footerRow {
 	display: flex;
 	align-items: center;
-	gap: 0.45rem;
-	padding: 0 0.9rem 0.85rem;
+	gap: 0.5rem;
+	padding: 0 1rem 0.95rem;
 }
 
 .messageIcon {
@@ -131,7 +140,8 @@
 }
 
 .messageButtonWrapper {
-	width: 100%;
+	flex: 1;
+	min-width: 0;
 }
 
 .expandHint {
@@ -140,26 +150,46 @@
 	justify-content: center;
 	gap: 0.25rem;
 	appearance: none;
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	background: rgba(255, 255, 255, 0.04);
-	color: #e4e4e7;
-	border-radius: 0.45rem;
-	height: 1.95rem;
-	padding: 0 0.6rem;
-	font-size: 0.72rem;
-	font-weight: 700;
+	border: 1px solid color-mix(in srgb, var(--background-modifier-accent) 85%, transparent);
+	background: color-mix(in srgb, var(--background-secondary) 88%, transparent);
+	color: var(--text-secondary);
+	border-radius: 0.5rem;
+	height: 2rem;
+	padding: 0 0.7rem;
+	font-size: 0.75rem;
+	font-weight: 600;
 	white-space: nowrap;
 	cursor: pointer;
-	transition: border-color 140ms ease, color 140ms ease;
+	transition:
+		border-color 140ms ease,
+		color 140ms ease,
+		background-color 140ms ease;
 }
 
 .expandHint:hover {
-	border-color: rgba(255, 230, 0, 0.55);
-	color: #ffe600;
+	border-color: var(--sync-amber-ring, rgba(243, 179, 29, 0.5));
+	color: var(--text-primary);
+	background: color-mix(in srgb, var(--background-secondary) 100%, rgba(255, 255, 255, 0.04));
+}
+
+.expandHint:focus-visible {
+	outline: 2px solid var(--sync-amber-ring, rgba(243, 179, 29, 0.55));
+	outline-offset: 2px;
 }
 
 @media (max-width: 1023px) {
 	.previewInteractive {
 		max-width: 100%;
+	}
+}
+
+@media (max-width: 480px) {
+	.bodySection {
+		padding: 0.45rem 0.85rem 0.85rem;
+		gap: 0.75rem;
+	}
+
+	.footerRow {
+		padding: 0 0.85rem 0.85rem;
 	}
 }

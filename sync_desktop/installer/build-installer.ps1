@@ -53,7 +53,7 @@ try {
     Write-Host "[2/5] Packaging win-unpacked via electron-builder --dir..." -ForegroundColor Yellow
     if (Test-Path $Unpacked) { Remove-Item $Unpacked -Recurse -Force }
     Push-Location $DesktopDir
-    & (Join-Path $RepoRoot "fluxer_desktop\node_modules\.bin\electron-builder.cmd") --win --dir --x64 --config electron-builder.yml --config.electronVersion=44.10.0
+    & (Join-Path $RepoRoot "fluxer_desktop\node_modules\.bin\electron-builder.cmd") --win --dir --x64 --config electron-builder.yml --config.directories.output=../release/windows --config.electronVersion=44.10.0
     if ($LASTEXITCODE -ne 0) { Pop-Location; throw "electron-builder --dir failed ($LASTEXITCODE)" }
     Pop-Location
 

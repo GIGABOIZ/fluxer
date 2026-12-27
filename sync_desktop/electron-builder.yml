@@ -2,14 +2,18 @@ appId: cv.synchat.desktop
 productName: SYNC
 copyright: Copyright © 2026 GIGABOIZ
 directories:
-  output: ../release/windows
+  output: ../release/desktop
   buildResources: build
 files:
   - src/**/*
+  - linux/sync
   - build/icon.ico
   - build/icon.png
   - build/tray.png
   - package.json
+extraResources:
+  - from: linux/sync
+    to: bin/sync
 win:
   target:
     - target: nsis
@@ -38,3 +42,49 @@ nsis:
   artifactName: SYNC-Setup-${version}.exe
 portable:
   artifactName: SYNC-Portable-${version}.exe
+linux:
+  icon: build/icon.png
+  executableName: sync-desktop
+  category: Network
+  synopsis: Fast, private communication for communities, friends, and gamers.
+  maintainer: GIGABOIZ <teamgigaboiz@gmail.com>
+  desktop:
+    entry:
+      Name: SYNC
+      Comment: SYNC Desktop — Fast, private communication
+      Categories: Network;Chat;InstantMessaging;
+      MimeType: x-scheme-handler/sync;
+      StartupWMClass: SYNC
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+    - target: tar.gz
+      arch:
+        - x64
+  artifactName: SYNC-${version}-linux-${arch}.${ext}
+deb:
+  afterInstall: linux/after-install.sh
+  afterRemove: linux/after-remove.sh
+  artifactName: sync-desktop_${version}_${arch}.deb
+appImage:
+  artifactName: SYNC-${version}-${arch}.AppImage
+mac:
+  icon: build/icon.png
+  category: public.app-category.social-networking
+  darkModeSupport: true
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
+  artifactName: SYNC-${version}-mac-${arch}.${ext}
+dmg:
+  title: SYNC Desktop ${version}

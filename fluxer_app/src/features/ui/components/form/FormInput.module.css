@@ -11,6 +11,9 @@
 	font-size: 0.875rem;
 	line-height: 1.25rem;
 	color: var(--text-primary);
+	-webkit-text-fill-color: var(--text-primary);
+	caret-color: var(--text-primary);
+	opacity: 1;
 	transition-property: color, background-color, border-color, box-shadow;
 	transition-duration: 150ms;
 	transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
@@ -23,6 +26,24 @@
 
 .input::placeholder {
 	color: var(--text-tertiary);
+	-webkit-text-fill-color: var(--text-tertiary);
+	opacity: 1;
+}
+
+.input:-webkit-autofill,
+.input:-webkit-autofill:hover,
+.input:-webkit-autofill:focus,
+.input:autofill {
+	-webkit-text-fill-color: var(--text-primary);
+	caret-color: var(--text-primary);
+	-webkit-box-shadow: 0 0 0 1000px var(--form-surface-background) inset;
+	box-shadow: 0 0 0 1000px var(--form-surface-background) inset;
+	transition: background-color 9999s ease-in-out 0s;
+}
+
+.input:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
 }
 
 .input.minHeight {
@@ -137,9 +158,14 @@
 .passwordToggle {
 	position: absolute;
 	top: 50%;
-	inset-inline-end: 0.75rem;
+	inset-inline-end: 0.625rem;
 	transform: translateY(-50%);
-	border-radius: 0.25rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	background: transparent;
+	border-radius: 0.35rem;
 	padding: 0.375rem;
 	color: var(--text-tertiary);
 	transition-property: color, background-color, border-color;
@@ -151,6 +177,11 @@
 .passwordToggle:hover {
 	background-color: var(--background-modifier-hover);
 	color: var(--text-primary);
+}
+
+.passwordToggle:focus-visible {
+	outline: 2px solid var(--sync-amber-ring, rgba(243, 179, 29, 0.55));
+	outline-offset: 1px;
 }
 
 .rightElement {

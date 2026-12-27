@@ -16,6 +16,7 @@ import {openMacPermissionsModal} from '@app/features/permissions/system/commands
 import {macPermissionNameDescriptor} from '@app/features/permissions/system/components/useMacPermissionControl';
 import MacPermissions from '@app/features/permissions/system/state/MacPermissions';
 import NativePermission from '@app/features/permissions/system/state/NativePermission';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {isInsecureBrowserContext} from '@app/features/platform/utils/SecureContext';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -206,7 +207,7 @@ export const VoiceTab: React.FC<VoiceTabProps> = observer(({voiceSettings}) => {
 		vadAutoSensitivity,
 	} = voiceSettings;
 	const {devices, deviceState, status: permissionStatus, requestPermission} = useMediaPermission('audio');
-	const isNativeDesktop = NativePermission.isDesktop;
+	const isNativeDesktop = NativePermission.isDesktop || isRunningInSyncNativeOrInstalledApp();
 	const isNativeMac = NativePermission.isMacOS;
 	const inputMonitoringGranted = MacPermissions.statuses['input-monitoring'] === 'granted';
 	const inputDevices = useMemo(() => devices.filter((d) => d.kind === 'audioinput'), [devices]);

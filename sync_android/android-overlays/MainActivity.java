@@ -243,6 +243,13 @@ public class MainActivity extends BridgeActivity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setSupportZoom(false);
+        try {
+            String baseUa = settings.getUserAgentString();
+            if (baseUa != null && !baseUa.contains("SYNCAndroid/")) {
+                settings.setUserAgentString(baseUa + " SYNCAndroid/1.0");
+            }
+        } catch (Throwable ignored) {
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.setSafeBrowsingEnabled(true);

@@ -8,6 +8,7 @@ import {openExternalUrlWithWarning} from '@app/features/messaging/utils/External
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
 import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {DownloadSimpleIcon, EyeSlashIcon} from '@phosphor-icons/react';
@@ -20,7 +21,7 @@ const DOWNLOAD_DESCRIPTOR = msg({
 });
 export const DownloadButton = observer(() => {
 	const {i18n} = useLingui();
-	if (HiddenGuildListButtons.downloadButtonHidden) {
+	if (isRunningInSyncNativeOrInstalledApp() || HiddenGuildListButtons.downloadButtonHidden) {
 		return null;
 	}
 	const handleDownload = () => {

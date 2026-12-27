@@ -21,7 +21,7 @@ import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import {useEffect, useState} from 'react';
 
-const FLUXER_HQ_INVITE_CODE = 'fluxer-hq';
+const OFFICIAL_COMMUNITY_INVITE_CODE = 'sync-hq';
 const JOIN_PRODUCT_COMMUNITY_MESSAGE_DESCRIPTOR = msg({
 	message: 'Join {communityName} to chat with the team and stay up to date.',
 	comment: 'Nagbar body inviting users to join the official product community. communityName is the community name.',
@@ -35,12 +35,12 @@ export const GuildMembershipCtaNagbar = observer(({isMobile}: {isMobile: boolean
 	const isSelfHosted = RuntimeConfig.isSelfHosted();
 	const currentUserId = Authentication.currentUserId;
 	const instanceTarget = currentInstanceTarget();
-	const inviteState = Invites.getInvite(FLUXER_HQ_INVITE_CODE, instanceTarget);
+	const inviteState = Invites.getInvite(OFFICIAL_COMMUNITY_INVITE_CODE, instanceTarget);
 	const invite = inviteState?.data ?? null;
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	useEffect(() => {
-		const fluxerHqGuild = Guilds.getGuilds().find((guild) => guild.vanityURLCode === FLUXER_HQ_INVITE_CODE);
-		if (fluxerHqGuild && GuildMembers.getMember(fluxerHqGuild.id, currentUserId ?? '')) {
+		const officialGuild = Guilds.getGuilds().find((guild) => guild.vanityURLCode === OFFICIAL_COMMUNITY_INVITE_CODE);
+		if (officialGuild && GuildMembers.getMember(officialGuild.id, currentUserId ?? '')) {
 			NagbarState.guildMembershipCtaDismissed = true;
 		}
 	}, [currentUserId]);
@@ -61,13 +61,13 @@ export const GuildMembershipCtaNagbar = observer(({isMobile}: {isMobile: boolean
 		if (isSubmitting) return;
 		setIsSubmitting(true);
 		try {
-			await InviteCommands.fetchWithCoalescing(FLUXER_HQ_INVITE_CODE, instanceTarget);
+			await InviteCommands.fetchWithCoalescing(OFFICIAL_COMMUNITY_INVITE_CODE, instanceTarget);
 		} finally {
 			setIsSubmitting(false);
 			ModalCommands.push(
 				modal(() => (
 					<InviteAcceptModal
-						code={FLUXER_HQ_INVITE_CODE}
+						code={OFFICIAL_COMMUNITY_INVITE_CODE}
 						target={instanceTarget}
 						data-flx="app.app-layout.nagbars.guild-membership-cta-nagbar.handle-join-guild.invite-accept-modal"
 					/>

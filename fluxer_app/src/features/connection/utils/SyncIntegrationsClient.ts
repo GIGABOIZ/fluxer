@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+	fetchWithRequestCache,
+	getCachedValue,
+	invalidateCachedPrefix,
+} from '@app/features/platform/utils/SyncRequestCache';
 import SessionManager from '@app/features/platform/state/AuthSession';
 
 export type IntegrationProviderId =
@@ -188,28 +193,28 @@ export function disconnectIntegration(connectionId: string) {
 	});
 }
 
-const publicCache = new Map<string, {at: number; items: Array<IntegrationConnectionItem>}>();
+const PUBLIC_INTEGRATIONS_CACHE_PREFIX = 'sync:integrations:public:';
 const CACHE_TTL_MS = 60_000;
 
 export function getCachedPublicIntegrations(userId: string): Array<IntegrationConnectionItem> | null {
-	const entry = publicCache.get(userId);
-	if (!entry || Date.now() - entry.at > CACHE_TTL_MS) return null;
-	return entry.items;
+	return getCachedValue<Array<IntegrationConnectionItem>>(`${PUBLIC_INTEGRATIONS_CACHE_PREFIX}${userId}`);
 }
 
 export function invalidatePublicIntegrationsCache(userId?: string): void {
 	if (userId) {
-		publicCache.delete(userId);
+		invalidateCachedPrefix(`${PUBLIC_INTEGRATIONS_CACHE_PREFIX}${userId}`);
 	} else {
-		publicCache.clear();
+		invalidateCachedPrefix(PUBLIC_INTEGRATIONS_CACHE_PREFIX);
 	}
 }
 
 export async function fetchPublicIntegrationsCached(userId: string): Promise<Array<IntegrationConnectionItem>> {
-	const cached = getCachedPublicIntegrations(userId);
-	if (cached) return cached;
-	const res = await fetchPublicIntegrations(userId);
-	if (!res.ok) return [];
-	publicCache.set(userId, {at: Date.now(), items: res.data.connections});
-	return res.data.connections;
+	return fetchWithRequestCache<Array<IntegrationConnectionItem>>(
+		`${PUBLIC_INTEGRATIONS_CACHE_PREFIX}${userId}`,
+		CACHE_TTL_MS,
+		async () => {
+			const res = await fetchPublicIntegrations(userId);
+			return res.ok ? res.data.connections : [];
+		},
+	);
 }

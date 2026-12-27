@@ -6,6 +6,7 @@ import {NagbarContent} from '@app/features/app/components/layout/NagbarContent';
 import {NAGBAR_TONES, NagbarToneKind} from '@app/features/app/components/layout/NagbarTones';
 import {DESKTOP_DOWNLOAD_URL} from '@app/features/app/config/I18nDisplayConstants';
 import {openExternalUrl} from '@app/features/ui/utils/NativeUtils';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -20,8 +21,8 @@ const DOWNLOAD_THE_APP_DESCRIPTOR = msg({
 });
 export const CorruptedInstallationNagbar = observer(({isMobile}: {isMobile: boolean}) => {
 	const {i18n} = useLingui();
-	// Standalone SYNC Desktop exposes window.syncDesktop rather than upstream window.electron
-	if (typeof window !== 'undefined' && (window as unknown as {syncDesktop?: {isDesktop?: boolean}}).syncDesktop?.isDesktop) {
+	// Standalone SYNC Desktop / Android / Linux / macOS shells are not upstream window.electron builds
+	if (isRunningInSyncNativeOrInstalledApp()) {
 		return null;
 	}
 	const handleDownload = () => {

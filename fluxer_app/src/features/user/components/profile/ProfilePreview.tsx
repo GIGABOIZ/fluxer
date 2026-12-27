@@ -258,8 +258,8 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 		const hasPreviewStatus = previewCustomStatus !== undefined;
 		const liveCustomStatus = usePresenceCustomStatus({userId: user.id, enabled: !hasPreviewStatus});
 		const effectiveCustomStatus = hasPreviewStatus ? previewCustomStatus : liveCustomStatus;
-		const effectiveBio = mockProfile.getEffectiveProfile()?.bio;
-		const hasBioOrMeta = Boolean(effectiveBio || mockProfile.timezoneOffset != null || showMembershipInfo);
+		const hasMetaSection = Boolean(mockProfile.timezoneOffset != null || showMembershipInfo);
+		const hasBothMeta = Boolean(mockProfile.timezoneOffset != null && showMembershipInfo);
 		const badgeCount = mockProfile.profileBadges.length;
 		const accountAgeShort = formatShortAge(user.createdAt);
 
@@ -354,30 +354,37 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 								)}
 							</div>
 
-							{hasBioOrMeta && (
-								<div className={styles.infoSurface}>
-									<UserProfilePreviewBio
-										profile={mockProfile}
-										onShowMore={openMockProfile}
-										data-flx="user.profile.profile-preview.user-profile-preview-bio"
-									/>
-									{effectiveBio && (mockProfile.timezoneOffset != null || showMembershipInfo) && (
-										<div className={styles.metaDivider} />
-									)}
-									<UserProfileTimezoneInfo
-										profile={mockProfile}
-										data-flx="user.profile.profile-preview.user-profile-timezone-info"
-									/>
-									{showMembershipInfo && (
-										<UserProfileMembershipInfo
-											profile={{...mockProfile, guild: selectedGuild, guildMember} as Profile}
-											user={previewUser}
-											data-flx="user.profile.profile-preview.user-profile-membership-info"
+							<div className={styles.sectionDivider} aria-hidden="true" />
+
+							<UserProfilePreviewBio
+								profile={mockProfile}
+								onShowMore={openMockProfile}
+								showHeading={true}
+								showEmptyState={true}
+								data-flx="user.profile.profile-preview.user-profile-preview-bio"
+							/>
+
+							{hasMetaSection && (
+								<>
+									<div className={styles.sectionDivider} aria-hidden="true" />
+									<div className={styles.metaSurface}>
+										<UserProfileTimezoneInfo
+											profile={mockProfile}
+											data-flx="user.profile.profile-preview.user-profile-timezone-info"
 										/>
-									)}
-								</div>
+										{hasBothMeta && <div className={styles.metaDivider} aria-hidden="true" />}
+										{showMembershipInfo && (
+											<UserProfileMembershipInfo
+												profile={{...mockProfile, guild: selectedGuild, guildMember} as Profile}
+												user={previewUser}
+												data-flx="user.profile.profile-preview.user-profile-membership-info"
+											/>
+										)}
+									</div>
+								</>
 							)}
 
+							{connectionsCount > 0 && <div className={styles.sectionDivider} aria-hidden="true" />}
 							<ProfileConnectedAccounts
 								userId={user.id}
 								variant="chips"

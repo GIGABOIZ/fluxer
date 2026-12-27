@@ -14,7 +14,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -454,6 +456,48 @@ namespace SyncInstaller
             Process.Start(psi);
         }
 
+        public static string NormalizeInstallPath(string rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath)) return DefaultInstallDir;
+            string cleaned = System.IO.Path.GetFullPath(rawPath.Trim().Trim('"'));
+            string root = System.IO.Path.GetPathRoot(cleaned);
+            if (!string.IsNullOrEmpty(root) && cleaned.TrimEnd('\\').Equals(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                return System.IO.Path.Combine(root, "SYNC");
+            }
+            return cleaned;
+        }
+
+        public static bool IsSafeUninstallDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            try
+            {
+                string full = System.IO.Path.GetFullPath(dir).TrimEnd('\\');
+                string root = (System.IO.Path.GetPathRoot(full) ?? "").TrimEnd('\\');
+                if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase)) return false;
+                if (full.Length < 8) return false;
+                return File.Exists(System.IO.Path.Combine(full, "SYNC.exe")) ||
+                       File.Exists(System.IO.Path.Combine(full, "Uninstall SYNC.exe"));
+            }
+            catch { return false; }
+        }
+
+        public static string FormatFreeSpace(string dir)
+        {
+            try
+            {
+                string full = NormalizeInstallPath(dir);
+                string root = System.IO.Path.GetPathRoot(full);
+                if (string.IsNullOrEmpty(root)) return "";
+                var drive = new DriveInfo(root);
+                if (!drive.IsReady) return "";
+                double gb = drive.AvailableFreeSpace / 1073741824.0;
+                return string.Format("{0:0.0} GB free on {1}", gb, root.TrimEnd('\\'));
+            }
+            catch { return ""; }
+        }
+
         public static void Uninstall(string installDir, bool removeFilesAsync)
         {
             KillRunningSync();
@@ -479,11 +523,12 @@ namespace SyncInstaller
             }
             catch { }
 
-            if (Directory.Exists(installDir))
+            if (Directory.Exists(installDir) && IsSafeUninstallDir(installDir))
             {
+                string safeDir = System.IO.Path.GetFullPath(installDir);
                 if (removeFilesAsync)
                 {
-                    string cmdArgs = "/c ping -n 2 127.0.0.1 >nul & rmdir /s /q \"" + installDir + "\"";
+                    string cmdArgs = "/c ping -n 2 127.0.0.1 >nul & rmdir /s /q \"" + safeDir + "\"";
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = "cmd.exe",
@@ -495,26 +540,35 @@ namespace SyncInstaller
                 }
                 else
                 {
-                    Directory.Delete(installDir, true);
+                    Directory.Delete(safeDir, true);
                 }
             }
         }
     }
 
+    internal sealed class Win32WindowOwner : System.Windows.Forms.IWin32Window
+    {
+        public IntPtr Handle { get; private set; }
+        public Win32WindowOwner(IntPtr handle) { Handle = handle; }
+    }
+
     public class InstallerWindow : Window
     {
-        private static readonly Color BgColor = Color.FromRgb(7, 7, 10);
-        private static readonly Color CardBgColor = Color.FromRgb(13, 13, 18);
-        private static readonly Color Yellow = Color.FromRgb(255, 230, 0);
-        private static readonly Color YellowHover = Color.FromRgb(255, 240, 84);
-        private static readonly Color Muted = Color.FromRgb(161, 161, 170);
-        private static readonly Color BorderSubtle = Color.FromArgb(46, 255, 255, 255);
+        private static readonly Color BgColor = Color.FromRgb(11, 13, 18);
+        private static readonly Color CardBgColor = Color.FromRgb(19, 22, 30);
+        private static readonly Color Yellow = Color.FromRgb(243, 179, 29);
+        private static readonly Color YellowHover = Color.FromRgb(247, 195, 72);
+        private static readonly Color Muted = Color.FromRgb(166, 173, 187);
+        private static readonly Color BorderSubtle = Color.FromArgb(42, 255, 255, 255);
 
         private readonly bool _isUninstall;
         private TextBox _pathBox;
+        private TextBlock _spaceText;
         private CheckBox _chkDesktop;
         private CheckBox _chkStartMenu;
         private CheckBox _chkStartup;
+        private CheckBox _chkLaunchAfter;
+        private Button _customizeToggle;
         private Border _optionsPanel;
         private StackPanel _readyPanel;
         private StackPanel _progressPanel;
@@ -526,6 +580,7 @@ namespace SyncInstaller
         private Border _progressTrack;
         private TextBlock _errorText;
         private Button _installBtn;
+        private Button _cancelInstallBtn;
         private Button _doneLaunchBtn;
         private CancellationTokenSource _cts;
         private string _installedExe;
@@ -536,12 +591,12 @@ namespace SyncInstaller
         {
             _isUninstall = isUninstall;
             _installedDir = !string.IsNullOrWhiteSpace(initialDir)
-                ? initialDir
+                ? InstallerEngine.NormalizeInstallPath(initialDir)
                 : (InstallerEngine.GetInstalledDir() ?? InstallerEngine.DefaultInstallDir);
 
             Title = isUninstall ? "Uninstall SYNC" : "SYNC Setup";
-            Width = 440;
-            Height = isUninstall ? 330 : 500;
+            Width = 468;
+            SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -551,6 +606,74 @@ namespace SyncInstaller
             SnapsToDevicePixels = true;
 
             BuildUi();
+        }
+
+        private static bool IsInteractiveAncestor(DependencyObject source)
+        {
+            var cur = source;
+            while (cur != null)
+            {
+                if (cur is ButtonBase || cur is TextBoxBase || cur is ToggleButton || cur is ScrollBar)
+                    return true;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+            return false;
+        }
+
+        private void TryDragWindow(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            var dep = e.OriginalSource as DependencyObject;
+            if (dep != null && IsInteractiveAncestor(dep)) return;
+            try { DragMove(); } catch { }
+        }
+
+        private void UpdateFreeSpaceLabel()
+        {
+            if (_spaceText == null || _pathBox == null) return;
+            string info = InstallerEngine.FormatFreeSpace(_pathBox.Text);
+            _spaceText.Text = string.IsNullOrEmpty(info) ? "" : info;
+        }
+
+        private void BrowseForFolder()
+        {
+            try
+            {
+                string current = InstallerEngine.NormalizeInstallPath(_pathBox != null ? _pathBox.Text : _installedDir);
+                string startDir = Directory.Exists(current) ? current : System.IO.Path.GetDirectoryName(current);
+                if (string.IsNullOrEmpty(startDir) || !Directory.Exists(startDir))
+                    startDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+                IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+                using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dlg.SelectedPath = startDir;
+                    dlg.Description = "Choose where to install SYNC Desktop";
+                    dlg.ShowNewFolderButton = true;
+                    var result = dlg.ShowDialog(new Win32WindowOwner(hwnd));
+                    if (result == System.Windows.Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
+                    {
+                        string picked = dlg.SelectedPath.Trim().TrimEnd('\\');
+                        string leaf = System.IO.Path.GetFileName(picked);
+                        _pathBox.Text = string.Equals(leaf, "SYNC", StringComparison.OrdinalIgnoreCase)
+                            ? picked
+                            : System.IO.Path.Combine(picked, "SYNC");
+                        _installedDir = _pathBox.Text;
+                        UpdateFreeSpaceLabel();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError("Could not open folder picker: " + ex.Message);
+            }
+        }
+
+        private void ShowError(string message)
+        {
+            if (_errorText == null) return;
+            _errorText.Text = message;
+            _errorText.Visibility = Visibility.Visible;
         }
 
         private ImageSource LoadEmbeddedLogo()
@@ -603,20 +726,15 @@ namespace SyncInstaller
                 },
             };
 
-            outer.MouseLeftButtonDown += (s, e) =>
-            {
-                if (e.ButtonState == MouseButtonState.Pressed)
-                {
-                    try { DragMove(); } catch { }
-                }
-            };
+            outer.MouseLeftButtonDown += TryDragWindow;
 
             var rootGrid = new Grid();
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             // Top bar
-            var topBar = new DockPanel { Margin = new Thickness(16, 8, 12, 0), LastChildFill = false };
+            var topBar = new DockPanel { Margin = new Thickness(16, 10, 12, 0), LastChildFill = false, Background = Brushes.Transparent };
+            topBar.MouseLeftButtonDown += TryDragWindow;
             var badge = new TextBlock
             {
                 Text = _isUninstall ? "SYNC UNINSTALLER" : "SYNC INSTALLER  •  v" + Program.AppVersion,
@@ -760,66 +878,75 @@ namespace SyncInstaller
             _installBtn = MakePrimaryButton("INSTALL SYNC", () => StartInstall());
             _readyPanel.Children.Add(_installBtn);
 
-            var customizeToggle = new TextBlock
+            _customizeToggle = new Button
             {
-                Text = "Customize install location & shortcuts ▾",
-                FontSize = 11.5,
+                Content = "Customize install location & shortcuts ▾",
+                Height = 32,
+                Background = Brushes.Transparent,
                 Foreground = new SolidColorBrush(Muted),
+                BorderThickness = new Thickness(0),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Cursor = Cursors.Hand,
-                Margin = new Thickness(0, 12, 0, 4),
+                Margin = new Thickness(0, 10, 0, 2),
+                Padding = new Thickness(12, 0, 12, 0),
+                Template = MakeFlatButtonTemplate(Color.FromArgb(24, 255, 255, 255), new CornerRadius(8)),
             };
-            customizeToggle.MouseLeftButtonUp += (s, e) =>
+            _customizeToggle.Click += (s, e) =>
             {
                 bool show = _optionsPanel.Visibility != Visibility.Visible;
                 _optionsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                customizeToggle.Text = show ? "Hide options ▴" : "Customize install location & shortcuts ▾";
+                _customizeToggle.Content = show ? "Hide options ▴" : "Customize install location & shortcuts ▾";
+                if (show) UpdateFreeSpaceLabel();
             };
-            _readyPanel.Children.Add(customizeToggle);
+            _readyPanel.Children.Add(_customizeToggle);
 
             _optionsPanel = new Border
             {
                 Visibility = Visibility.Collapsed,
                 Margin = new Thickness(0, 8, 0, 0),
-                Padding = new Thickness(12),
+                Padding = new Thickness(14),
                 CornerRadius = new CornerRadius(12),
                 Background = new SolidColorBrush(CardBgColor),
                 BorderThickness = new Thickness(1),
                 BorderBrush = new SolidColorBrush(BorderSubtle),
             };
             var optStack = new StackPanel();
-            optStack.Children.Add(new TextBlock { Text = "INSTALL FOLDER", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Yellow), Margin = new Thickness(0, 0, 0, 5) });
+            var labelRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var folderTitle = new TextBlock { Text = "INSTALL FOLDER", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Yellow), VerticalAlignment = VerticalAlignment.Center };
+            _spaceText = new TextBlock { Text = "", FontSize = 9.5, Foreground = new SolidColorBrush(Muted), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            DockPanel.SetDock(_spaceText, Dock.Right);
+            labelRow.Children.Add(_spaceText);
+            labelRow.Children.Add(folderTitle);
+            optStack.Children.Add(labelRow);
 
             var pathRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+            pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
             pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             _pathBox = new TextBox
             {
                 Text = _installedDir,
-                Background = new SolidColorBrush(Color.FromRgb(22, 22, 28)),
+                Background = new SolidColorBrush(Color.FromRgb(22, 25, 34)),
                 Foreground = Brushes.White,
+                CaretBrush = new SolidColorBrush(Yellow),
+                SelectionBrush = new SolidColorBrush(Color.FromArgb(120, 243, 179, 29)),
                 BorderBrush = new SolidColorBrush(BorderSubtle),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 5, 8, 5),
+                Padding = new Thickness(9, 6, 9, 6),
                 FontSize = 11.5,
+                VerticalContentAlignment = VerticalAlignment.Center,
             };
+            _pathBox.TextChanged += (s, e) => UpdateFreeSpaceLabel();
             Grid.SetColumn(_pathBox, 0);
             pathRow.Children.Add(_pathBox);
 
-            var browse = MakeSecondaryButton("…", () =>
-            {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
-                {
-                    dlg.SelectedPath = _pathBox.Text;
-                    dlg.Description = "Choose where to install SYNC Desktop";
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                        _pathBox.Text = System.IO.Path.Combine(dlg.SelectedPath, "SYNC");
-                }
-            });
-            browse.Height = 28;
-            browse.Padding = new Thickness(10, 0, 10, 0);
+            var browse = MakeSecondaryButton("Browse…", () => BrowseForFolder());
+            browse.Height = 32;
+            browse.FontSize = 11.5;
+            browse.Padding = new Thickness(12, 0, 12, 0);
             Grid.SetColumn(browse, 2);
             pathRow.Children.Add(browse);
             optStack.Children.Add(pathRow);
@@ -827,15 +954,17 @@ namespace SyncInstaller
             _chkDesktop = MakeCheck("Create Desktop shortcut", true);
             _chkStartMenu = MakeCheck("Create Start Menu shortcut", true);
             _chkStartup = MakeCheck("Launch SYNC on Windows startup", false);
+            _chkLaunchAfter = MakeCheck("Open SYNC automatically after installing", true);
             optStack.Children.Add(_chkDesktop);
             optStack.Children.Add(_chkStartMenu);
             optStack.Children.Add(_chkStartup);
+            optStack.Children.Add(_chkLaunchAfter);
             _optionsPanel.Child = optStack;
             _readyPanel.Children.Add(_optionsPanel);
 
             _errorText = new TextBlock
             {
-                Foreground = new SolidColorBrush(Color.FromRgb(255, 110, 120)),
+                Foreground = new SolidColorBrush(Color.FromRgb(255, 118, 128)),
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
@@ -878,10 +1007,21 @@ namespace SyncInstaller
                 Text = "",
                 FontSize = 11,
                 Foreground = new SolidColorBrush(Muted),
-                Margin = new Thickness(0, 8, 0, 0),
+                Margin = new Thickness(0, 8, 0, 14),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             _progressPanel.Children.Add(_detailText);
+
+            _cancelInstallBtn = MakeSecondaryButton("Cancel", () =>
+            {
+                if (_cts != null) _cts.Cancel();
+                _cancelInstallBtn.IsEnabled = false;
+                _statusText.Text = "Cancelling…";
+            });
+            _cancelInstallBtn.Height = 36;
+            _cancelInstallBtn.HorizontalAlignment = HorizontalAlignment.Center;
+            _cancelInstallBtn.Padding = new Thickness(24, 0, 24, 0);
+            _progressPanel.Children.Add(_cancelInstallBtn);
             body.Children.Add(_progressPanel);
 
             // Done panel
@@ -902,10 +1042,38 @@ namespace SyncInstaller
                     if (!string.IsNullOrEmpty(_installedExe) && File.Exists(_installedExe))
                         InstallerEngine.LaunchSyncClean(_installedExe, _installedDir);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Could not launch SYNC: " + ex.Message, "SYNC Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
                 Close();
             });
             _donePanel.Children.Add(_doneLaunchBtn);
+
+            var doneActions = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            doneActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            doneActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            doneActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var openFolderBtn = MakeSecondaryButton("Open Folder", () =>
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(_installedDir) && Directory.Exists(_installedDir))
+                        Process.Start("explorer.exe", "\"" + _installedDir + "\"");
+                }
+                catch { }
+            });
+            openFolderBtn.Height = 36;
+            Grid.SetColumn(openFolderBtn, 0);
+            doneActions.Children.Add(openFolderBtn);
+
+            var finishBtn = MakeSecondaryButton("Close", () => Close());
+            finishBtn.Height = 36;
+            Grid.SetColumn(finishBtn, 2);
+            doneActions.Children.Add(finishBtn);
+
+            _donePanel.Children.Add(doneActions);
             body.Children.Add(_donePanel);
 
             // Footer hint
@@ -915,22 +1083,35 @@ namespace SyncInstaller
                 FontSize = 10,
                 Foreground = new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 18, 0, 0),
+                Margin = new Thickness(0, 16, 0, 0),
             });
         }
 
         private void StartInstall()
         {
             if (_installing) return;
+            string dir;
+            try
+            {
+                dir = InstallerEngine.NormalizeInstallPath(_pathBox != null ? _pathBox.Text : InstallerEngine.DefaultInstallDir);
+                if (_pathBox != null) _pathBox.Text = dir;
+            }
+            catch (Exception ex)
+            {
+                ShowError("Invalid install folder path: " + ex.Message);
+                return;
+            }
+
             _installing = true;
             _errorText.Visibility = Visibility.Collapsed;
             _readyPanel.Visibility = Visibility.Collapsed;
             _progressPanel.Visibility = Visibility.Visible;
+            if (_cancelInstallBtn != null) _cancelInstallBtn.IsEnabled = true;
 
-            string dir = _pathBox != null && !string.IsNullOrWhiteSpace(_pathBox.Text) ? _pathBox.Text.Trim() : InstallerEngine.DefaultInstallDir;
             bool desk = _chkDesktop != null && _chkDesktop.IsChecked == true;
             bool menu = _chkStartMenu != null && _chkStartMenu.IsChecked == true;
             bool startup = _chkStartup != null && _chkStartup.IsChecked == true;
+            bool launchAfter = _chkLaunchAfter == null || _chkLaunchAfter.IsChecked == true;
             _installedDir = dir;
             _installedExe = System.IO.Path.Combine(dir, "SYNC.exe");
             _cts = new CancellationTokenSource();
@@ -939,14 +1120,14 @@ namespace SyncInstaller
             {
                 try
                 {
-                    InstallerEngine.Install(dir, desk, menu, startup, true, p =>
+                    InstallerEngine.Install(dir, desk, menu, startup, launchAfter, p =>
                     {
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
                             _statusText.Text = p.Status;
                             _detailText.Text = p.Detail;
                             _percentText.Text = string.Format("{0:0}%", p.Percent);
-                            double trackW = _progressTrack.ActualWidth > 0 ? _progressTrack.ActualWidth : 352;
+                            double trackW = _progressTrack.ActualWidth > 0 ? _progressTrack.ActualWidth : 380;
                             _progressFill.Width = Math.Max(0, Math.Min(trackW, trackW * (p.Percent / 100.0)));
                         }));
                     }, _cts.Token);
@@ -957,9 +1138,16 @@ namespace SyncInstaller
                         _progressPanel.Visibility = Visibility.Collapsed;
                         _donePanel.Visibility = Visibility.Visible;
                     }));
-
-                    Thread.Sleep(900);
-                    Dispatcher.BeginInvoke(new Action(() => Close()));
+                }
+                catch (OperationCanceledException)
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _installing = false;
+                        _progressPanel.Visibility = Visibility.Collapsed;
+                        _readyPanel.Visibility = Visibility.Visible;
+                        ShowError("Installation cancelled.");
+                    }));
                 }
                 catch (Exception ex)
                 {
@@ -968,8 +1156,7 @@ namespace SyncInstaller
                         _installing = false;
                         _progressPanel.Visibility = Visibility.Collapsed;
                         _readyPanel.Visibility = Visibility.Visible;
-                        _errorText.Text = ex.Message;
-                        _errorText.Visibility = Visibility.Visible;
+                        ShowError(ex.Message);
                     }));
                 }
             });
@@ -1032,14 +1219,54 @@ namespace SyncInstaller
 
         private CheckBox MakeCheck(string text, bool isChecked)
         {
+            var tpl = new ControlTemplate(typeof(CheckBox));
+            var panel = new FrameworkElementFactory(typeof(StackPanel));
+            panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            var box = new FrameworkElementFactory(typeof(Border));
+            box.Name = "chkBox";
+            box.SetValue(Border.WidthProperty, 16.0);
+            box.SetValue(Border.HeightProperty, 16.0);
+            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            box.SetValue(Border.BorderThicknessProperty, new Thickness(1.2));
+            box.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromArgb(95, 255, 255, 255)));
+            box.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(22, 25, 34)));
+            box.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 9, 0));
+
+            var mark = new FrameworkElementFactory(typeof(TextBlock));
+            mark.Name = "chkMark";
+            mark.SetValue(TextBlock.TextProperty, "✓");
+            mark.SetValue(TextBlock.FontSizeProperty, 11.0);
+            mark.SetValue(TextBlock.FontWeightProperty, FontWeights.Black);
+            mark.SetValue(TextBlock.ForegroundProperty, Brushes.Black);
+            mark.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            mark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            mark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            box.AppendChild(mark);
+
+            var label = new FrameworkElementFactory(typeof(ContentPresenter));
+            label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            panel.AppendChild(box);
+            panel.AppendChild(label);
+            tpl.VisualTree = panel;
+
+            var checkedTrigger = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            checkedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Yellow), "chkBox"));
+            checkedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Yellow), "chkBox"));
+            checkedTrigger.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "chkMark"));
+            tpl.Triggers.Add(checkedTrigger);
+
             return new CheckBox
             {
                 Content = text,
                 IsChecked = isChecked,
-                Foreground = Brushes.White,
+                Foreground = new SolidColorBrush(Color.FromRgb(230, 232, 238)),
                 FontSize = 11.5,
-                Margin = new Thickness(0, 3, 0, 3),
+                Margin = new Thickness(0, 4, 0, 4),
                 Cursor = Cursors.Hand,
+                Template = tpl,
             };
         }
 

@@ -1,0 +1,74 @@
+name: Build SYNC Desktop (Windows, Linux, macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'desktop-v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install electron-builder
+        run: npm install --no-save electron-builder
+        working-directory: sync_desktop
+      - name: Build Windows installer (WPF + SHA-256)
+        shell: pwsh
+        run: ./sync_desktop/installer/build-installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-desktop-windows
+          path: |
+            release/windows/SYNC-Setup-*.exe
+            release/windows/SHA256SUMS.txt
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ensure Linux CLI scripts executable
+        run: chmod +x sync_desktop/linux/sync sync_desktop/linux/after-install.sh sync_desktop/linux/after-remove.sh
+      - name: Install electron-builder
+        run: npm install --no-save electron-builder
+        working-directory: sync_desktop
+      - name: Build Linux AppImage, deb, and tar.gz (with sync CLI)
+        run: npx electron-builder --linux AppImage deb tar.gz --x64 --config electron-builder.yml --config.electronVersion=44.10.0
+        working-directory: sync_desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-desktop-linux
+          path: |
+            release/desktop/*.AppImage
+            release/desktop/*.deb
+            release/desktop/*.tar.gz
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install electron-builder
+        run: npm install --no-save electron-builder
+        working-directory: sync_desktop
+      - name: Build macOS dmg and zip (x64 & arm64)
+        run: npx electron-builder --mac dmg zip --x64 --arm64 --config electron-builder.yml --config.electronVersion=44.10.0
+        working-directory: sync_desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-desktop-macos
+          path: |
+            release/desktop/*.dmg
+            release/desktop/*.zip

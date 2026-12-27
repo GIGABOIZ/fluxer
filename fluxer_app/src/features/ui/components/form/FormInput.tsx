@@ -269,7 +269,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 						<button
 							type="button"
 							className={styles.passwordToggle}
-							tabIndex={-1}
+							tabIndex={0}
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={handlePasswordToggle}
 							aria-label={passwordToggleLabel}

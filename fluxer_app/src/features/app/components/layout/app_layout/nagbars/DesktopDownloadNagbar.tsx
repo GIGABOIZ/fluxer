@@ -9,6 +9,7 @@ import {DESKTOP_DOWNLOAD_URL} from '@app/features/app/config/I18nDisplayConstant
 import {DOWNLOAD_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import * as NagbarCommands from '@app/features/ui/commands/NagbarCommands';
 import {openExternalUrl} from '@app/features/ui/utils/NativeUtils';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {AndroidLogoIcon, AppleLogoIcon, WindowsLogoIcon} from '@phosphor-icons/react';
@@ -20,6 +21,9 @@ const DESKTOP_APP_DOWNLOAD_MESSAGE_DESCRIPTOR = msg({
 });
 export const DesktopDownloadNagbar = observer(({isMobile}: {isMobile: boolean}) => {
 	const {i18n} = useLingui();
+	if (isRunningInSyncNativeOrInstalledApp()) {
+		return null;
+	}
 	const handleDownload = () => {
 		openExternalUrl(DESKTOP_DOWNLOAD_URL);
 	};

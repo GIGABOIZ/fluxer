@@ -96,7 +96,7 @@ export function BillingDocumentAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Returns fluxer-dokument-YYYY-MM.zip with fluxer-dokument-YYYY-MM.csv and pdf/<number>.pdf for every invoice, receipt, credit note and refund note issued in the month (Stockholm time). Fails with 409 when any series has a claimed number without a document. The PDFs show buyer names, email addresses and postal addresses. Records the first export of each document as its archive time. Creates audit log entry. Only available on hosted instances. Requires USER_LOOKUP and USER_VIEW_EMAIL permissions.',
+				'Returns sync-documents-YYYY-MM.zip with billing CSV and pdf/<number>.pdf for every invoice, receipt, credit note and refund note issued in the month (Stockholm time). Fails with 409 when any series has a claimed number without a document. The PDFs show buyer names, email addresses and postal addresses. Records the first export of each document as its archive time. Creates audit log entry. Only available on hosted instances. Requires USER_LOOKUP and USER_VIEW_EMAIL permissions.',
 		}),
 		async (ctx) => {
 			requireGrantedAdminACLs(ctx.get('adminUserAcls'), [AdminACLs.USER_VIEW_EMAIL]);
@@ -110,8 +110,8 @@ export function BillingDocumentAdminController(app: HonoApp) {
 				}
 				throw error;
 			}
-			const directory = await mkdtemp(path.join(tmpdir(), 'fluxer-dokument-'));
-			const zipPath = path.join(directory, `fluxer-dokument-${month}.zip`);
+			const directory = await mkdtemp(path.join(tmpdir(), 'sync-documents-'));
+			const zipPath = path.join(directory, `sync-documents-${month}.zip`);
 			try {
 				await writeZipArchive(zipPath, async (archive) => {
 					await archive.append(exported.csv, {name: exported.csvFilename});
@@ -134,7 +134,7 @@ export function BillingDocumentAdminController(app: HonoApp) {
 					status: 200,
 					headers: {
 						'Content-Type': 'application/zip',
-						'Content-Disposition': `attachment; filename="fluxer-dokument-${month}.zip"`,
+						'Content-Disposition': `attachment; filename="sync-documents-${month}.zip"`,
 						'Cache-Control': 'private, no-store',
 					},
 				});

@@ -6,9 +6,15 @@
   "homepage": "https://app.synchat.cv",
   "license": "AGPL-3.0-or-later",
   "main": "src/main.cjs",
+  "bin": {
+    "sync": "linux/sync"
+  },
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win --config electron-builder.yml"
+    "dist:win": "electron-builder --win --config electron-builder.yml",
+    "dist:linux": "electron-builder --linux AppImage deb tar.gz --x64 --config electron-builder.yml",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --config electron-builder.yml",
+    "dist:all": "npm run dist:win && npm run dist:linux && npm run dist:mac"
   }
 }

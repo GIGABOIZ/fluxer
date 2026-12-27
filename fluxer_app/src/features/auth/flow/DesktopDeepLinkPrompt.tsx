@@ -3,6 +3,7 @@
 import {Routes} from '@app/app/Routes';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import styles from '@app/features/auth/flow/DesktopDeepLinkPrompt.module.css';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {Platform} from '@app/features/platform/types/Platform';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {Button} from '@app/features/ui/button/Button';
@@ -37,7 +38,9 @@ export const DesktopDeepLinkPrompt: React.FC<DesktopDeepLinkPromptProps> = ({cod
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const isMobileBrowser = Platform.isMobileBrowser;
-	if (isDesktop() || isMobileBrowser || RuntimeConfig.isSelfHosted()) return null;
+	if (isDesktop() || isRunningInSyncNativeOrInstalledApp() || isMobileBrowser || RuntimeConfig.isSelfHosted()) {
+		return null;
+	}
 	const getPath = (): string => {
 		switch (kind) {
 			case 'invite':

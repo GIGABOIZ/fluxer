@@ -124,8 +124,13 @@ export const HelpCenterButtonControl = observer(() => {
 	);
 });
 
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
+
 export const DownloadButtonControl = observer(() => {
 	const {i18n} = useLingui();
+	if (isRunningInSyncNativeOrInstalledApp()) {
+		return null;
+	}
 	return (
 		<Switch
 			ariaLabel={i18n._(SHOW_DOWNLOAD_BUTTON_DESCRIPTOR)}

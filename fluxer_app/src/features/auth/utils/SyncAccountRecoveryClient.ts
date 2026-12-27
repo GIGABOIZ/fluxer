@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+	fetchWithRequestCache,
+	invalidateCachedPrefix,
+} from '@app/features/platform/utils/SyncRequestCache';
 import SessionManager from '@app/features/platform/state/AuthSession';
 
 export type RecoveryProviderSlug = 'google' | 'microsoft' | 'github';
@@ -119,19 +123,33 @@ export function getProviderDisplayName(provider: RecoveryProviderSlug): string {
 	return 'GitHub';
 }
 
+const LIKES_CACHE_PREFIX = 'sync:likes:';
+const LIKES_CACHE_TTL_MS = 45_000;
+
 export async function fetchAccountLikes(userId: string): Promise<AccountLikesSummary | null> {
-	const res = await apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
-		method: 'GET',
-		auth: true,
-	});
-	return res.ok ? res.data : null;
+	return fetchWithRequestCache<AccountLikesSummary | null>(
+		`${LIKES_CACHE_PREFIX}${userId}`,
+		LIKES_CACHE_TTL_MS,
+		async () => {
+			const res = await apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
+				method: 'GET',
+				auth: true,
+			});
+			return res.ok ? res.data : null;
+		},
+		(value) => value !== null,
+	);
 }
 
 export async function submitPermanentAccountLike(userId: string) {
-	return apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
+	const res = await apiRequest<AccountLikesSummary>(`/api/v1/sync/users/${encodeURIComponent(userId)}/likes`, {
 		method: 'POST',
 		auth: true,
 	});
+	if (res.ok) {
+		invalidateCachedPrefix(`${LIKES_CACHE_PREFIX}${userId}`);
+	}
+	return res;
 }
 
 export async function fetchRecoveryConfig() {

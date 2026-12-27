@@ -96,20 +96,11 @@ export const ForgotPasswordForm = observer(function ForgotPasswordForm({
 					<Trans>Send reset link</Trans>
 				</Button>
 			</form>
-			<div style={{marginTop: '0.75rem', textAlign: 'center'}}>
+			<div className={styles.recoveryActionWrap}>
 				<button
 					type="button"
 					onClick={() => setShowProviderRecovery(true)}
-					style={{
-						background: 'none',
-						border: 0,
-						padding: 0,
-						color: '#FFE600',
-						fontSize: '0.82rem',
-						fontWeight: 700,
-						cursor: 'pointer',
-						textDecoration: 'underline',
-					}}
+					className={styles.recoveryActionLink}
 					data-flx="auth.forgot-password-page.forgot-recovery-code"
 				>
 					Forgot Recovery Code?

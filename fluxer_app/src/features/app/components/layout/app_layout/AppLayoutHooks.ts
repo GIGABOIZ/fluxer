@@ -22,6 +22,7 @@ import Channels from '@app/features/channel/state/Channels';
 import DeveloperOptions from '@app/features/devtools/state/DeveloperOptions';
 import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';
 import * as NotificationUtils from '@app/features/notification/utils/NotificationUtils';
+import {isRunningInSyncNativeOrInstalledApp} from '@app/features/platform/utils/SyncAppShell';
 import {resolvePriceAnnouncementCampaign} from '@app/features/premium/config/PriceAnnouncementCampaign';
 import {resolvePurchaseAccountState} from '@app/features/premium/hooks/usePurchaseAccountGate';
 import PremiumState from '@app/features/premium/state/PremiumState';
@@ -188,11 +189,12 @@ export const useNagbarConditions = (): NagbarConditions => {
 		if (listPriceSwitch.effective_at == null || listPriceSwitch.billing_cycle == null) return false;
 		return !nagbarState.getLegacyPriceOptInDismissed(priceAnnouncementCampaign.campaign.id);
 	})();
-	const isNativeDesktop = isDesktop();
+	const isNativeDesktop = isDesktop() || isRunningInSyncNativeOrInstalledApp();
 	const hasBrokenElectronNativeContext = hasUnavailableElectronNativeContext();
 	const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 	const isDesktopBrowser = !isNativeDesktop && !hasBrokenElectronNativeContext && !isMobileDevice;
 	const canShowDesktopDownload = (() => {
+		if (isRunningInSyncNativeOrInstalledApp()) return false;
 		if (nagbarState.forceHideDesktopDownload) return false;
 		if (nagbarState.forceDesktopDownload) return true;
 		return isDesktopBrowser && !nagbarState.desktopDownloadDismissed;
