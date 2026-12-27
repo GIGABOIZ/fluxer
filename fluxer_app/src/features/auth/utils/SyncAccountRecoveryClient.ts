@@ -242,7 +242,79 @@ export async function completeForgotRecoveryRequest(payload: {
 	});
 }
 
+import {getProtectedSessionStorage} from '@app/features/platform/state/ProtectedWebStorage';
+
 const FIREBASE_SDK_VERSION = '11.6.1';
+
+function createMemoryStorage(): Storage {
+	const map = new Map<string, string>();
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.has(key) ? map.get(key)! : null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, String(value));
+		},
+	};
+}
+
+/**
+ * ProtectedWebStorage deletes window.sessionStorage in production bundles.
+ * Firebase Auth SDK checks window.sessionStorage during signInWithPopup/OAuth state tracking.
+ * Temporarily expose the protected sessionStorage (or an ephemeral memory fallback) only
+ * for the duration of the popup so Firebase never fails with "missing initial state".
+ */
+async function withWindowSessionStorage<T>(fn: () => Promise<T>): Promise<T> {
+	if (typeof window === 'undefined') return fn();
+	const hadDescriptor = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
+	let usable = false;
+	try {
+		usable = Boolean(window.sessionStorage);
+	} catch {
+		usable = false;
+	}
+	if (usable) return fn();
+
+	const backing = getProtectedSessionStorage() ?? createMemoryStorage();
+	let restored = false;
+	try {
+		Object.defineProperty(window, 'sessionStorage', {
+			value: backing,
+			configurable: true,
+			writable: true,
+		});
+		restored = true;
+	} catch {
+		// Browser refused redefining sessionStorage; proceed normally
+	}
+	try {
+		return await fn();
+	} finally {
+		if (restored) {
+			try {
+				if (hadDescriptor) {
+					Object.defineProperty(window, 'sessionStorage', hadDescriptor);
+				} else {
+					delete (window as unknown as Record<string, unknown>).sessionStorage;
+				}
+			} catch {
+				// Ignore cleanup errors
+			}
+		}
+	}
+}
 
 /**
  * Authenticates the user with an official Firebase OAuth popup strictly for recovery binding/verification.
@@ -252,63 +324,96 @@ export async function authenticateWithFirebaseProvider(
 	provider: RecoveryProviderSlug,
 	firebaseConfig: FirebasePublicConfig,
 ): Promise<string> {
-	const appModule = (await import(
-		/* webpackIgnore: true */
-		`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`
-	)) as {
-		initializeApp: (cfg: Record<string, string>, name?: string) => unknown;
-		getApps: () => Array<{name: string}>;
-	};
-	const authModule = (await import(
-		/* webpackIgnore: true */
-		`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-auth.js`
-	)) as {
-		getAuth: (app: unknown) => unknown;
-		GoogleAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
-		GithubAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
-		OAuthProvider: new (id: string) => {setCustomParameters: (p: Record<string, string>) => void};
-		signInWithPopup: (auth: unknown, prov: unknown) => Promise<{user: {getIdToken: (force?: boolean) => Promise<string>}}>;
-		signOut: (auth: unknown) => Promise<void>;
-	};
-
-	const appName = 'sync-recovery-binding';
-	const existing = appModule.getApps().find((a) => a.name === appName);
-	const app =
-		existing ??
-		appModule.initializeApp(
-			{
-				apiKey: firebaseConfig.apiKey,
-				authDomain: firebaseConfig.authDomain,
-				projectId: firebaseConfig.projectId,
-			},
-			appName,
-		);
-	const auth = authModule.getAuth(app);
-	let prov: unknown;
-	if (provider === 'google') {
-		const g = new authModule.GoogleAuthProvider();
-		g.setCustomParameters({prompt: 'select_account'});
-		prov = g;
-	} else if (provider === 'microsoft') {
-		const m = new authModule.OAuthProvider('microsoft.com');
-		m.setCustomParameters({prompt: 'select_account'});
-		prov = m;
-	} else {
-		const gh = new authModule.GithubAuthProvider();
-		gh.setCustomParameters({allow_signup: 'false'});
-		prov = gh;
-	}
-
+	// Wrap dynamic SDK import + initialization + popup inside withWindowSessionStorage
+	// because ProtectedWebStorage removes window.sessionStorage in production bundles.
 	try {
-		const credential = await authModule.signInWithPopup(auth, prov);
-		const idToken = await credential.user.getIdToken(true);
-		// Sign out of the ephemeral recovery popup session immediately; SYNC keeps its own session.
-		await authModule.signOut(auth).catch(() => undefined);
-		return idToken;
+		return await withWindowSessionStorage(async () => {
+			const appModule = (await import(
+				/* webpackIgnore: true */
+				`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`
+			)) as {
+				initializeApp: (cfg: Record<string, string>, name?: string) => unknown;
+				getApps: () => Array<{name: string}>;
+			};
+			const authModule = (await import(
+				/* webpackIgnore: true */
+				`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-auth.js`
+			)) as {
+				getAuth: (app: unknown) => unknown;
+				initializeAuth?: (app: unknown, deps: {persistence?: unknown; popupRedirectResolver?: unknown}) => unknown;
+				browserPopupRedirectResolver?: unknown;
+				inMemoryPersistence?: unknown;
+				GoogleAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
+				GithubAuthProvider: new () => {setCustomParameters: (p: Record<string, string>) => void};
+				OAuthProvider: new (id: string) => {setCustomParameters: (p: Record<string, string>) => void};
+				signInWithPopup: (
+					auth: unknown,
+					prov: unknown,
+					resolver?: unknown,
+				) => Promise<{user: {getIdToken: (force?: boolean) => Promise<string>}}>;
+				signOut: (auth: unknown) => Promise<void>;
+			};
+
+			const appName = 'sync-recovery-binding';
+			const existing = appModule.getApps().find((a) => a.name === appName);
+			const app =
+				existing ??
+				appModule.initializeApp(
+					{
+						apiKey: firebaseConfig.apiKey,
+						authDomain: firebaseConfig.authDomain,
+						projectId: firebaseConfig.projectId,
+					},
+					appName,
+				);
+			let auth: unknown;
+			if (!existing && typeof authModule.initializeAuth === 'function') {
+				try {
+					auth = authModule.initializeAuth(app, {
+						persistence: authModule.inMemoryPersistence,
+						popupRedirectResolver: authModule.browserPopupRedirectResolver,
+					});
+				} catch {
+					auth = authModule.getAuth(app);
+				}
+			} else {
+				auth = authModule.getAuth(app);
+			}
+			let prov: unknown;
+			if (provider === 'google') {
+				const g = new authModule.GoogleAuthProvider();
+				g.setCustomParameters({prompt: 'select_account'});
+				prov = g;
+			} else if (provider === 'microsoft') {
+				const m = new authModule.OAuthProvider('microsoft.com');
+				m.setCustomParameters({prompt: 'select_account'});
+				prov = m;
+			} else {
+				const gh = new authModule.GithubAuthProvider();
+				gh.setCustomParameters({allow_signup: 'false'});
+				prov = gh;
+			}
+
+			const credential = await authModule.signInWithPopup(
+				auth,
+				prov,
+				authModule.browserPopupRedirectResolver,
+			);
+			const idToken = await credential.user.getIdToken(true);
+			// Sign out of the ephemeral recovery popup session immediately; SYNC keeps its own session.
+			await authModule.signOut(auth).catch(() => undefined);
+			return idToken;
+		});
 	} catch (err) {
 		const code =
 			err && typeof err === 'object' && 'code' in err ? String((err as {code?: unknown}).code ?? '') : '';
+		const msg = err instanceof Error ? err.message : '';
 		const label = getProviderDisplayName(provider);
+		if (code === 'auth/missing-initial-state' || msg.toLowerCase().includes('missing initial state')) {
+			throw new Error(
+				`Your browser blocked session storage during ${label} sign-in. Allow popups & temporary site storage for this site (e.g. disable strict storage blocking/Shields for ${typeof window !== 'undefined' ? window.location.hostname : 'this site'}), then try again.`,
+			);
+		}
 		if (code === 'auth/unauthorized-domain') {
 			const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
 			throw new Error(

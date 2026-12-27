@@ -49,7 +49,15 @@
       "destination": "/api/server?__sync_path=/upload-relay/:path*"
     },
     {
-      "source": "/((?!assets/|static/|web/|api/|manifest\\.json$|sw\\.js$|robots\\.txt$).*)",
+      "source": "/__/auth/:path*",
+      "destination": "https://sync-84a53.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/:path*",
+      "destination": "https://sync-84a53.firebaseapp.com/__/firebase/:path*"
+    },
+    {
+      "source": "/((?!assets/|static/|web/|api/|__/auth/|__/firebase/|manifest\\.json$|sw\\.js$|robots\\.txt$).*)",
       "destination": "/index.html"
     }
   ],
@@ -204,6 +212,10 @@
         {
           "key": "Referrer-Policy",
           "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin-allow-popups"
         }
       ]
     }
