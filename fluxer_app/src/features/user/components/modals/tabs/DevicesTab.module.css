@@ -243,3 +243,66 @@
 	background: var(--background-secondary);
 	border: 1px solid var(--background-header-secondary);
 }
+
+.logoutBtn {
+	flex-shrink: 0;
+}
+
+.inlineCard {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 1rem;
+	border-radius: 0.75rem;
+	border: 1px solid var(--background-header-secondary);
+	background-color: var(--background-secondary);
+}
+
+.inlineHeader {
+	display: flex;
+	flex-direction: column;
+	gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+	.inlineHeader {
+		flex-direction: row;
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+}
+
+.inlineTitle {
+	margin: 0;
+	font-size: 0.9375rem;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+
+.inlineSubtitle {
+	margin: 0.2rem 0 0;
+	font-size: 0.75rem;
+	line-height: 1.4;
+	color: var(--text-primary-muted);
+}
+
+.inlineHeaderActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	flex-shrink: 0;
+}
+
+.inlineLoading {
+	display: flex;
+	justify-content: center;
+	padding: 1.5rem 0;
+}
+
+.inlineError {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	font-size: 0.8125rem;
+	color: var(--text-primary-muted);
+}

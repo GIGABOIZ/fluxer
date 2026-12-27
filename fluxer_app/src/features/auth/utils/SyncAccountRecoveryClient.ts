@@ -299,9 +299,38 @@ export async function authenticateWithFirebaseProvider(
 		prov = gh;
 	}
 
-	const credential = await authModule.signInWithPopup(auth, prov);
-	const idToken = await credential.user.getIdToken(true);
-	// Sign out of the ephemeral recovery popup session immediately; SYNC keeps its own session.
-	await authModule.signOut(auth).catch(() => undefined);
-	return idToken;
+	try {
+		const credential = await authModule.signInWithPopup(auth, prov);
+		const idToken = await credential.user.getIdToken(true);
+		// Sign out of the ephemeral recovery popup session immediately; SYNC keeps its own session.
+		await authModule.signOut(auth).catch(() => undefined);
+		return idToken;
+	} catch (err) {
+		const code =
+			err && typeof err === 'object' && 'code' in err ? String((err as {code?: unknown}).code ?? '') : '';
+		const label = getProviderDisplayName(provider);
+		if (code === 'auth/unauthorized-domain') {
+			const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+			throw new Error(
+				`${host} is not yet authorized in Firebase Authentication (Authorized domains). Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`,
+			);
+		}
+		if (code === 'auth/operation-not-allowed') {
+			throw new Error(
+				`${label} sign-in is not enabled yet in Firebase Authentication. Enable ${label} under Firebase Console → Authentication → Sign-in method.`,
+			);
+		}
+		if (code === 'auth/popup-blocked') {
+			throw new Error(`Your browser blocked the ${label} sign-in popup. Allow popups for this site and try again.`);
+		}
+		if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+			throw new Error(`${label} sign-in was cancelled before completion.`);
+		}
+		if (code === 'auth/account-exists-with-different-credential') {
+			throw new Error(
+				`An account with that email already exists under a different provider in Firebase. Use your original provider or configure account linking.`,
+			);
+		}
+		throw err;
+	}
 }

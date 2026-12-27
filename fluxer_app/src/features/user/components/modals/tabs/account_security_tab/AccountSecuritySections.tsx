@@ -10,7 +10,10 @@ import {AccountTabContent} from '@app/features/user/components/modals/tabs/accou
 import {DangerZoneTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/DangerZoneTab';
 import {SecurityTabContent} from '@app/features/user/components/modals/tabs/account_security_tab/SecurityTab';
 import {BlockedUsersContent} from '@app/features/user/components/modals/tabs/BlockedUsersTab';
-import {LinkedDevicesManagementModal} from '@app/features/user/components/modals/tabs/DevicesTab';
+import {
+	InlineDevicesSection,
+	LinkedDevicesManagementModal,
+} from '@app/features/user/components/modals/tabs/DevicesTab';
 import type {AccountSettingsManagementSectionId} from '@app/features/user/components/settings_utils/SettingsNavigationGroups';
 import {
 	BLOCKED_USERS_DESCRIPTOR,
@@ -111,6 +114,14 @@ export const AccountSecuritySections: React.FC<AccountSecuritySectionsProps> = o
 					<div style={{marginTop: '1rem'}}>
 						<AccountRecoveryProviderCard />
 					</div>
+				</SettingsSection>
+				<SettingsSection
+					id="devices"
+					title="Devices & Active Sessions"
+					defaultExpanded={true}
+					data-flx="user.account-security-sections.devices"
+				>
+					<InlineDevicesSection />
 				</SettingsSection>
 				<SettingsSection
 					id="danger_zone"

@@ -314,15 +314,14 @@ const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 						>
 							<Button
 								type="button"
-								square
 								compact
-								variant="secondary"
+								variant="danger"
 								aria-label={i18n._(REVOKE_DEVICE_DESCRIPTOR)}
 								aria-keyshortcuts="Shift+Enter Shift+Space"
 								onClick={handleRevokeClick}
 								onKeyDown={handleRevokeKeyDown}
-								className={styles.revokeButton}
-								icon={
+								className={styles.logoutBtn}
+								leftIcon={
 									<XIcon
 										className={styles.actionIcon}
 										weight="bold"
@@ -330,7 +329,9 @@ const AuthSessionItem: React.FC<AuthSessionProps> = observer(
 									/>
 								}
 								data-flx="user.devices-tab.auth-session-item.revoke-button.push"
-							/>
+							>
+								<Trans>Log out</Trans>
+							</Button>
 						</Tooltip>
 					)}
 					{selectionMode && !isCurrent && (
@@ -508,3 +509,113 @@ export const LinkedDevicesManagementModal = observer(() => (
 		<DevicesTabContent data-flx="user.devices-tab.linked-devices-management-modal.devices-tab-content" />
 	</Modal.Root>
 ));
+
+/**
+ * Inline Devices & Active Sessions panel embedded directly in Account Settings
+ * so users can immediately see logged-in devices and sign out without hunting for a modal button.
+ */
+export const InlineDevicesSection: React.FC = observer(() => {
+	const {i18n} = useLingui();
+	const [authSessionTarget] = useState(currentInstanceTarget);
+	const authSessionIdHash = AuthSessionState.authSessionIdHash;
+	const authSessions = AuthSessionState.authSessions;
+	const fetchStatus = AuthSessionState.fetchStatus;
+	const otherDevices = useMemo(
+		() => authSessions.filter((authSession) => authSession.id !== authSessionIdHash),
+		[authSessionIdHash, authSessions],
+	);
+	const otherDeviceIds = useMemo(() => otherDevices.map((s) => s.id), [otherDevices]);
+	const currentSession = authSessions.find((authSession) => authSession.id === authSessionIdHash);
+
+	useEffect(() => {
+		AuthSessionCommands.fetch(authSessionTarget);
+	}, [authSessionTarget]);
+
+	const openAllOtherDevicesRevokeModal = useCallback(() => {
+		if (otherDeviceIds.length === 0) return;
+		ModalCommands.push(
+			modal(() => (
+				<DeviceRevokeModal
+					sessionIdHashes={otherDeviceIds}
+					target={authSessionTarget}
+					data-flx="user.inline-devices-section.all-other-revoke-modal"
+				/>
+			)),
+		);
+	}, [authSessionTarget, otherDeviceIds]);
+
+	return (
+		<div className={styles.inlineCard} data-flx="user.inline-devices-section">
+			<div className={styles.inlineHeader}>
+				<div>
+					<h3 className={styles.inlineTitle}>
+						<Trans>Devices &amp; Active Sessions</Trans>
+					</h3>
+					<p className={styles.inlineSubtitle}>
+						<Trans>
+							See where your SYNC account is signed in and log out of any device you don&apos;t recognise. Locations are approximate and IP-based (not GPS).
+						</Trans>
+					</p>
+				</div>
+				<div className={styles.inlineHeaderActions}>
+					<Button
+						type="button"
+						small
+						variant="secondary"
+						onClick={() => AuthSessionCommands.fetch(authSessionTarget)}
+						data-flx="user.inline-devices-section.refresh"
+					>
+						<Trans>Refresh</Trans>
+					</Button>
+					{otherDeviceIds.length >= 1 && (
+						<Button
+							type="button"
+							small
+							variant="danger"
+							onClick={openAllOtherDevicesRevokeModal}
+							data-flx="user.inline-devices-section.logout-all-other"
+						>
+							<Trans>Log out all other devices</Trans>
+						</Button>
+					)}
+				</div>
+			</div>
+
+			{fetchStatus === 'idle' || fetchStatus === 'pending' ? (
+				<div className={styles.inlineLoading}>
+					<Spinner data-flx="user.inline-devices-section.spinner" />
+				</div>
+			) : fetchStatus === 'error' || !currentSession ? (
+				<div className={styles.inlineError}>
+					<span>{i18n._(WE_RE_HAVING_TROUBLE_CONNECTING_TO_THE_SPACE_DESCRIPTOR)}</span>
+					<Button type="button" small variant="secondary" onClick={() => AuthSessionCommands.fetch(authSessionTarget)}>
+						{i18n._(TRY_AGAIN_DESCRIPTOR)}
+					</Button>
+				</div>
+			) : (
+				<div className={styles.devicesGrid}>
+					<AuthSessionItem
+						authSession={currentSession}
+						target={authSessionTarget}
+						isCurrent={true}
+						data-flx="user.inline-devices-section.current"
+					/>
+					{otherDevices.length === 0 ? (
+						<p className={styles.selectionHint}>
+							<Trans>No other active devices signed into this account.</Trans>
+						</p>
+					) : (
+						otherDevices.map((authSession) => (
+							<AuthSessionItem
+								key={authSession.id}
+								authSession={authSession}
+								target={authSessionTarget}
+								data-flx="user.inline-devices-section.other"
+							/>
+						))
+					)}
+				</div>
+			)}
+		</div>
+	);
+});
