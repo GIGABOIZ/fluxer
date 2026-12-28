@@ -1331,6 +1331,7 @@ const SPECIAL_STAFF_BADGE_IDS = [OG_MEMBER_BADGE_ID, MODERATOR_BADGE_ID, CORE_ST
 
 const GRANTED_BADGE_NEEDLES = ['veronika', 'mentalist', 'gigaboiz', 'gaboiz', 'indresh maurya', 'indreshmaurya'] as const;
 const SPECIAL_BADGE_NEEDLES = ['indresh maurya', 'indreshmaurya', 'mentalist'] as const;
+const VERIFIED_ONLY_USERNAMES = new Set(['arush442010', 'dustbornsoul']);
 
 function normalizeBadgeIdentity(value: string): string {
 	return value.trim().toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
@@ -1344,6 +1345,12 @@ function matchesGrantedBadgeUser(username: string, globalName: string): boolean 
 	const u = normalizeBadgeIdentity(username);
 	const g = normalizeBadgeIdentity(globalName);
 	return GRANTED_BADGE_NEEDLES.some((needle) => u.includes(needle) || g.includes(needle));
+}
+
+function matchesVerifiedOnlyUser(username: string, globalName: string): boolean {
+	const u = username.trim().toLowerCase();
+	const g = globalName.trim().toLowerCase();
+	return VERIFIED_ONLY_USERNAMES.has(u) || VERIFIED_ONLY_USERNAMES.has(g);
 }
 
 function matchesSpecialBadgeUser(username: string, globalName: string): boolean {
@@ -1418,7 +1425,11 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				avatarMediaPath?: string | null;
 				bannerMediaPath?: string | null;
 			}> = [];
-			const candidateUsers = userEntries.filter((entry) => matchesGrantedBadgeUser(entry.username, entry.globalName));
+			const candidateUsers = userEntries.filter(
+				(entry) =>
+					matchesGrantedBadgeUser(entry.username, entry.globalName) ||
+					matchesVerifiedOnlyUser(entry.username, entry.globalName),
+			);
 			Logger.info(
 				{
 					totalUsersScanned: userEntries.length,
@@ -1436,13 +1447,15 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					Logger.warn({uid: entry.uid, username: entry.username}, '[SYNC Badges] userRepo.findUnique returned null');
 					continue;
 				}
-				const nextFlags = user.flags | UserFlags.STAFF;
+				const isStaffGrantUser = matchesGrantedBadgeUser(user.username, user.globalName ?? '');
+				const nextFlags = isStaffGrantUser ? user.flags | UserFlags.STAFF : user.flags;
 				const nextBadges = new Set<bigint>(user.badgeIds);
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
 				nextBadges.add(VERIFIED_BADGE_ID);
-				const shouldHaveFounder = isFounderUsername(user.username);
+				const shouldHaveFounder = isStaffGrantUser && isFounderUsername(user.username);
 				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
-				const shouldHaveSpecialBadges = matchesSpecialBadgeUser(user.username, user.globalName ?? '');
+				const shouldHaveSpecialBadges =
+					isStaffGrantUser && matchesSpecialBadgeUser(user.username, user.globalName ?? '');
 				let addedSpecialBadge = false;
 				if (shouldHaveSpecialBadges) {
 					for (const badgeId of SPECIAL_STAFF_BADGE_IDS) {
@@ -1469,21 +1482,26 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 						grantedAllNow = true;
 					}
 				}
+				const shouldVerifyEmail = isStaffGrantUser && !user.emailVerified;
 				if (
 					user.flags !== nextFlags ||
 					!hadBadge ||
 					addedSpecialBadge ||
 					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl || grantedAllNow)) ||
-					!user.emailVerified
+					shouldVerifyEmail
 				) {
 					await userRepo.patchUpsert(
 						user.id,
-						{
-							flags: nextFlags,
-							badge_ids: nextBadges,
-							acls: nextAcls,
-							email_verified: true,
-						},
+						isStaffGrantUser
+							? {
+									flags: nextFlags,
+									badge_ids: nextBadges,
+									acls: nextAcls,
+									email_verified: true,
+								}
+							: {
+									badge_ids: nextBadges,
+								},
 						user.toRow(),
 					);
 					Logger.info(

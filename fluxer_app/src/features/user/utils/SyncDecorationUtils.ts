@@ -9,6 +9,8 @@ const SYNC_DECORATED_USERNAMES = new Set([
 	'epstein',
 	'gigaboiz',
 	'gigaboiz2',
+	'arush442010',
+	'dustbornsoul',
 ]);
 
 export function isSyncFounderUser(
