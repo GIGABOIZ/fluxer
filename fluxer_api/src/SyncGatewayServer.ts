@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import crypto from 'node:crypto';
+import {resolveSyncSecretSeed} from '@app/SyncSecretConfig';
 import type http from 'node:http';
 import {type ChannelID, createChannelID, createGuildID, createUserID, type GuildID} from '@app/api/BrandedTypes';
 import {ChannelDataRepository} from '@app/api/channel/repositories/ChannelDataRepository';
@@ -1064,12 +1065,7 @@ const HTTP_GATEWAY_TOKEN_TTL_MS = 12 * 60 * 60_000;
 const HTTP_GATEWAY_MAX_POLL_WAIT_MS = 5000;
 
 function getHttpGatewaySigningKey(): Buffer {
-	const seed =
-		process.env.SYNC_SECRET_SEED?.trim() ||
-		process.env.BLOB_READ_WRITE_TOKEN?.trim() ||
-		process.env.FIREBASE_DATABASE_URL?.trim() ||
-		process.env.VERCEL_PROJECT_ID?.trim() ||
-		'sync-local-dev-deterministic-seed';
+	const seed = resolveSyncSecretSeed(process.env);
 	return crypto.createHmac('sha256', seed).update('sync:http-gateway-v1').digest();
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {resolveIntegrationsEncryptionSeed} from '@app/SyncSecretConfig';
 import crypto from 'node:crypto';
 import {
 	normalizeDomainName,
@@ -485,11 +486,7 @@ async function mutateStore<T>(
 }
 
 function deriveEncryptionKey(env: NodeJS.ProcessEnv = process.env): Buffer {
-	const seed =
-		env.SYNC_INTEGRATIONS_ENCRYPTION_KEY?.trim() ||
-		env.SYNC_SECRET_SEED?.trim() ||
-		env.FLUXER_CONNECTION_INITIATION_SECRET?.trim() ||
-		'sync-local-dev-integrations-key';
+	const seed = resolveIntegrationsEncryptionSeed(env);
 	return crypto.createHash('sha256').update(`sync:integrations:aes256gcm:v1:${seed}`).digest();
 }
 
@@ -516,8 +513,8 @@ export function decryptIntegrationTokens(
 	env: NodeJS.ProcessEnv = process.env,
 ): OAuthTokenPayload | null {
 	if (!envelope || envelope.v !== 1) return null;
+	const key = deriveEncryptionKey(env);
 	try {
-		const key = deriveEncryptionKey(env);
 		const iv = Buffer.from(envelope.iv, 'base64url');
 		const tag = Buffer.from(envelope.tag, 'base64url');
 		const ciphertext = Buffer.from(envelope.data, 'base64url');
