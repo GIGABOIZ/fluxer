@@ -35,13 +35,18 @@
 
 .dock {
 	position: fixed;
-	bottom: 1rem;
-	right: 1rem;
+	bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+	right: max(1rem, env(safe-area-inset-right, 0px));
 	z-index: 950;
+	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
 	gap: 0.625rem;
+	max-width: calc(100vw - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1rem));
+	max-height: calc(100dvh - max(2rem, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 1rem));
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	pointer-events: none;
 }
 
@@ -52,7 +57,9 @@
 /* Native SYNC toast / notification card — uses app theme tokens, never Admin Portal yellow/black */
 .notifCard {
 	position: relative;
-	width: min(376px, calc(100vw - 2rem));
+	box-sizing: border-box;
+	width: min(376px, calc(100vw - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1rem)));
+	max-width: 100%;
 	border-radius: 0.75rem;
 	border: 1px solid var(--background-header-secondary, rgba(255, 255, 255, 0.1));
 	background: var(--background-floating, var(--background-secondary, #111214));
@@ -148,6 +155,8 @@
 	display: flex;
 	align-items: center;
 	gap: 0.4rem;
+	flex-wrap: wrap;
+	min-width: 0;
 }
 
 .unreadDot {
@@ -164,6 +173,8 @@
 	font-weight: 700;
 	line-height: 1.25;
 	color: var(--text-primary);
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .timestamp {
@@ -328,8 +339,10 @@
 }
 
 .historyDrawer {
-	width: min(392px, calc(100vw - 2rem));
-	max-height: min(460px, 70vh);
+	box-sizing: border-box;
+	width: min(392px, calc(100vw - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1rem)));
+	max-width: 100%;
+	max-height: min(460px, 70dvh);
 	border-radius: 0.85rem;
 	border: 1px solid var(--background-header-secondary, rgba(255, 255, 255, 0.12));
 	background: var(--background-floating, var(--background-secondary, #111214));
@@ -410,7 +423,9 @@
 }
 
 .reminderCard {
-	width: min(376px, calc(100vw - 2rem));
+	box-sizing: border-box;
+	width: min(376px, calc(100vw - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1rem)));
+	max-width: 100%;
 	border-radius: 0.75rem;
 	border: 1px solid var(--background-header-secondary, rgba(255, 255, 255, 0.1));
 	background: var(--background-floating, var(--background-secondary, #111214));
@@ -426,8 +441,10 @@
 @media (max-width: 640px) {
 	.dock {
 		bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
-		right: 0.75rem;
-		left: 0.75rem;
+		right: max(0.75rem, env(safe-area-inset-right, 0px));
+		left: max(0.75rem, env(safe-area-inset-left, 0px));
+		max-width: none;
+		max-height: calc(100dvh - 5.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 		align-items: stretch;
 	}
 
@@ -439,6 +456,30 @@
 
 	.historyPill {
 		align-self: flex-end;
+	}
+}
+
+@media (max-width: 360px) {
+	.notifCard,
+	.reminderCard {
+		padding: 0.72rem 0.78rem;
+	}
+
+	.primaryBtn,
+	.secondaryBtn {
+		padding: 0 0.62rem;
+		font-size: 0.75rem;
+	}
+}
+
+@media (max-height: 500px) {
+	.dock {
+		bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+		max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+	}
+
+	.historyDrawer {
+		max-height: 68dvh;
 	}
 }
 

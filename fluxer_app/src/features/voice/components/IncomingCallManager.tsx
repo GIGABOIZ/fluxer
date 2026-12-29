@@ -78,19 +78,32 @@ function getWindowSize(): WindowSize {
 	};
 }
 
-function getCenterPosition(windowSize: WindowSize): Position {
+function getEffectiveOverlaySize(windowSize: WindowSize): {width: number; height: number; marginX: number; marginY: number} {
+	const marginX = windowSize.width <= 480 ? 8 : 12;
+	const marginY = windowSize.height <= 520 ? 12 : 12;
 	return {
-		x: Math.max(0, windowSize.width / 2 - INCOMING_CALL_OVERLAY_WIDTH / 2),
-		y: Math.max(0, windowSize.height / 2 - INCOMING_CALL_OVERLAY_HEIGHT / 2),
+		width: Math.min(INCOMING_CALL_OVERLAY_WIDTH, Math.max(200, windowSize.width - marginX * 2)),
+		height: Math.min(INCOMING_CALL_OVERLAY_HEIGHT, Math.max(220, windowSize.height - marginY * 2)),
+		marginX,
+		marginY,
+	};
+}
+
+function getCenterPosition(windowSize: WindowSize): Position {
+	const eff = getEffectiveOverlaySize(windowSize);
+	return {
+		x: Math.max(eff.marginX, windowSize.width / 2 - eff.width / 2),
+		y: Math.max(eff.marginY, windowSize.height / 2 - eff.height / 2),
 	};
 }
 
 function clampPositionToWindow(position: Position, windowSize: WindowSize): Position {
-	const maxX = Math.max(0, windowSize.width - INCOMING_CALL_OVERLAY_WIDTH);
-	const maxY = Math.max(0, windowSize.height - INCOMING_CALL_OVERLAY_HEIGHT);
+	const eff = getEffectiveOverlaySize(windowSize);
+	const maxX = Math.max(eff.marginX, windowSize.width - eff.width - eff.marginX);
+	const maxY = Math.max(eff.marginY, windowSize.height - eff.height - eff.marginY);
 	return {
-		x: clampNumber(position.x, 0, maxX),
-		y: clampNumber(position.y, 0, maxY),
+		x: clampNumber(position.x, eff.marginX, maxX),
+		y: clampNumber(position.y, eff.marginY, maxY),
 	};
 }
 

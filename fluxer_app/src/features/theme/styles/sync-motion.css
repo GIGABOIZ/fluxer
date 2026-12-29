@@ -428,10 +428,7 @@ html:not(.reduced-motion) [class*='emptyState'] {
 }
 
 /* ---- G. Toasts & System Feedback (58–65) ---- */
-html:not(.reduced-motion) [class*='Toast.module__toast___']:not([data-exiting='true']) {
-	animation: syncToastIn var(--sync-dur-base) var(--sync-ease-out);
-}
-
+/* Toast entrance/exit is driven by Framer Motion in Toast.tsx; avoid overriding its transform. */
 html:not(.reduced-motion) [data-exiting='true'] {
 	animation: syncToastOut var(--sync-dur-fast) var(--sync-ease-snappy) forwards;
 }

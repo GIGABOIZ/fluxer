@@ -59,10 +59,15 @@
 
 .root {
 	z-index: var(--ic-z-index);
+	box-sizing: border-box;
 	position: fixed;
 	top: 0;
 	inset-inline-start: 0;
-	width: min(var(--ic-width), calc(100vw - var(--ic-viewport-margin)));
+	width: min(
+		var(--ic-width),
+		calc(100vw - max(var(--ic-viewport-margin), env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1rem))
+	);
+	max-height: calc(100dvh - max(1.5rem, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 1rem));
 	pointer-events: auto;
 	isolation: isolate;
 	color: var(--ic-text-primary);
@@ -70,6 +75,8 @@
 
 .card {
 	position: relative;
+	box-sizing: border-box;
+	max-height: inherit;
 	border-radius: var(--ic-radius);
 	border: 0.0625rem solid var(--ic-surface-border);
 	background:
@@ -78,7 +85,9 @@
 	box-shadow: var(--ic-surface-shadow);
 	backdrop-filter: var(--ic-surface-blur);
 	-webkit-backdrop-filter: var(--ic-surface-blur);
-	overflow: hidden;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
 }
 
 .dragHandle {
@@ -294,5 +303,33 @@
 }
 
 .bottomSheetStack {
-	padding: 0 1rem 1rem;
+	padding: 0 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 480px) {
+	.root {
+		--ic-viewport-margin: 1rem;
+		--ic-padding-x: 1.125rem;
+		--ic-padding-top: 1.375rem;
+		--ic-padding-bottom: 1.125rem;
+		--ic-circle-gap: 2.25rem;
+		--ic-circle-size: 3.5rem;
+		--ic-avatar-size: 5rem;
+	}
+}
+
+@media (max-height: 520px) {
+	.root {
+		--ic-padding-top: 1rem;
+		--ic-padding-bottom: 0.875rem;
+		--ic-avatar-size: 3.75rem;
+		--ic-circle-size: 3.25rem;
+		--ic-circle-gap: 2.5rem;
+	}
+	.header {
+		margin-bottom: 0.625rem;
+	}
+	.callerInfo {
+		margin-bottom: 0.875rem;
+	}
 }

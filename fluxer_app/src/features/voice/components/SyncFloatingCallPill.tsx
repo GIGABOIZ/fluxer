@@ -159,12 +159,27 @@ export const SyncFloatingCallPill = observer(() => {
 		});
 	}, []);
 
-	// Track viewport resize for safe edge clamping
+	// Track viewport & visualViewport (for mobile keyboard-open offsets) for safe edge clamping
+	const [keyboardInset, setKeyboardInset] = useState(0);
 	useEffect(() => {
 		if (typeof window === 'undefined') return;
-		const onResize = () => setViewport({w: window.innerWidth, h: window.innerHeight});
+		const vv = window.visualViewport;
+		const onResize = () => {
+			const w = vv ? Math.round(vv.width) : window.innerWidth;
+			const h = vv ? Math.round(vv.height) : window.innerHeight;
+			setViewport({w, h});
+			const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+			setKeyboardInset(kb);
+		};
+		onResize();
 		window.addEventListener('resize', onResize, {passive: true});
-		return () => window.removeEventListener('resize', onResize);
+		vv?.addEventListener('resize', onResize, {passive: true});
+		vv?.addEventListener('scroll', onResize, {passive: true});
+		return () => {
+			window.removeEventListener('resize', onResize);
+			vv?.removeEventListener('resize', onResize);
+			vv?.removeEventListener('scroll', onResize);
+		};
 	}, []);
 
 	// Detect real incoming ringing calls from CallState (reactive inside observer())
@@ -482,15 +497,42 @@ export const SyncFloatingCallPill = observer(() => {
 		return null;
 	}
 
+	const isNarrowMobile = viewport.w <= 640;
+	const elWidth = rootRef.current?.offsetWidth || (expanded ? Math.min(viewport.w - 20, 352) : 240);
+	const elHeight = rootRef.current?.offsetHeight || 44;
+	const safeBottomPresetStyle =
+		keyboardInset > 0
+			? `calc(${keyboardInset}px + var(--sync-safe-bottom, env(safe-area-inset-bottom, 0px)) + 0.75rem)`
+			: undefined;
+
 	const positionStyle: CSSProperties = dragCoords
-		? {left: `${dragCoords.x}px`, top: `${dragCoords.y}px`, transform: 'scale(1.02)'}
+		? {left: `${dragCoords.x}px`, top: `${dragCoords.y}px`, scale: '1.02'}
 		: prefs.positionPreset === 'custom' && prefs.customX !== null && prefs.customY !== null
-			? {
-					left: `${Math.max(EDGE_MARGIN_PX, Math.min(viewport.w - 160, Math.round(prefs.customX * viewport.w)))}px`,
-					top: `${Math.max(EDGE_MARGIN_PX, Math.min(viewport.h - 60, Math.round(prefs.customY * viewport.h)))}px`,
-					transform: 'translate(-50%, -50%)',
-				}
-			: getPresetPositionStyle(prefs.positionPreset);
+			? isNarrowMobile && expanded
+				? {
+						left: '50%',
+						transform: 'translateX(-50%)',
+						top: `${Math.max(
+							EDGE_MARGIN_PX,
+							Math.min(viewport.h - elHeight - EDGE_MARGIN_PX, Math.round(prefs.customY * viewport.h - elHeight / 2)),
+						)}px`,
+					}
+				: {
+						left: `${Math.max(
+							EDGE_MARGIN_PX,
+							Math.min(viewport.w - elWidth - EDGE_MARGIN_PX, Math.round(prefs.customX * viewport.w - elWidth / 2)),
+						)}px`,
+						top: `${Math.max(
+							EDGE_MARGIN_PX,
+							Math.min(viewport.h - elHeight - EDGE_MARGIN_PX, Math.round(prefs.customY * viewport.h - elHeight / 2)),
+						)}px`,
+					}
+			: {
+					...getPresetPositionStyle(prefs.positionPreset),
+					...(safeBottomPresetStyle && prefs.positionPreset.startsWith('bottom')
+						? {bottom: safeBottomPresetStyle}
+						: {}),
+				};
 
 	const animClass =
 		prefs.animationIntensity === 'off'

@@ -7,17 +7,21 @@
 }
 
 .containerMobile {
-	inset-inline-end: 1rem;
-	inset-inline-start: 1rem;
-	top: max(calc(1rem + env(safe-area-inset-top, 0px)), calc(var(--toast-anchor-bottom, 0px) + 0.75rem));
+	inset-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+	inset-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+	top: max(calc(0.75rem + env(safe-area-inset-top, 0px)), calc(var(--toast-anchor-bottom, 0px) + 0.625rem));
 	display: flex;
 	justify-content: center;
+	max-width: 100%;
+	box-sizing: border-box;
 }
 
 .containerDesktop {
 	transform: translateX(-50%);
 	top: max(calc(1.5rem + env(safe-area-inset-top, 0px)), calc(var(--toast-anchor-bottom, 0px) + 0.75rem));
 	left: 50%;
+	max-width: min(calc(100vw - 2rem), 34rem);
+	box-sizing: border-box;
 }
 
 :global(html.platform-native #toast-portal-root) .containerDesktop {
@@ -29,11 +33,14 @@
 
 :global(html.platform-native #toast-portal-root) .containerMobile {
 	top: max(
-		calc(1rem + env(safe-area-inset-top, 0px) + var(--native-titlebar-height, 0px)),
-		calc(var(--toast-anchor-bottom, 0px) + 0.75rem)
+		calc(0.75rem + env(safe-area-inset-top, 0px) + var(--native-titlebar-height, 0px)),
+		calc(var(--toast-anchor-bottom, 0px) + 0.625rem)
 	);
 }
 
 .toastWrapper {
 	pointer-events: auto;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
 }
