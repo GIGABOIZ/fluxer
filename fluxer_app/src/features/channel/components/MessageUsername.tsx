@@ -14,7 +14,11 @@ import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -54,7 +58,8 @@ export const MessageUsername = observer(
 		}, []);
 		const keyboardModeEnabled = KeyboardMode.keyboardModeEnabled;
 		const isFounder = isSyncFounderUser(user);
-		const isRgbDecorated = isSyncRgbDecoratedUser(user);
+		const isRgbDecorated = isSyncRgbNameplateUser(user);
+		const isVerified = isSyncVerifiedUser(user);
 		const usernameNode = (
 			<span className="syncNameWithBadge">
 				<FocusRing data-flx="channel.message-username.focus-ring">
@@ -77,7 +82,7 @@ export const MessageUsername = observer(
 					</span>
 				</FocusRing>
 				{isFounder && <SyncFounderBadge size={15} />}
-				{isRgbDecorated && <SyncVerifiedBadge size={14} />}
+				{isVerified && <SyncVerifiedBadge size={14} />}
 			</span>
 		);
 		if (message.isCrosspostCopy) {

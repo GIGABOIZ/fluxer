@@ -75,6 +75,16 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			animatedUrl: hoverBannerUrl,
 			kind: 'banner',
 		});
+		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		useEffect(() => {
+			setFailedBannerUrl(null);
+		}, [bannerUrl, hoverBannerUrl]);
+		const resolvedBannerImgUrl =
+			activeBannerUrl && activeBannerUrl !== failedBannerUrl
+				? activeBannerUrl
+				: bannerUrl && bannerUrl !== failedBannerUrl
+					? bannerUrl
+					: null;
 		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
 		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
 		const setMeasuredBannerElement = useCallback((node: HTMLDivElement | null) => {
@@ -196,12 +206,27 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 				>
 					<div
 						className={userProfileModalStyles.bannerImage}
-						style={{
-							backgroundColor: bannerColor,
-							...(activeBannerUrl ? {backgroundImage: `url(${activeBannerUrl})`} : {}),
-						}}
+						style={{backgroundColor: bannerColor}}
 						data-flx="user.user-profile-modal.profile-media-header.div"
-					/>
+					>
+						{resolvedBannerImgUrl && (
+							<img
+								src={resolvedBannerImgUrl}
+								alt=""
+								aria-hidden="true"
+								draggable={false}
+								decoding="async"
+								onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
+								style={{
+									width: '100%',
+									height: '100%',
+									objectFit: 'cover',
+									objectPosition: 'center',
+									display: 'block',
+								}}
+							/>
+						)}
+					</div>
 				</foreignObject>
 			</svg>
 		);

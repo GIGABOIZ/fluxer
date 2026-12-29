@@ -6,6 +6,7 @@ import * as ChannelStickerCommands from '@app/features/channel/commands/ChannelS
 import ChannelSticker from '@app/features/channel/state/ChannelSticker';
 import Channels from '@app/features/channel/state/Channels';
 import * as CommandUtils from '@app/features/devtools/utils/CommandUtils';
+import {formatCommandFailure, formatSynciaSystemMessage} from '@app/features/user/utils/SynciaVoice';
 import Emoji from '@app/features/emoji/state/Emoji';
 import {checkEmojiAvailabilityWithGuildFallback} from '@app/features/expressions/utils/ExpressionPermissionUtils';
 import ChannelMemberCount from '@app/features/guild/state/ChannelMemberCount';
@@ -427,7 +428,10 @@ export const useTextareaSubmit = ({
 					continue;
 				}
 				if (availability.lockReason) {
-					const errorMessage = CommandUtils.createSystemMessage(channelId, availability.lockReason);
+					const errorMessage = CommandUtils.createSystemMessage(
+						channelId,
+						formatSynciaSystemMessage('permission', availability.lockReason),
+					);
 					MessageCommands.createOptimistic(channelId, errorMessage.toJSON());
 				}
 				return true;
@@ -637,7 +641,7 @@ export const useTextareaSubmit = ({
 						const detail = FormUtils.extractErrorMessage(i18n, error);
 						const errorMessage = CommandUtils.createSystemMessage(
 							channelId,
-							i18n._(COULDN_T_RUN_THAT_COMMAND_DESCRIPTOR, {detail}),
+							formatCommandFailure(detail),
 						);
 						MessageCommands.createOptimistic(channelId, errorMessage.toJSON());
 						return;

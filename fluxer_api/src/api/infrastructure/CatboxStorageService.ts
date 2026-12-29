@@ -39,7 +39,10 @@ const __dirname = dirname(__filename);
 const LEGACY_OBJECT_ID_SEPARATOR = '\u0000';
 const MULTIPART_PART_BUCKET = '__sync_catbox_parts';
 const FIREBASE_MEDIA_URL_PREFIX = 'firebase-media://';
-const MAX_RAM_CACHE_BYTES = 4 * 1024 * 1024;
+const MAX_RAM_CACHE_ENTRY_BYTES = 2 * 1024 * 1024;
+const MAX_RAM_CACHE_TOTAL_BYTES = 24 * 1024 * 1024;
+const MAX_MULTIPART_UPLOADS = 24;
+const MULTIPART_UPLOAD_TTL_MS = 15 * 60_000;
 const DIRECT_REDIRECT_THRESHOLD_BYTES = 4 * 1024 * 1024;
 const DB_LIST_CACHE_TTL_MS = 500;
 
@@ -240,6 +243,7 @@ async function streamToBuffer(readable: Readable): Promise<Buffer> {
 export class CatboxStorageService implements IStorageService {
 	private objects: Map<string, CatboxStoredObject> = new Map();
 	private ramCache: Map<string, { buffer: Buffer; contentType: string; etag?: string }> = new Map();
+	private ramCacheBytes = 0;
 	private multipartUploads: Map<
 		string,
 		{
@@ -247,6 +251,7 @@ export class CatboxStorageService implements IStorageService {
 			key: string;
 			bucket: string;
 			contentType?: string;
+			updatedAtMs: number;
 		}
 	> = new Map();
 	private lastDbSyncAt = 0;
@@ -362,8 +367,17 @@ export class CatboxStorageService implements IStorageService {
 		const cleanKey = normalizeKey(key);
 		const existing = this.objects.get(id) ?? (await this.getStoredObject(bucket, key).catch(() => null));
 		this.objects.delete(id);
-		this.ramCache.delete(cleanKey);
-		this.ramCache.delete(`${normalizeBucket(bucket)}/${cleanKey}`);
+		const removedClean = this.ramCache.get(cleanKey);
+		if (removedClean) {
+			this.ramCacheBytes -= removedClean.buffer.byteLength;
+			this.ramCache.delete(cleanKey);
+		}
+		const scopedKey = `${normalizeBucket(bucket)}/${cleanKey}`;
+		const removedScoped = this.ramCache.get(scopedKey);
+		if (removedScoped) {
+			this.ramCacheBytes -= removedScoped.buffer.byteLength;
+			this.ramCache.delete(scopedKey);
+		}
 		this.saveToDisk();
 		if (hasDatabaseQueryExecutor()) {
 			await deleteOneOrMany(SyncCatboxObjects.deleteByPk({object_id: id}));
@@ -404,13 +418,31 @@ export class CatboxStorageService implements IStorageService {
 		return null;
 	}
 
+	private pruneMultipartUploads(nowMs = Date.now()): void {
+		for (const [id, entry] of this.multipartUploads.entries()) {
+			if (nowMs - entry.updatedAtMs > MULTIPART_UPLOAD_TTL_MS) {
+				entry.parts.clear();
+				this.multipartUploads.delete(id);
+			}
+		}
+		while (this.multipartUploads.size >= MAX_MULTIPART_UPLOADS) {
+			const oldest = this.multipartUploads.keys().next().value;
+			if (!oldest) break;
+			this.multipartUploads.get(oldest)?.parts.clear();
+			this.multipartUploads.delete(oldest);
+		}
+	}
+
 	/**
-	 * In-memory RAM buffer for instant playback without redundant fetches
+	 * In-memory byte-budgeted LRU buffer for fast playback without unbounded RSS growth.
 	 */
 	getInMemoryBuffer(keyOrPath: string): { buffer: Buffer; contentType: string; etag?: string } | null {
 		const clean = normalizeKey(keyOrPath);
 		for (const [k, v] of this.ramCache.entries()) {
 			if (k === clean || clean.endsWith(`/${k}`) || k.endsWith(`/${clean}`) || k.endsWith(clean)) {
+				// Promote to MRU tail
+				this.ramCache.delete(k);
+				this.ramCache.set(k, v);
 				return v;
 			}
 		}
@@ -418,15 +450,26 @@ export class CatboxStorageService implements IStorageService {
 	}
 
 	setInMemoryBuffer(key: string, buffer: Buffer, contentType: string, etag?: string): void {
-		if (buffer.byteLength > MAX_RAM_CACHE_BYTES) {
+		if (buffer.byteLength > MAX_RAM_CACHE_ENTRY_BYTES) {
 			return;
 		}
 		const clean = normalizeKey(key);
-		if (this.ramCache.size > 60) {
-			const firstKey = this.ramCache.keys().next().value;
-			if (firstKey) this.ramCache.delete(firstKey);
+		const prev = this.ramCache.get(clean);
+		if (prev) {
+			this.ramCacheBytes -= prev.buffer.byteLength;
+			this.ramCache.delete(clean);
+		}
+		while (this.ramCacheBytes + buffer.byteLength > MAX_RAM_CACHE_TOTAL_BYTES && this.ramCache.size > 0) {
+			const oldestKey = this.ramCache.keys().next().value;
+			if (!oldestKey) break;
+			const oldestVal = this.ramCache.get(oldestKey);
+			if (oldestVal) {
+				this.ramCacheBytes -= oldestVal.buffer.byteLength;
+			}
+			this.ramCache.delete(oldestKey);
 		}
 		this.ramCache.set(clean, { buffer, contentType, etag });
+		this.ramCacheBytes += buffer.byteLength;
 	}
 
 	async resolveMediaBuffer(
@@ -500,9 +543,13 @@ export class CatboxStorageService implements IStorageService {
 		}
 
 		if (process.env.VERCEL && matched.size > DIRECT_REDIRECT_THRESHOLD_BYTES && isRemoteHttpUrl(matched.url)) {
+			const redirectContentType =
+				matched.contentType && matched.contentType !== 'application/octet-stream'
+					? matched.contentType
+					: this.inferMimeType(matched.url);
 			return {
 				redirectUrl: matched.url,
-				contentType: matched.contentType,
+				contentType: redirectContentType,
 				etag: matched.etag,
 			};
 		}
@@ -989,11 +1036,13 @@ export class CatboxStorageService implements IStorageService {
 			sha256: '',
 			lastModified: new Date().toISOString(),
 		};
+		this.pruneMultipartUploads();
 		this.multipartUploads.set(uploadId, {
 			parts: new Map(),
 			key: normalizeKey(params.key),
 			bucket: normalizeBucket(params.bucket),
 			contentType: params.contentType,
+			updatedAtMs: Date.now(),
 		});
 		await this.persistStoredObject(meta);
 		return {uploadId};
@@ -1045,9 +1094,17 @@ export class CatboxStorageService implements IStorageService {
 			const metaObj = await this.getStoredObject(MULTIPART_PART_BUCKET, `${params.uploadId}/__meta`);
 			if (!metaObj) throw new Error(`Invalid uploadId: ${params.uploadId}`);
 			const parsed = JSON.parse(metaObj.contentType) as {bucket: string; key: string; contentType?: string};
-			upload = {parts: new Map(), bucket: parsed.bucket, key: parsed.key, contentType: parsed.contentType};
+			upload = {
+				parts: new Map(),
+				bucket: parsed.bucket,
+				key: parsed.key,
+				contentType: parsed.contentType,
+				updatedAtMs: Date.now(),
+			};
+			this.pruneMultipartUploads();
 			this.multipartUploads.set(params.uploadId, upload);
 		}
+		upload.updatedAtMs = Date.now();
 		upload.parts.set(params.partNumber, buffer);
 
 		if (hasDatabaseQueryExecutor() || process.env.VERCEL) {

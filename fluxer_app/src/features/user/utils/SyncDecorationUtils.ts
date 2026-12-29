@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {User} from '@app/features/user/models/User';
+import {PublicUserFlags} from '@fluxer/constants/src/UserConstants';
 
 const SYNC_DECORATED_USERNAMES = new Set([
 	'veronika007',
@@ -13,6 +14,16 @@ const SYNC_DECORATED_USERNAMES = new Set([
 	'dustbornsoul',
 ]);
 
+type DecorationUser = Pick<User, 'isStaff' | 'username' | 'globalName' | 'flags'> | null | undefined;
+
+function hasLegacyOrStaffDecoration(user: DecorationUser): boolean {
+	if (!user) return false;
+	if (typeof user.isStaff === 'function' && user.isStaff()) return true;
+	const uname = (user.username ?? '').trim().toLowerCase();
+	const gname = (user.globalName ?? '').trim().toLowerCase();
+	return SYNC_DECORATED_USERNAMES.has(uname) || SYNC_DECORATED_USERNAMES.has(gname);
+}
+
 export function isSyncFounderUser(
 	user: Pick<User, 'username' | 'globalName'> | null | undefined,
 ): boolean {
@@ -21,14 +32,20 @@ export function isSyncFounderUser(
 	return uname === 'gigaboiz';
 }
 
-export function isSyncRgbDecoratedUser(
-	user: Pick<User, 'isStaff' | 'username' | 'globalName'> | null | undefined,
-): boolean {
+export function isSyncVerifiedUser(user: DecorationUser): boolean {
 	if (!user) return false;
-	if (typeof user.isStaff === 'function' && user.isStaff()) return true;
-	const uname = (user.username ?? '').trim().toLowerCase();
-	const gname = (user.globalName ?? '').trim().toLowerCase();
-	return SYNC_DECORATED_USERNAMES.has(uname) || SYNC_DECORATED_USERNAMES.has(gname);
+	if (hasLegacyOrStaffDecoration(user)) return true;
+	return ((user.flags ?? 0) & PublicUserFlags.VERIFIED_BADGE) !== 0;
+}
+
+export function isSyncRgbNameplateUser(user: DecorationUser): boolean {
+	if (!user) return false;
+	if (hasLegacyOrStaffDecoration(user)) return true;
+	return ((user.flags ?? 0) & PublicUserFlags.RGB_NAMEPLATE) !== 0;
+}
+
+export function isSyncRgbDecoratedUser(user: DecorationUser): boolean {
+	return isSyncVerifiedUser(user) || isSyncRgbNameplateUser(user);
 }
 
 export function getSyncProfileShareUrl(userId: string): string {

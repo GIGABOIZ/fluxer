@@ -8,6 +8,13 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {describeAccountTierBlock, promptForAccountTier} from '@app/features/auth/utils/AccountTierPrompt';
 import DeveloperOptions from '@app/features/devtools/state/DeveloperOptions';
 import {createSystemMessage} from '@app/features/devtools/utils/CommandUtils';
+import {
+	formatDmDeliveryFailure,
+	formatSafetyFlaggedFailure,
+	formatSynciaSystemMessage,
+	formatUnclaimedDmFailure,
+	formatUnclaimedMessageFailure,
+} from '@app/features/user/utils/SynciaVoice';
 import * as DraftCommands from '@app/features/messaging/commands/DraftCommands';
 import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
 import {AttachmentUploadConnectivityModal} from '@app/features/messaging/components/alerts/AttachmentUploadConnectivityModal';
@@ -1073,7 +1080,7 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 			const directMessagePrivacySettingsPath = formatUserSettingsPath(i18n, 'privacy_safety', 'communication');
 			const systemMessage = createSystemMessage(
 				channelId,
-				i18n._(YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_THIS_IS_DESCRIPTOR, {directMessagePrivacySettingsPath}),
+				formatDmDeliveryFailure(directMessagePrivacySettingsPath),
 			);
 			MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
 			return;
@@ -1081,7 +1088,10 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 		const tierBlock = describeAccountTierBlock(error);
 		if (tierBlock !== null && promptForAccountTier(error)) {
 			const tierMessage = accountGateReason(i18n, tierBlock);
-			MessageCommands.createOptimistic(channelId, createSystemMessage(channelId, tierMessage).toJSON());
+			MessageCommands.createOptimistic(
+				channelId,
+				createSystemMessage(channelId, formatSynciaSystemMessage('account', tierMessage)).toJSON(),
+			);
 			return;
 		}
 		const unclaimedErrorCode = getUnclaimedAccountErrorCode(error);
@@ -1089,8 +1099,8 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 			const systemMessage = createSystemMessage(
 				channelId,
 				unclaimedErrorCode === APIErrorCodes.UNCLAIMED_ACCOUNT_CANNOT_SEND_DIRECT_MESSAGES
-					? i18n._(YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_YOU_NEED_DESCRIPTOR)
-					: i18n._(YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_YOU_NEED_2_DESCRIPTOR),
+					? formatUnclaimedDmFailure({errorCode: unclaimedErrorCode})
+					: formatUnclaimedMessageFailure({errorCode: unclaimedErrorCode}),
 			);
 			MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
 			return;
@@ -1101,7 +1111,10 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 				conversationLimit?.code === APIErrorCodes.ACCOUNT_LIMITED) &&
 			conversationLimit.message
 		) {
-			const systemMessage = createSystemMessage(channelId, conversationLimit.message);
+			const systemMessage = createSystemMessage(
+				channelId,
+				formatSynciaSystemMessage('account', conversationLimit.message, {errorCode: conversationLimit.code}),
+			);
 			MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
 			if (
 				conversationLimit.code === APIErrorCodes.NEW_CONVERSATIONS_LIMITED &&
@@ -1114,11 +1127,7 @@ class MessageQueue extends Queue<MessageQueuePayload, RestResponse<Message> | un
 		if (getApiErrorBody(error)?.code === APIErrorCodes.CONTENT_BLOCKED) {
 			const systemMessage = createSystemMessage(
 				channelId,
-				i18n._(
-					RuntimeConfig.isSelfHosted()
-						? YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_SELF_HOSTED_DESCRIPTOR
-						: YOUR_MESSAGE_COULD_NOT_BE_DELIVERED_BECAUSE_IT_DESCRIPTOR,
-				),
+				formatSafetyFlaggedFailure(RuntimeConfig.isSelfHosted(), {errorCode: APIErrorCodes.CONTENT_BLOCKED}),
 			);
 			MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
 			return;

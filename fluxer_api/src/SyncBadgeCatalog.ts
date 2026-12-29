@@ -116,6 +116,7 @@ function shieldBadge(id: string, c1: string, c2: string, inner: string, stroke =
 
 export const VERIFIED_BADGE_ID = 900000000000000001n;
 export const FOUNDER_BADGE_ID = 900000000000000002n;
+export const RGB_NAMEPLATE_BADGE_ID = 900000000000000041n;
 
 export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 	// ===== CORE / AUTHORITY (8) =====
@@ -777,6 +778,24 @@ export const SYNC_BADGE_CATALOG: ReadonlyArray<SyncBadgeDefinition> = [
 			'#0EA5E9',
 			'<circle cx="12" cy="12" r="3.6" fill="#FDE047"/><ellipse cx="12" cy="12" rx="8.2" ry="2.8" transform="rotate(-24 12 12)" stroke="#FFFFFF" stroke-width="1.5" fill="none"/>',
 		),
+	},
+	{
+		id: '900000000000000041',
+		position: 41,
+		slug: 'rgb_nameplate',
+		name: 'RGB Nameplate',
+		description: 'Animated RGB username and avatar glow across SYNC',
+		category: 'Special',
+		asset: 'badges/rgb_nameplate.webp',
+		color: '#A855F7',
+		svg:
+			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">' +
+			'<defs><linearGradient id="b41" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">' +
+			'<stop offset="0%" stop-color="#FF3B8D"/><stop offset="25%" stop-color="#FFE94D"/><stop offset="55%" stop-color="#3BFF9C"/><stop offset="80%" stop-color="#3BD1FF"/><stop offset="100%" stop-color="#9B5CFF"/>' +
+			'</linearGradient></defs>' +
+			'<rect x="2" y="5" width="20" height="14" rx="4.5" fill="url(#b41)" stroke="#000000" stroke-width="1.1"/>' +
+			'<path d="M7.5 14.5L10.2 9.5L12.8 14.5M8.4 12.8H11.9M14.6 9.5H17.2C18.1 9.5 18.7 10 18.7 10.8C18.7 11.6 18.1 12.1 17.2 12.1H14.6V9.5ZM14.6 12.1H17.3" stroke="#000000" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>' +
+			'</svg>',
 	},
 ];
 

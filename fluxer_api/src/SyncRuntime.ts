@@ -28,6 +28,7 @@ import {
 	DEFAULT_SYNC_TIER_LIMITS,
 	FOUNDER_BADGE_ID,
 	getSyncBadgeByAssetPath,
+	RGB_NAMEPLATE_BADGE_ID,
 	SYNC_BADGE_CATALOG,
 	type SyncLimitsConfig,
 	type SyncTierLimits,
@@ -1448,10 +1449,14 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 					continue;
 				}
 				const isStaffGrantUser = matchesGrantedBadgeUser(user.username, user.globalName ?? '');
-				const nextFlags = isStaffGrantUser ? user.flags | UserFlags.STAFF : user.flags;
+				let nextFlags = isStaffGrantUser
+					? user.flags | UserFlags.STAFF | UserFlags.VERIFIED_BADGE | UserFlags.RGB_NAMEPLATE
+					: user.flags | UserFlags.VERIFIED_BADGE | UserFlags.RGB_NAMEPLATE;
 				const nextBadges = new Set<bigint>(user.badgeIds);
 				const hadBadge = nextBadges.has(VERIFIED_BADGE_ID);
+				const hadRgbBadge = nextBadges.has(RGB_NAMEPLATE_BADGE_ID);
 				nextBadges.add(VERIFIED_BADGE_ID);
+				nextBadges.add(RGB_NAMEPLATE_BADGE_ID);
 				const shouldHaveFounder = isStaffGrantUser && isFounderUsername(user.username);
 				const hadFounder = nextBadges.has(FOUNDER_BADGE_ID);
 				const shouldHaveSpecialBadges =
@@ -1486,6 +1491,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 				if (
 					user.flags !== nextFlags ||
 					!hadBadge ||
+					!hadRgbBadge ||
 					addedSpecialBadge ||
 					(shouldHaveFounder && (!hadFounder || !hadOwnerAcl || grantedAllNow)) ||
 					shouldVerifyEmail
@@ -1500,6 +1506,7 @@ async function ensureSyncGrantedBadgesOnce(): Promise<void> {
 									email_verified: true,
 								}
 							: {
+									flags: nextFlags,
 									badge_ids: nextBadges,
 								},
 						user.toRow(),

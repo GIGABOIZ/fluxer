@@ -21,7 +21,11 @@ import {User} from '@app/features/user/models/User';
 import UserProfileMobile from '@app/features/user/state/UserProfileMobile';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {MUTUAL_FRIENDS_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import type {UserPartial} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -132,7 +136,7 @@ const MutualFriendsList: React.FC<{profile: Profile; onClose: () => void}> = obs
 									className={
 										isSyncFounderUser(friendRecord)
 											? 'syncFounderUsername'
-											: isSyncRgbDecoratedUser(friendRecord)
+											: isSyncRgbNameplateUser(friendRecord)
 												? 'syncRgbUsername'
 												: undefined
 									}
@@ -140,7 +144,7 @@ const MutualFriendsList: React.FC<{profile: Profile; onClose: () => void}> = obs
 									{NicknameUtils.getNickname(friendRecord, profile.guildId ?? null)}
 								</span>
 								{isSyncFounderUser(friendRecord) && <SyncFounderBadge size={14} />}
-								{isSyncRgbDecoratedUser(friendRecord) && <SyncVerifiedBadge size={13} />}
+								{isSyncVerifiedUser(friendRecord) && <SyncVerifiedBadge size={13} />}
 							</span>
 							<span className={styles.itemDetail} data-flx="user.mutual-items-sheet.mutual-friends-list.item-detail">
 								{NicknameUtils.formatTagForStreamerMode(friendRecord.tag)}

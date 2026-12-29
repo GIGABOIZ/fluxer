@@ -33,6 +33,7 @@ import {
 	THIS_CONNECTION_HAS_BEEN_VERIFIED_DESCRIPTOR,
 	THIS_CONNECTION_HAS_NOT_BEEN_VERIFIED_DESCRIPTOR,
 } from '@app/features/user/utils/UserMessageDescriptors';
+import {isSynciaUserId, SYNCIA_BIO} from '@app/features/user/utils/SynciaIdentity';
 import {ConnectionTypes} from '@fluxer/constants/src/ConnectionConstants';
 import {getDateFormatter} from '@fluxer/date_utils/src/DateFormatterCache';
 import type {UserProfile} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -117,7 +118,8 @@ export const UserProfileBio: React.FC<{
 	}) => {
 		const {i18n} = useLingui();
 		const resolvedProfile = profileData ?? profile?.getEffectiveProfile() ?? null;
-		const rawBioContent = resolvedProfile?.bio ?? '';
+		const isSyncia = isSynciaUserId(profile?.userId);
+		const rawBioContent = isSyncia ? SYNCIA_BIO : (resolvedProfile?.bio ?? '');
 		const bioContent = rawBioContent.trim();
 		const shouldTruncate = !!onShowMore;
 		const bioRef = useRef<HTMLDivElement | null>(null);

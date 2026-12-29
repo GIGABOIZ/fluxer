@@ -24,6 +24,13 @@ import {
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 import {DEFAULT_STOCK_LIMITS} from '@fluxer/limits/src/LimitDefaults';
 import type {UserPartial, UserPrivate, User as WireUser} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
+import {
+	SYNCIA_DISCRIMINATOR,
+	SYNCIA_DISPLAY_NAME,
+	SYNCIA_MEMBER_SINCE_DATE,
+	SYNCIA_USERNAME,
+} from '@app/features/user/utils/SynciaIdentity';
+import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 
 interface UserRecordOptions {
@@ -195,12 +202,13 @@ export class User {
 	constructor(user: WireUser, options?: UserRecordOptions) {
 		this.instanceId = options?.instanceId ?? RuntimeConfig.localInstanceDomain;
 		this.id = user.id;
-		this.username = user.username;
-		this.discriminator = user.discriminator;
-		this.globalName = user.global_name ?? null;
+		const isSyncia = user.id === FLUXERBOT_ID;
+		this.username = isSyncia ? SYNCIA_USERNAME : user.username;
+		this.discriminator = isSyncia ? SYNCIA_DISCRIMINATOR : user.discriminator;
+		this.globalName = isSyncia ? SYNCIA_DISPLAY_NAME : (user.global_name ?? null);
 		this.avatar = user.avatar;
-		this.bot = user.bot ?? false;
-		this.system = user.system ?? false;
+		this.bot = isSyncia ? true : (user.bot ?? false);
+		this.system = isSyncia ? true : (user.system ?? false);
 		this.flags = user.flags;
 		this.mentionFlags = user.mention_flags ?? 0;
 		this.avatarColor = hasKey(user, 'avatar_color') ? user.avatar_color : undefined;
@@ -391,6 +399,9 @@ export class User {
 	}
 
 	get createdAt(): Date {
+		if (this.id === FLUXERBOT_ID) {
+			return new Date(SYNCIA_MEMBER_SINCE_DATE.getTime());
+		}
 		return new Date(SnowflakeUtils.extractTimestamp(this.id));
 	}
 

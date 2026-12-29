@@ -20,7 +20,7 @@ import * as DateUtils from '@app/features/user/utils/DateFormatting';
 import {
 	getSyncProfileShareUrl,
 	isSyncFounderUser,
-	isSyncRgbDecoratedUser,
+	isSyncVerifiedUser,
 } from '@app/features/user/utils/SyncDecorationUtils';
 import {RelationshipTypes, UserFlags} from '@fluxer/constants/src/UserConstants';
 import {useLingui} from '@lingui/react/macro';
@@ -212,7 +212,7 @@ export const ProfileHighlights: React.FC<ProfileHighlightsProps> = observer(
 		const badgeCount = profile.profileBadges.length + (profile.hiddenProfileBadgeCount ?? 0);
 
 		const isFounder = isSyncFounderUser(user);
-		const isVerified = isSyncRgbDecoratedUser(user);
+		const isVerified = isSyncVerifiedUser(user);
 		const flagBits = (() => {
 			try {
 				return BigInt(user.flags ?? 0);

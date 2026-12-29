@@ -162,6 +162,8 @@ export function navigateForSyncNotification(notif: SyncInboxNotification): void 
 
 const POLL_INTERVAL_MS = 25_000;
 
+const MAX_SEEN_ISLAND_IDS = 250;
+
 /**
  * Single MobX source of truth shared between SYNC's existing Inbox Popout
  * and the Dynamic Island floating activity hub.
@@ -208,6 +210,11 @@ class SyncNotificationsStore {
 	}
 
 	markIslandSeen(notificationId: string): void {
+		if (this.seenIslandIds.has(notificationId)) return;
+		if (this.seenIslandIds.size >= MAX_SEEN_ISLAND_IDS) {
+			const oldest = this.seenIslandIds.values().next().value;
+			if (oldest !== undefined) this.seenIslandIds.delete(oldest);
+		}
 		this.seenIslandIds.add(notificationId);
 	}
 
@@ -267,7 +274,9 @@ class SyncNotificationsStore {
 	}
 
 	private handleVisibilityRefresh = (): void => {
-		if (document.visibilityState === 'visible' && this.activeUserId) {
+		const isVisible = document.visibilityState === 'visible';
+		document.documentElement.classList.toggle('sync-tab-hidden', !isVisible);
+		if (isVisible && this.activeUserId) {
 			void this.refreshNotifications();
 		}
 	};

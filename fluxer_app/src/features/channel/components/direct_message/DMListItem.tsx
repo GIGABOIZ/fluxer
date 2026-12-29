@@ -44,7 +44,11 @@ import type {User} from '@app/features/user/models/User';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {ChannelTypes, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {extractTimestamp} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {msg, plural} from '@lingui/core/macro';
@@ -419,13 +423,13 @@ const ResolvedDMListItem = observer(function ResolvedDMListItem({
 									)}
 									<DMListItemNameText
 										displayName={displayName}
-										isDecorated={!isGroupDM && isSyncRgbDecoratedUser(recipient)}
+										isDecorated={!isGroupDM && isSyncRgbNameplateUser(recipient)}
 										isFounder={!isGroupDM && isSyncFounderUser(recipient)}
 										dataFlx="channel.direct-message.dm-list-item.dm-item-name-text"
 										data-flx="channel.direct-message.dm-list-item.resolved-dm-list-item.dm-list-item-name-text"
 									/>
 									{!isGroupDM && isSyncFounderUser(recipient) && <SyncFounderBadge size={15} />}
-									{!isGroupDM && isSyncRgbDecoratedUser(recipient) && <SyncVerifiedBadge size={14} />}
+									{!isGroupDM && isSyncVerifiedUser(recipient) && <SyncVerifiedBadge size={14} />}
 									{!isGroupDM && isBotDM && (
 										<UserTag
 											className={styles.dmItemUserTag}
@@ -571,13 +575,13 @@ const ResolvedDMListItem = observer(function ResolvedDMListItem({
 							)}
 							<DMListItemNameText
 								displayName={displayName}
-								isDecorated={!isGroupDM && isSyncRgbDecoratedUser(recipient)}
+								isDecorated={!isGroupDM && isSyncRgbNameplateUser(recipient)}
 								isFounder={!isGroupDM && isSyncFounderUser(recipient)}
 								dataFlx="channel.direct-message.dm-list-item.dm-item-name-text--2"
 								data-flx="channel.direct-message.dm-list-item.resolved-dm-list-item.dm-list-item-name-text--2"
 							/>
 							{!isGroupDM && isSyncFounderUser(recipient) && <SyncFounderBadge size={15} />}
-							{!isGroupDM && isSyncRgbDecoratedUser(recipient) && <SyncVerifiedBadge size={14} />}
+							{!isGroupDM && isSyncVerifiedUser(recipient) && <SyncVerifiedBadge size={14} />}
 							{!isGroupDM && isBotDM && (
 								<UserTag
 									className={styles.dmItemUserTag}

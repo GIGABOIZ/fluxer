@@ -11,7 +11,14 @@ const logger = new Logger('ServiceWorkerRegister');
 const FLUXER_SERVICE_WORKER_CACHE_PREFIX = 'fluxer-';
 
 function isNativeDesktopClient(): boolean {
-	return isElectron() || hasUnavailableElectronNativeContext();
+	if (isElectron() || hasUnavailableElectronNativeContext()) return true;
+	if (typeof window !== 'undefined' && (window as {syncDesktop?: {isDesktop?: boolean}}).syncDesktop?.isDesktop) {
+		return true;
+	}
+	if (typeof navigator !== 'undefined' && /\bSYNCDesktop\/\d+(?:\.\d+)*/.test(navigator.userAgent)) {
+		return true;
+	}
+	return false;
 }
 
 async function cleanupNativeDesktopPushState(reason: string): Promise<void> {

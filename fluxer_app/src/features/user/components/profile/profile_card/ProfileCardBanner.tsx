@@ -14,8 +14,7 @@ import {
 import type {User} from '@app/features/user/models/User';
 import {useDirection} from '@base-ui/react/direction-provider';
 import {observer} from 'mobx-react-lite';
-import type React from 'react';
-import {useId, useMemo} from 'react';
+import React, {useEffect, useId, useMemo, useState} from 'react';
 
 interface ProfileCardBannerProps {
 	bannerUrl: string | null;
@@ -67,13 +66,22 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 			animatedUrl: hoverBannerUrl,
 			kind: 'banner',
 		});
+		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		useEffect(() => {
+			setFailedBannerUrl(null);
+		}, [bannerUrl, hoverBannerUrl]);
+		const resolvedBannerImgUrl =
+			activeBannerUrl && activeBannerUrl !== failedBannerUrl
+				? activeBannerUrl
+				: bannerUrl && bannerUrl !== failedBannerUrl
+					? bannerUrl
+					: null;
 		const bannerStyle = useMemo<React.CSSProperties>(
 			() => ({
 				height: '100%',
 				backgroundColor: bannerColor,
-				...(activeBannerUrl ? {backgroundImage: `url(${activeBannerUrl})`} : {}),
 			}),
-			[activeBannerUrl, bannerColor],
+			[bannerColor],
 		);
 		return (
 			<header
@@ -125,7 +133,25 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 								className={styles.banner}
 								style={bannerStyle}
 								data-flx="user.profile.profile-card.profile-card-banner.banner"
-							/>
+							>
+								{resolvedBannerImgUrl && (
+									<img
+										src={resolvedBannerImgUrl}
+										alt=""
+										aria-hidden="true"
+										draggable={false}
+										decoding="async"
+										onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
+										style={{
+											width: '100%',
+											height: '100%',
+											objectFit: 'cover',
+											objectPosition: 'center',
+											display: 'block',
+										}}
+									/>
+								)}
+							</div>
 						</foreignObject>
 					</svg>
 					{showGifIndicator && <GifIndicator data-flx="user.profile.profile-card.profile-card-banner.gif-indicator" />}

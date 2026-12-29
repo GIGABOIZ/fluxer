@@ -7,7 +7,11 @@ import type {Profile} from '@app/features/user/models/Profile';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {clsx} from 'clsx';
 import type React from 'react';
 import {useRef} from 'react';
@@ -61,7 +65,7 @@ export const MutualFriendItem: React.FC<MutualFriendItemProps> = ({
 						className={
 							isSyncFounderUser(user)
 								? 'syncFounderUsername'
-								: isSyncRgbDecoratedUser(user)
+								: isSyncRgbNameplateUser(user)
 									? 'syncRgbUsername'
 									: undefined
 						}
@@ -69,7 +73,7 @@ export const MutualFriendItem: React.FC<MutualFriendItemProps> = ({
 						{NicknameUtils.getNickname(user, profile?.guildId ?? null)}
 					</span>
 					{isSyncFounderUser(user) && <SyncFounderBadge size={14} />}
-					{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={13} />}
+					{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={13} />}
 				</span>
 				<span
 					className={userProfileModalStyles.mutualFriendUsername}

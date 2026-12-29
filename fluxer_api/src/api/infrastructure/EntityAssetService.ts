@@ -214,7 +214,10 @@ export class EntityAssetService {
 		} catch (error) {
 			Logger.error({error, assetType, entityType}, 'Failed to strip metadata from entity asset, uploading original');
 		}
-		await this.uploadToS3(assetType, entityType, newS3Key, uploadBuffer);
+		const resolvedContentType =
+			contentType ||
+			(format ? `image/${format === 'jpg' ? 'jpeg' : format === 'svg' ? 'svg+xml' : format}` : undefined);
+		await this.uploadToS3(assetType, entityType, newS3Key, uploadBuffer, resolvedContentType);
 		const exists = await this.verifyAssetExistsWithRetry(assetType, entityType, newS3Key);
 		if (!exists) {
 			Logger.error(
@@ -415,13 +418,15 @@ export class EntityAssetService {
 		entityType: EntityType,
 		s3Key: string,
 		imageBuffer: Uint8Array,
+		contentType?: string,
 	): Promise<void> {
 		try {
-			Logger.debug({s3Key, assetType, entityType, size: imageBuffer.length}, 'Starting asset upload to S3');
+			Logger.debug({s3Key, assetType, entityType, size: imageBuffer.length, contentType}, 'Starting asset upload to S3');
 			await this.storageService.uploadObject({
 				bucket: Config.s3.buckets.cdn,
 				key: s3Key,
 				body: imageBuffer,
+				contentType,
 			});
 			Logger.debug({s3Key, assetType, entityType}, 'Asset upload to S3 completed successfully');
 		} catch (error) {

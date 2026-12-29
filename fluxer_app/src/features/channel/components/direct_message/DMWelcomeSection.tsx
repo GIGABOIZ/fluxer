@@ -26,13 +26,18 @@ import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import * as UserProfileCommands from '@app/features/user/commands/UserProfileCommands';
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import type {Profile} from '@app/features/user/models/Profile';
 import Users from '@app/features/user/state/Users';
 import {accountGateReason} from '@app/features/user/utils/AccountGatePresentation';
 import {canPerform} from '@app/features/user/utils/AccountGates';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
+import {SYNCIA_USERNAME} from '@app/features/user/utils/SynciaIdentity';
 import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {ph, plural} from '@lingui/core/macro';
@@ -97,7 +102,7 @@ export const DMWelcomeSection: React.FC<DMWelcomeSectionProps> = observer(functi
 	}
 	const displayName = NicknameUtils.getNickname(user, null, channel?.id);
 	const fluxerTag = NicknameUtils.formatTagForStreamerMode(
-		user.id === FLUXERBOT_ID ? `${displayName}#${user.discriminator}` : user.tag,
+		user.id === FLUXERBOT_ID ? `${SYNCIA_USERNAME}#${user.discriminator}` : user.tag,
 	);
 	const handleSendFriendRequest = () => {
 		RelationshipActionUtils.sendFriendRequest(i18n, user.id);
@@ -285,14 +290,14 @@ export const DMWelcomeSection: React.FC<DMWelcomeSectionProps> = observer(functi
 									styles.username,
 									isSyncFounderUser(user)
 										? 'syncFounderUsername'
-										: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+										: isSyncRgbNameplateUser(user) && 'syncRgbUsername',
 								)}
 								data-flx="channel.direct-message.dm-welcome-section.username"
 							>
 								{fluxerTag}
 							</span>
 							{isSyncFounderUser(user) && <SyncFounderBadge size={18} />}
-							{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
+							{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={16} />}
 						</span>
 					</button>
 				</FocusRing>

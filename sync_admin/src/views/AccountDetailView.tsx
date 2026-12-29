@@ -53,6 +53,29 @@ export function AccountDetailView({
     }
   };
 
+  const toggleFlag = async (field: 'has_verified_badge' | 'has_rgb_nameplate', nextVal: boolean, label: string) => {
+    if (!account) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/api/v1/sync/admin/v2/accounts/${encodeURIComponent(userId)}/actions`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'update_flags',
+          reason: `${nextVal ? 'Enabled' : 'Disabled'} ${label} via Admin Portal`,
+          [field]: nextVal,
+        }),
+      });
+      setNotice(`${label} ${nextVal ? 'enabled' : 'removed'} for @${account.username}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Failed to update ${label}.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
     void load();
   }, [userId]);
@@ -139,13 +162,41 @@ export function AccountDetailView({
             {account.is_founder && <span className="pill pillYellow">Founder</span>}
             {account.staff_role && !account.is_founder && <span className="pill pillBlue">Role: {account.staff_role}</span>}
             {account.is_premium && <span className="pill pillYellow">Premium</span>}
-            {account.email_verified && <span className="pill pillGreen">Verified</span>}
+            {account.has_verified_badge && <span className="pill pillBlue">Verified Checkmark</span>}
+            {account.has_rgb_nameplate && <span className="pill pillYellow">RGB Nameplate</span>}
+            {account.email_verified && <span className="pill pillGreen">Email Verified</span>}
             {account.is_suspended && <span className="pill pillRed">Suspended</span>}
             {account.is_restricted && <span className="pill pillAmber">Restricted</span>}
           </div>
         </div>
 
         <div style={{ padding: '0 22px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {canPerm(session, 'badges:manage') && (!account.is_founder || session.role === 'owner') && (
+            <div className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div>
+                <div className="kpiLabel" style={{ marginBottom: 2 }}>Profile Nameplate &amp; Inline Checkmark</div>
+                <div className="dim" style={{ fontSize: 12 }}>
+                  Toggle the blue Verified checkmark beside the nickname and the animated RGB username/glow.
+                </div>
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  className={`btn btnSm ${account.has_verified_badge ? 'btnDanger' : 'btnPrimary'}`}
+                  disabled={busy}
+                  onClick={() => void toggleFlag('has_verified_badge', !account.has_verified_badge, 'Verified Badge')}
+                >
+                  {account.has_verified_badge ? 'Remove Verified Badge' : 'Give Verified Badge'}
+                </button>
+                <button
+                  className={`btn btnSm ${account.has_rgb_nameplate ? 'btnDanger' : 'btnPrimary'}`}
+                  disabled={busy}
+                  onClick={() => void toggleFlag('has_rgb_nameplate', !account.has_rgb_nameplate, 'RGB Nameplate')}
+                >
+                  {account.has_rgb_nameplate ? 'Remove RGB Nameplate' : 'Give RGB Nameplate'}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="kpiGrid">
             <div className="kpiCard"><span className="kpiLabel">Likes</span><span className="kpiValue kpiYellow">{account.likes_count.toLocaleString()}</span></div>
             <div className="kpiCard"><span className="kpiLabel">Badges</span><span className="kpiValue">{account.badges.length}</span></div>

@@ -15,6 +15,8 @@ export interface AdminUserSummary {
   is_staff: boolean;
   is_partner: boolean;
   is_bug_hunter: boolean;
+  has_verified_badge?: boolean;
+  has_rgb_nameplate?: boolean;
   is_founder: boolean;
   is_premium: boolean;
   email_verified: boolean;

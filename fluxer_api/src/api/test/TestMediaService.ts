@@ -142,14 +142,14 @@ export class TestMediaService extends IMediaService {
 			if (!format) {
 				return null;
 			}
-			const dimensions = this.readPngDimensions(buffer, format);
+			const dimensions = this.readMediaDimensions(buffer, format);
 			return {
 				format,
 				content_type: this.contentTypeForFormat(format),
 				content_hash: crypto.createHash('md5').update(buffer).digest('hex'),
 				size: buffer.length,
-				width: dimensions?.width ?? 128,
-				height: dimensions?.height ?? 128,
+				width: dimensions.width,
+				height: dimensions.height,
 				animated: this.isAnimatedImage(buffer, format),
 				nsfw: false,
 			};

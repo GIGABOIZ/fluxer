@@ -50,7 +50,11 @@ import {
 import {UserProfileBadges} from '@app/features/user/components/popouts/UserProfileBadges';
 import {ProfileHighlights} from '@app/features/user/components/profile/ProfileHighlights';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {
 	UserProfileBio,
 	UserProfileConnections,
@@ -292,8 +296,18 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 		} = useAnimatedImageUrl({
 			staticUrl: staticBannerUrl,
 			animatedUrl: hoverBannerUrl,
-			kind: 'gif',
+			kind: 'banner',
 		});
+		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		useEffect(() => {
+			setFailedBannerUrl(null);
+		}, [staticBannerUrl, hoverBannerUrl]);
+		const resolvedMobileBannerUrl =
+			bannerUrl && bannerUrl !== failedBannerUrl
+				? bannerUrl
+				: staticBannerUrl && staticBannerUrl !== failedBannerUrl
+					? staticBannerUrl
+					: null;
 		const effectiveProfile = useMemo(() => {
 			if (showGlobalProfile) {
 				return profile?.userProfile ?? null;
@@ -500,12 +514,28 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 										className={styles.bannerContainer}
 										data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.banner-container"
 									>
-										{bannerUrl ? (
+										{resolvedMobileBannerUrl ? (
 											<div
 												className={styles.bannerImage}
-												style={{backgroundImage: `url(${bannerUrl})`}}
+												style={{backgroundColor: bannerColor}}
 												data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.banner-image"
-											/>
+											>
+												<img
+													src={resolvedMobileBannerUrl}
+													alt=""
+													aria-hidden="true"
+													draggable={false}
+													decoding="async"
+													onError={() => setFailedBannerUrl(resolvedMobileBannerUrl)}
+													style={{
+														width: '100%',
+														height: '100%',
+														objectFit: 'cover',
+														objectPosition: 'center',
+														display: 'block',
+													}}
+												/>
+											</div>
 										) : (
 											<div
 												className={styles.bannerColor}
@@ -585,7 +615,7 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 														className={`${styles.username}${
 															isSyncFounderUser(user)
 																? ' syncFounderUsername'
-																: isSyncRgbDecoratedUser(user)
+																: isSyncRgbNameplateUser(user)
 																	? ' syncRgbUsername'
 																	: ''
 														}`}
@@ -594,7 +624,7 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 														{displayName}
 													</span>
 													{isSyncFounderUser(user) && <SyncFounderBadge size={18} />}
-													{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
+													{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={16} />}
 													{isDisplayNameUsername && shouldShowDiscriminator(user) && (
 														<span
 															className={styles.discriminator}

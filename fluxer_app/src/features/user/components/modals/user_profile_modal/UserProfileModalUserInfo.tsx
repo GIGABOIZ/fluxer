@@ -13,7 +13,11 @@ import {useAutoplayExpandedProfileAnimations} from '@app/features/user/hooks/use
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {UserLikeButton} from '@app/features/user/components/UserLikeButton';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {canEditOwnProfileBadges} from '@app/features/user/utils/ProfileEditAccess';
 import {
 	getProfileMembershipDisplayName,
@@ -62,14 +66,14 @@ export const UserInfo: React.FC<UserInfoProps> = observer(({user, profile, guild
 								userProfileModalStyles.userName,
 								isSyncFounderUser(user)
 									? 'syncFounderUsername'
-									: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+									: isSyncRgbNameplateUser(user) && 'syncRgbUsername',
 							)}
 							data-flx="user.user-profile-modal.user-info.span"
 						>
 							{displayName}
 						</span>
 						{isSyncFounderUser(user) && <SyncFounderBadge size={20} />}
-						{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={18} />}
+						{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={18} />}
 						{user.bot && (
 							<UserTag
 								className={userProfileModalStyles.userTag}

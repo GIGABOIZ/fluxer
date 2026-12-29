@@ -136,13 +136,32 @@ export function expandMediaPathCandidates(rawPath: string): Array<string> {
 	const strippedExt = clean.replace(/\.(?:webp|png|jpe?g|gif|avif|svg)$/i, '');
 	candidates.add(strippedExt);
 
-	// Animated hashed media (e.g. avatars/<id>/a_<hash>.webp) is stored under <hash> without `a_`.
+	// Animated hashed media (e.g. banners/<id>/a_<hash>.webp) may be stored with or without `a_`
+	// and with or without an image extension (.gif/.webp/.png/.jpg).
+	const bases = new Set<string>([clean, strippedExt]);
 	for (const base of [clean, strippedExt]) {
 		const lastSlash = base.lastIndexOf('/');
 		const dir = lastSlash >= 0 ? base.slice(0, lastSlash + 1) : '';
 		const leaf = lastSlash >= 0 ? base.slice(lastSlash + 1) : base;
 		if (leaf.startsWith('a_')) {
-			candidates.add(`${dir}${leaf.slice(2)}`);
+			const unprefixed = `${dir}${leaf.slice(2)}`;
+			candidates.add(unprefixed);
+			bases.add(unprefixed);
+		} else if (/^(?:avatars|banners|icons|splashes|embed-splashes|role-icons|guilds\/)\b/i.test(dir)) {
+			const prefixed = `${dir}a_${leaf}`;
+			candidates.add(prefixed);
+			bases.add(prefixed);
+		}
+	}
+
+	if (/^(?:avatars|banners|icons|splashes|embed-splashes|role-icons|guilds\/)/i.test(clean)) {
+		for (const base of bases) {
+			const stem = base.replace(/\.(?:webp|png|jpe?g|gif|avif|svg)$/i, '');
+			candidates.add(stem);
+			candidates.add(`${stem}.gif`);
+			candidates.add(`${stem}.webp`);
+			candidates.add(`${stem}.png`);
+			candidates.add(`${stem}.jpg`);
 		}
 	}
 	return [...candidates];

@@ -63,6 +63,8 @@ export const UserFlags = {
 	FRIENDLY_BOT_MANUAL_APPROVAL: 1n << 5n,
 	SPAMMER: 1n << 6n,
 	PROFILE_HIDDEN: 1n << 7n,
+	VERIFIED_BADGE: 1n << 8n,
+	RGB_NAMEPLATE: 1n << 9n,
 	DELETED: 1n << 34n,
 	SELF_DELETED: 1n << 36n,
 	DISABLED: 1n << 38n,
@@ -85,6 +87,8 @@ export const UserFlagsDescriptions: Record<keyof typeof UserFlags, string> = {
 	FRIENDLY_BOT_MANUAL_APPROVAL: 'Bot requires manual approval for friend requests',
 	SPAMMER: 'User is flagged as a spammer',
 	PROFILE_HIDDEN: 'User profile details are hidden from other users',
+	VERIFIED_BADGE: 'User has the official SYNC Verified badge beside their name',
+	RGB_NAMEPLATE: 'User has the animated RGB nameplate and avatar glow',
 	DELETED: 'User account has been deleted',
 	SELF_DELETED: 'User account was self-deleted',
 	DISABLED: 'User account is disabled',
@@ -187,7 +191,9 @@ export const PUBLIC_USER_FLAGS =
 	UserFlags.BUG_HUNTER |
 	UserFlags.FRIENDLY_BOT |
 	UserFlags.FRIENDLY_BOT_MANUAL_APPROVAL |
-	UserFlags.SPAMMER;
+	UserFlags.SPAMMER |
+	UserFlags.VERIFIED_BADGE |
+	UserFlags.RGB_NAMEPLATE;
 const HIDEABLE_FLAG_BADGES: ReadonlyArray<readonly [ProfileBadgeKind, bigint]> = [
 	['staff', UserFlags.STAFF],
 	['partner', UserFlags.PARTNER],
@@ -212,6 +218,8 @@ export const PublicUserFlags = {
 	FRIENDLY_BOT: Number(UserFlags.FRIENDLY_BOT),
 	FRIENDLY_BOT_MANUAL_APPROVAL: Number(UserFlags.FRIENDLY_BOT_MANUAL_APPROVAL),
 	SPAMMER: Number(UserFlags.SPAMMER),
+	VERIFIED_BADGE: Number(UserFlags.VERIFIED_BADGE),
+	RGB_NAMEPLATE: Number(UserFlags.RGB_NAMEPLATE),
 } as const;
 export const PublicUserFlagsDescriptions: Record<keyof typeof PublicUserFlags, string> = {
 	STAFF: 'User is a staff member',
@@ -220,6 +228,8 @@ export const PublicUserFlagsDescriptions: Record<keyof typeof PublicUserFlags, s
 	FRIENDLY_BOT: 'Bot accepts friend requests from users',
 	FRIENDLY_BOT_MANUAL_APPROVAL: 'Bot requires manual approval for friend requests',
 	SPAMMER: 'User is flagged as a spammer',
+	VERIFIED_BADGE: 'User has the official SYNC Verified badge beside their name',
+	RGB_NAMEPLATE: 'User has the animated RGB nameplate and avatar glow',
 };
 export const ThemeTypes = {
 	DARK: 'dark',

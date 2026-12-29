@@ -57,10 +57,13 @@ const NAVIGATION_CACHE = `${WORKER_NAVIGATION_CACHE_PREFIX}${SERVICE_WORKER_VERS
 const IMMUTABLE_CACHE = `${WORKER_IMMUTABLE_CACHE_PREFIX}${SERVICE_WORKER_VERSION}`;
 const MEDIA_CACHE = `${WORKER_MEDIA_CACHE_PREFIX}v1`;
 const EXPECTED_CACHES = new Set([PRECACHE_CACHE, NAVIGATION_CACHE, IMMUTABLE_CACHE, MEDIA_CACHE]);
-const MAX_MEDIA_CACHE_ENTRIES = 250;
+const MAX_MEDIA_CACHE_ENTRIES = 200;
+const MAX_IMMUTABLE_CACHE_ENTRIES = 180;
+const MAX_CACHEABLE_ASSET_BYTES = 4 * 1024 * 1024;
 const NAVIGATION_NETWORK_TIMEOUT_MS = 4500;
 const serviceWorkerCaches = self.caches;
-const isNativeDesktopUserAgent = (userAgent: string): boolean => /\bElectron\/\d+(?:\.\d+)*/.test(userAgent);
+const isNativeDesktopUserAgent = (userAgent: string): boolean =>
+	/\bElectron\/\d+(?:\.\d+)*/.test(userAgent) || /\bSYNCDesktop\/\d+(?:\.\d+)*/.test(userAgent);
 
 try {
 	delete (self as Partial<ServiceWorkerGlobalScope> & {caches?: CacheStorage}).caches;
@@ -136,6 +139,13 @@ const pruneCacheEntries = async (cacheName: string, maxEntries: number): Promise
 	}
 };
 
+const shouldSkipOversizedCache = (response: Response): boolean => {
+	const rawLen = response.headers.get('content-length');
+	if (!rawLen) return false;
+	const bytes = Number(rawLen);
+	return Number.isFinite(bytes) && bytes > MAX_CACHEABLE_ASSET_BYTES;
+};
+
 const fetchCacheFirst = async (cacheName: string, request: Request): Promise<Response> => {
 	try {
 		const cache = await serviceWorkerCaches?.open(cacheName);
@@ -144,8 +154,14 @@ const fetchCacheFirst = async (cacheName: string, request: Request): Promise<Res
 			return cached;
 		}
 		const response = await fetch(request);
-		if (isCacheableResponse(response) || response.type === 'opaque') {
-			void cache?.put(request, response.clone()).catch(() => {});
+		if (
+			(isCacheableResponse(response) || response.type === 'opaque') &&
+			!shouldSkipOversizedCache(response)
+		) {
+			void cache
+				?.put(request, response.clone())
+				.then(() => pruneCacheEntries(cacheName, MAX_IMMUTABLE_CACHE_ENTRIES))
+				.catch(() => {});
 		}
 		return response;
 	} catch (error) {
@@ -256,6 +272,17 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
 	if (type === 'SKIP_WAITING') {
 		event.waitUntil(log('info', 'message: SKIP_WAITING'));
 		self.skipWaiting();
+		return;
+	}
+	if (type === 'CLEAR_MEDIA_CACHE') {
+		event.waitUntil(
+			(async () => {
+				if (serviceWorkerCaches) {
+					await serviceWorkerCaches.delete(MEDIA_CACHE).catch(() => {});
+				}
+				await log('info', 'message: CLEAR_MEDIA_CACHE');
+			})(),
+		);
 		return;
 	}
 	if (type === 'APP_UPDATE_BADGE') {

@@ -48,7 +48,11 @@ import {
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {useLingui} from '@lingui/react/macro';
 import {GearIcon, MicrophoneIcon, MicrophoneSlashIcon, SpeakerHighIcon, SpeakerSlashIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -289,14 +293,14 @@ const UserAreaInner = observer(
 												styles.userName,
 												isSyncFounderUser(user)
 													? 'syncFounderUsername'
-													: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+													: isSyncRgbNameplateUser(user) && 'syncRgbUsername',
 											)}
 											data-flx="app.user-area.user-area-inner.user-name"
 										>
 											{displayName}
 										</div>
 										{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
-										{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={14} />}
+										{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={14} />}
 									</div>
 									<div className={styles.userStatus} data-flx="app.user-area.user-area-inner.user-status">
 										<div

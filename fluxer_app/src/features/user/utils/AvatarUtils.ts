@@ -25,6 +25,7 @@ import neutralAvatar2 from '@app/media/images/avatars/neutral/2.png';
 import neutralAvatar3 from '@app/media/images/avatars/neutral/3.png';
 import neutralAvatar4 from '@app/media/images/avatars/neutral/4.png';
 import neutralAvatar5 from '@app/media/images/avatars/neutral/5.png';
+import {SYNCIA_AVATAR_URL} from '@app/features/user/utils/SynciaIdentity';
 import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
 import {
 	MEDIA_PROXY_AVATAR_SIZE_DEFAULT,
@@ -135,9 +136,8 @@ const getViewportSplashSize = (): MediaProxyImageSize => {
 };
 
 export function getSystemUserBrandingAvatarURL(userId: string): string | null {
-	if (userId !== FLUXERBOT_ID || !RuntimeConfig.isSelfHosted()) return null;
-	const branding = RuntimeConfig.getSnapshotOrNull()?.appPublic.branding;
-	return branding?.icon_url ?? branding?.logo_url ?? null;
+	if (userId !== FLUXERBOT_ID) return null;
+	return SYNCIA_AVATAR_URL;
 }
 
 export function getSystemUserBrandingColor(userId: string): string | null {

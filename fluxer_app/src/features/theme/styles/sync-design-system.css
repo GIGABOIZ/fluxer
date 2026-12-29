@@ -194,6 +194,13 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='Modal.module__modalBack
 	-webkit-backdrop-filter: blur(5px);
 }
 
+@media (hover: none) and (pointer: coarse) {
+	html:not(.theme-light):not(.theme-matcha-cream) [class*='Modal.module__modalBackdrop___'] {
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
 html:not(.theme-light):not(.theme-matcha-cream) [class*='Toast.module__toast___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border-strong);
@@ -204,12 +211,14 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='Toast.module__toast___'
 html:not(.theme-light):not(.theme-matcha-cream) [class*='ProfileHighlights.module__statTile___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border);
+	contain: layout style paint;
 }
 
 html:not(.theme-light):not(.theme-matcha-cream) [class*='DiscoveryGuildCard.module__card___'] {
 	border-radius: var(--sync-r-lg);
 	border: 1px solid var(--sync-border);
 	overflow: hidden;
+	contain: layout style paint;
 }
 
 /* ---- 5. Voice & Video Console ---- */

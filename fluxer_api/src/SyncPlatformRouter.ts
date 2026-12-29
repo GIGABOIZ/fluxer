@@ -262,6 +262,10 @@ function safeUserSummary(user: User, restriction: {reason: string; at: string} |
 		is_staff: (user.flags & UserFlags.STAFF) !== 0n,
 		is_partner: (user.flags & UserFlags.PARTNER) !== 0n,
 		is_bug_hunter: (user.flags & UserFlags.BUG_HUNTER) !== 0n,
+		has_verified_badge:
+			(user.flags & UserFlags.VERIFIED_BADGE) !== 0n || user.badgeIds.has(900000000000000001n),
+		has_rgb_nameplate:
+			(user.flags & UserFlags.RGB_NAMEPLATE) !== 0n || user.badgeIds.has(900000000000000041n),
 		is_founder: user.username.trim().toLowerCase() === 'gigaboiz',
 		is_premium: isPremium,
 		email_verified: user.emailVerified,
@@ -820,6 +824,7 @@ export async function handleSyncPlatformRequest(
 			await userRepo.patchUpsert(target.id, {temp_banned_until: null}, target.toRow());
 		} else if (action === 'update_flags') {
 			let nextFlags = target.flags;
+			const nextBadges = new Set<bigint>(target.badgeIds);
 			const toggle = (bit: bigint, enabled: unknown) => {
 				if (typeof enabled !== 'boolean') return;
 				nextFlags = enabled ? nextFlags | bit : nextFlags & ~bit;
@@ -827,7 +832,17 @@ export async function handleSyncPlatformRequest(
 			toggle(UserFlags.STAFF, body.is_staff);
 			toggle(UserFlags.PARTNER, body.is_partner);
 			toggle(UserFlags.BUG_HUNTER, body.is_bug_hunter);
-			const patch: Record<string, unknown> = {flags: nextFlags};
+			if (typeof body.has_verified_badge === 'boolean') {
+				toggle(UserFlags.VERIFIED_BADGE, body.has_verified_badge);
+				if (body.has_verified_badge) nextBadges.add(900000000000000001n);
+				else nextBadges.delete(900000000000000001n);
+			}
+			if (typeof body.has_rgb_nameplate === 'boolean') {
+				toggle(UserFlags.RGB_NAMEPLATE, body.has_rgb_nameplate);
+				if (body.has_rgb_nameplate) nextBadges.add(900000000000000041n);
+				else nextBadges.delete(900000000000000041n);
+			}
+			const patch: Record<string, unknown> = {flags: nextFlags, badge_ids: nextBadges};
 			if (typeof body.email_verified === 'boolean') patch.email_verified = body.email_verified;
 			await userRepo.patchUpsert(target.id, patch as never, target.toRow());
 		}
@@ -889,7 +904,10 @@ export async function handleSyncPlatformRequest(
 			applyGrant: async () => {
 				const nextBadges = new Set<bigint>(target.badgeIds);
 				nextBadges.add(BigInt(badgeId));
-				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges}, target.toRow());
+				let nextFlags = target.flags;
+				if (badgeId === '900000000000000001') nextFlags |= UserFlags.VERIFIED_BADGE;
+				if (badgeId === '900000000000000041') nextFlags |= UserFlags.RGB_NAMEPLATE;
+				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges, flags: nextFlags}, target.toRow());
 			},
 		});
 		if (!res.ok) return json({code: res.code, message: res.message}, res.status);
@@ -923,7 +941,10 @@ export async function handleSyncPlatformRequest(
 			applyRemove: async () => {
 				const nextBadges = new Set<bigint>(target.badgeIds);
 				nextBadges.delete(BigInt(badgeId));
-				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges}, target.toRow());
+				let nextFlags = target.flags;
+				if (badgeId === '900000000000000001') nextFlags &= ~UserFlags.VERIFIED_BADGE;
+				if (badgeId === '900000000000000041') nextFlags &= ~UserFlags.RGB_NAMEPLATE;
+				await userRepo.patchUpsert(target.id, {badge_ids: nextBadges, flags: nextFlags}, target.toRow());
 			},
 		});
 		if (!res.ok) return json({code: res.code, message: res.message}, res.status);

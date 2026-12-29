@@ -8,7 +8,11 @@ import styles from '@app/features/user/components/profile/profile_card/ProfileCa
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {Trans} from '@lingui/react/macro';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
@@ -54,7 +58,8 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 			'--profile-display-name-length': Math.max(Array.from(displayName).length, 1),
 		};
 		const isFounder = isSyncFounderUser(user);
-		const isRgbDecorated = isSyncRgbDecoratedUser(user);
+		const isRgbDecorated = isSyncRgbNameplateUser(user);
+		const isVerified = isSyncVerifiedUser(user);
 		const displayNameButton = (
 			<button
 				ref={displayNameRef}
@@ -95,7 +100,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 						{displayNameContent}
 					</FocusRing>
 					{isFounder && <SyncFounderBadge size={17} />}
-					{isRgbDecorated && <SyncVerifiedBadge size={16} />}
+					{isVerified && <SyncVerifiedBadge size={16} />}
 					<div
 						className={styles.badgeContainer}
 						data-flx="user.profile.profile-card.profile-card-user-info.badge-container"

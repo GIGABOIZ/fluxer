@@ -51,8 +51,18 @@ import type {
 	UserSettingsResponse,
 } from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 
+const SYNC_VERIFIED_BADGE_ID = 900000000000000001n;
+const SYNC_RGB_NAMEPLATE_BADGE_ID = 900000000000000041n;
+
 function mapUserFlagsToPublicBitfield(user: User): number {
-	return Number(stripHiddenProfileBadgeFlags(user.flags ?? 0n, user.hiddenProfileBadges) & PUBLIC_USER_FLAGS);
+	let rawFlags = user.flags ?? 0n;
+	if (user.badgeIds?.has(SYNC_VERIFIED_BADGE_ID)) {
+		rawFlags |= UserFlags.VERIFIED_BADGE;
+	}
+	if (user.badgeIds?.has(SYNC_RGB_NAMEPLATE_BADGE_ID)) {
+		rawFlags |= UserFlags.RGB_NAMEPLATE;
+	}
+	return Number(stripHiddenProfileBadgeFlags(rawFlags, user.hiddenProfileBadges) & PUBLIC_USER_FLAGS);
 }
 
 export function getActiveAuthenticatorTypes(user: User): Array<UserAuthenticatorType> {

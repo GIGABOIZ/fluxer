@@ -26,7 +26,12 @@ import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {canEditOwnProfileBadges, canOpenProfileEditor} from '@app/features/user/utils/ProfileEditAccess';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {getSyncProfileShareUrl, isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	getSyncProfileShareUrl,
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {createMockProfile} from '@app/features/user/utils/ProfileUtils';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
@@ -142,14 +147,14 @@ export const YouPage = observer(({onAvatarClick}: YouPageProps) => {
 												styles.username,
 												isSyncFounderUser(user)
 													? 'syncFounderUsername'
-													: isSyncRgbDecoratedUser(user) && 'syncRgbUsername',
+													: isSyncRgbNameplateUser(user) && 'syncRgbUsername',
 											)}
 											data-flx="app.you-page.username"
 										>
 											{NicknameUtils.getDisplayName(user)}
 										</span>
 										{isSyncFounderUser(user) && <SyncFounderBadge size={18} />}
-										{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={16} />}
+										{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={16} />}
 									</div>
 									<div className={styles.tagBadgeRow} data-flx="app.you-page.tag-badge-row">
 										<span className={styles.fullTag} data-flx="app.you-page.full-tag">

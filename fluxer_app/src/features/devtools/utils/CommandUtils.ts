@@ -15,7 +15,16 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
 import {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
-import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
+import {
+	SYNCIA_DISCRIMINATOR,
+	SYNCIA_DISPLAY_NAME,
+	SYNCIA_USER_ID,
+	SYNCIA_USERNAME,
+} from '@app/features/user/utils/SynciaIdentity';
+import {
+	formatCommandMsgFailure,
+	formatNicknameChanged,
+} from '@app/features/user/utils/SynciaVoice';
 import {MessageStates, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import type {I18n} from '@lingui/core';
@@ -207,11 +216,11 @@ export function doesCommandSendCurrentChannelMessage(command: ParsedCommand): bo
 }
 
 export function createSystemMessage(channelId: string, content: string): Message {
-	const fluxerbotUser = new User({
-		id: FLUXERBOT_ID,
-		username: 'SYNCbot',
-		discriminator: '0000',
-		global_name: null,
+	const synciaUser = new User({
+		id: SYNCIA_USER_ID,
+		username: SYNCIA_USERNAME,
+		discriminator: SYNCIA_DISCRIMINATOR,
+		global_name: SYNCIA_DISPLAY_NAME,
 		avatar: null,
 		avatar_color: null,
 		bot: true,
@@ -222,7 +231,7 @@ export function createSystemMessage(channelId: string, content: string): Message
 	return new Message({
 		id: nonce,
 		channel_id: channelId,
-		author: fluxerbotUser.toJSON(),
+		author: synciaUser.toJSON(),
 		type: MessageTypes.CLIENT_SYSTEM,
 		flags: 0,
 		pinned: false,
@@ -294,10 +303,7 @@ export async function executeCommand(
 			});
 			const systemMessage = createSystemMessage(
 				channelId,
-				i18n._(NICKNAME_CHANGED_DESCRIPTOR, {
-					previousNickname: prevNickname,
-					newNickname,
-				}),
+				formatNicknameChanged(prevNickname, newNickname),
 			);
 			updateCurrentUserNickname(guildId, command.nickname || null);
 			MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
@@ -332,7 +338,7 @@ export async function executeCommand(
 				const username = user ? NicknameUtils.getDisplayName(user) : command.userId;
 				const systemMessage = createSystemMessage(
 					channelId,
-					`Failed to send a message to **${username}**. They may have DMs disabled or you may be blocked.`,
+					formatCommandMsgFailure(username),
 				);
 				MessageCommands.createOptimistic(channelId, systemMessage.toJSON());
 				break;

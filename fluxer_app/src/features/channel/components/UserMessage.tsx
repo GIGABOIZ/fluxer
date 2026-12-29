@@ -16,6 +16,7 @@ import {useMessageViewContext} from '@app/features/channel/components/MessageVie
 import {ReplyPreview} from '@app/features/channel/components/ReplyPreview';
 import {TimestampWithTooltip} from '@app/features/channel/components/TimestampWithTooltip';
 import {createSystemMessage} from '@app/features/devtools/utils/CommandUtils';
+import {formatSynciaSystemMessage} from '@app/features/user/utils/SynciaVoice';
 import Emoji from '@app/features/emoji/state/Emoji';
 import {checkEmojiAvailability} from '@app/features/expressions/utils/ExpressionPermissionUtils';
 import {isOriginalPoster} from '@app/features/forum/utils/ForumChannelUtils';
@@ -203,7 +204,10 @@ export const UserMessage = observer(() => {
 					continue;
 				}
 				if (availability.lockReason) {
-					const errorMessage = createSystemMessage(channel.id, availability.lockReason);
+					const errorMessage = createSystemMessage(
+						channel.id,
+						formatSynciaSystemMessage('permission', availability.lockReason),
+					);
 					MessageCommands.createOptimistic(channel.id, errorMessage.toJSON());
 				}
 				return true;

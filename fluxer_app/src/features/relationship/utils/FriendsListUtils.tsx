@@ -18,7 +18,11 @@ import * as UserProfileCommands from '@app/features/user/commands/UserProfileCom
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
-import {isSyncFounderUser, isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import {
+	isSyncFounderUser,
+	isSyncRgbNameplateUser,
+	isSyncVerifiedUser,
+} from '@app/features/user/utils/SyncDecorationUtils';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -153,7 +157,7 @@ const FriendItem = observer(({userId}: {userId: string}) => {
 									className={
 										isSyncFounderUser(user)
 											? 'syncFounderUsername'
-											: isSyncRgbDecoratedUser(user)
+											: isSyncRgbNameplateUser(user)
 												? 'syncRgbUsername'
 												: undefined
 									}
@@ -161,7 +165,7 @@ const FriendItem = observer(({userId}: {userId: string}) => {
 									{NicknameUtils.getNickname(user, null)}
 								</span>
 								{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
-								{isSyncRgbDecoratedUser(user) && <SyncVerifiedBadge size={14} />}
+								{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={14} />}
 							</div>
 							{statusLabel && (
 								<div
