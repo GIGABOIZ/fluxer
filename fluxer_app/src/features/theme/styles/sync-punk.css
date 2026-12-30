@@ -1,0 +1,486 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* ==========================================================================
+   SYNC PUNK DESIGN SYSTEM (.theme-punk)
+   Art-directed editorial neo-brutalist workspace for SYNC:
+   - Matte charcoal-ink server rail anchor (#111113) for asymmetrical balance
+   - Calm warm-stone sidebar (#eae9e1) & crisp off-white paper canvas (#f5f4ee)
+   - Whisper-subtle editorial dot grid (easy for long reading sessions)
+   - Controlled outlines ONLY at structural cards, CTAs, composer & modals
+   - Strategic neon lime (#b8ff00) + selective cyan (#00d9f5) & yellow (#ffe600)
+   NOT an inverted/high-contrast accessibility filter.
+   ========================================================================== */
+
+:root.theme-punk,
+html.theme-punk,
+.theme-punk {
+	--pk-ink: #111113;
+	--pk-ink-soft: #26262b;
+	--pk-paper: #f5f4ee;
+	--pk-card: #ffffff;
+	--pk-stone: #eae9e1;
+	--pk-stone-alt: #e1dfd6;
+	--pk-lime: #b8ff00;
+	--pk-lime-hover: #caff40;
+	--pk-cyan: #00d9f5;
+	--pk-yellow: #ffe600;
+	--pk-line: rgba(17, 17, 19, 0.14);
+	--pk-line-strong: #18181b;
+	--pk-shadow-cta: 2.5px 2.5px 0 #141416;
+	--pk-shadow-card: 4px 4px 0 #141416;
+
+	/* Core SYNC Token Mapping */
+	--background-primary: #f5f4ee;
+	--background-secondary: #eae9e1;
+	--background-secondary-lighter: #efeee7;
+	--background-secondary-alt: #e2e0d7;
+	--background-tertiary: #dad8ce;
+	--background-channel-header: #fbfaf6;
+	--guild-list-foreground: #1a1a1f;
+	--guilds-layout-item-bg: #222228;
+	--background-header-secondary: #eae9e1;
+	--background-header-primary: #fbfaf6;
+	--background-textarea: #ffffff;
+	--background-header-primary-hover: #e5e3da;
+	--user-area-divider-color: rgba(17, 17, 19, 0.14);
+
+	/* Readable Editorial Typography (no forced harsh !important wash) */
+	--text-primary: #141416;
+	--text-chat: #1f1f24;
+	--text-secondary: #34343c;
+	--text-chat-muted: #575761;
+	--text-primary-muted: #575761;
+	--text-tertiary: #6e6e78;
+	--text-tertiary-secondary: #7c7c86;
+	--text-tertiary-muted: #90909a;
+	--text-link: #006680;
+	--text-on-brand-primary: #111113;
+	--text-on-brand-primary-light: #111113;
+	--text-on-brand-tint: #111113;
+	--surface-interactive-selected-color: #111113;
+
+	/* Strategic Accent Hierarchy */
+	--brand-primary: #b8ff00;
+	--brand-secondary: #9fe000;
+	--brand-primary-light: #e7ff99;
+	--brand-primary-fill: #111113;
+	--brand-primary-shade: #111113;
+	--brand-primary-pressed: #a8eb00;
+	--brand-primary-foreground: #111113;
+	--brand-primary-light-fill: #111113;
+	--brand-tint: rgba(184, 255, 0, 0.28);
+	--brand-tint-hover: rgba(184, 255, 0, 0.45);
+	--brand-tint-border: #141416;
+	--accent-purple: #00d9f5;
+	--accent-primary: #b8ff00;
+	--accent-info: #00d9f5;
+
+	/* Calm subtle hovers — save bright lime/cyan strictly for active state */
+	--background-modifier-hover: rgba(17, 17, 19, 0.055);
+	--background-modifier-selected: rgba(184, 255, 0, 0.36);
+	--background-modifier-accent: rgba(17, 17, 19, 0.14);
+	--background-modifier-accent-focus: rgba(0, 217, 245, 0.45);
+
+	--border-color: rgba(17, 17, 19, 0.15);
+	--border-color-hover: rgba(17, 17, 19, 0.34);
+	--border-color-focus: #141416;
+	--floating-surface-ring-color: rgba(17, 17, 19, 0.16);
+	--floating-surface-ring-color-strong: #18181b;
+
+	--panel-control-bg: #ffffff;
+	--panel-control-border: rgba(17, 17, 19, 0.18);
+	--panel-control-divider: rgba(17, 17, 19, 0.12);
+	--panel-control-highlight: rgba(255, 255, 255, 0.9);
+
+	--control-button-normal-text: #2e2e36;
+	--control-button-hover-bg: rgba(17, 17, 19, 0.07);
+	--control-button-hover-text: #111113;
+	--control-button-active-bg: var(--pk-lime);
+	--control-button-active-text: #111113;
+
+	--status-online: #22c55e;
+	--status-idle: #eab308;
+	--status-dnd: #ef4444;
+	--status-offline: #71717a;
+
+	--scrollbar-thumb-bg: rgba(17, 17, 19, 0.22);
+	--scrollbar-thumb-bg-hover: rgba(17, 17, 19, 0.48);
+	--scrollbar-track-bg: transparent;
+
+	--button-primary-fill: var(--pk-lime);
+	--button-primary-active-fill: var(--pk-lime-hover);
+	--button-primary-text: #111113;
+	--button-secondary-fill: #ffffff;
+	--button-secondary-active-fill: var(--pk-stone-alt);
+	--button-secondary-text: #141416;
+	--button-ghost-text: #141416;
+
+	--form-surface-background: #ffffff;
+	--message-preview-card-background: #ffffff;
+	--message-preview-card-border: #18181b;
+	--composer-box-radius: 0.65rem;
+	--composer-surface-color: #ffffff;
+	--focus-primary: var(--pk-cyan);
+	--shadow-sm: 2px 2px 0 rgba(20, 20, 22, 0.9);
+	--shadow-md: 3px 3px 0 rgba(20, 20, 22, 0.95);
+	--shadow-lg: 5px 5px 0 #141416;
+}
+
+/* ---- Warm Paper Canvas & Editorial Typography ---- */
+html.theme-punk,
+html.theme-punk body {
+	background-color: var(--pk-paper);
+	color: var(--text-chat);
+	color-scheme: light;
+}
+
+html.theme-punk input,
+html.theme-punk textarea {
+	color-scheme: light;
+	color: var(--pk-ink);
+}
+
+html.theme-punk h1,
+html.theme-punk h2,
+html.theme-punk h3 {
+	letter-spacing: -0.025em;
+	font-weight: 800;
+}
+
+html.theme-punk a {
+	color: #0e4a5f;
+	text-decoration: underline;
+	text-decoration-thickness: 1.5px;
+	text-decoration-color: var(--pk-cyan);
+	text-underline-offset: 2px;
+}
+
+html.theme-punk a:hover {
+	background-color: rgba(184, 255, 0, 0.45);
+	color: var(--pk-ink);
+}
+
+/* ---- Asymmetrical Anchor: Matte Ink Server Rail ---- */
+html.theme-punk [class*='GuildsLayout.module__guildListScrollerWrapper___'] {
+	background: var(--pk-ink);
+	border-inline-end: 2px solid var(--pk-ink);
+	color: #f4f4f0;
+}
+
+html.theme-punk [class*='GuildsLayout.module__guildDivider___'] {
+	background-color: rgba(255, 255, 255, 0.16);
+}
+
+html.theme-punk [class*='GuildsLayout.module__guildIcon___'],
+html.theme-punk [class*='GuildsLayout.module__createGuildButtonIcon___'] {
+	background: #232329;
+	color: #f4f4f0;
+	border-color: rgba(255, 255, 255, 0.22);
+}
+
+html.theme-punk [class*='GuildsLayout.module__guildIcon___']:hover {
+	background: #303038;
+	color: #ffffff;
+}
+
+/* Standalone White S Home Button sits crisply on the matte-black anchor rail */
+html.theme-punk [class*='GuildsLayout.module__fluxerButtonIcon___'] {
+	background: #222228;
+	background-image: none;
+	border: 1.5px solid rgba(255, 255, 255, 0.2);
+	box-shadow: none;
+}
+
+html.theme-punk [class*='GuildsLayout.module__fluxerButtonIconSelected___'] {
+	background: #1a1a1f;
+	background-image: none;
+	border: 2px solid var(--pk-lime);
+	box-shadow: 0 0 0 1px rgba(184, 255, 0, 0.28);
+}
+
+/* ---- Warm Stone Sidebar (calm, zero border suffocation) ---- */
+html.theme-punk [class*='DirectMessageLayout.module__dmListColumn___'],
+html.theme-punk [class*='ChannelListContent.module__channelListScrollerWrapper___'] {
+	background: var(--pk-stone);
+	border-inline-end: 1.5px solid rgba(17, 17, 19, 0.16);
+}
+
+/* Editorial Category Micro-Labels */
+html.theme-punk [class*='ChannelItem.module__categoryTitle___'] {
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	font-weight: 800;
+	font-size: 0.68rem;
+	color: #52525b;
+}
+
+/* Clean Unboxed List Items — ONLY active item gets crisp Punk stamp */
+html.theme-punk [class*='ChannelItem.module__channelItemCore___'],
+html.theme-punk [class*='DirectMessageList.module__clickableItem___'],
+html.theme-punk [class*='MemberListItem.module__button___'] {
+	border-radius: 0.45rem;
+	margin-inline: 0.4rem;
+	border: 1.5px solid transparent;
+	transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+html.theme-punk [class*='ChannelItem.module__channelItemCore___']:hover,
+html.theme-punk [class*='DirectMessageList.module__clickableItem___']:hover,
+html.theme-punk [class*='MemberListItem.module__button___']:hover {
+	background: rgba(17, 17, 19, 0.055);
+}
+
+html.theme-punk [class*='ChannelItem.module__channelItemCoreSelected___'],
+html.theme-punk [class*='DirectMessageList.module__clickableItemSelected___'] {
+	background: var(--pk-lime);
+	color: var(--pk-ink);
+	border: 1.5px solid var(--pk-line-strong);
+	box-shadow: 2px 2px 0 #141416;
+	font-weight: 700;
+}
+
+html.theme-punk [class*='DirectMessageList.module__clickableItemSelected___'] .syncRgbUsername,
+html.theme-punk [class*='DirectMessageList.module__clickableItemSelected___'] .syncFounderUsername {
+	background-image: none;
+	color: var(--pk-ink);
+	-webkit-text-fill-color: var(--pk-ink);
+	filter: none;
+}
+
+/* ---- Crisp Off-White Dot-Grid Chat Plane ---- */
+html.theme-punk [class*='GuildLayout.module__guildMainContent___'],
+html.theme-punk [class*='DirectMessageLayout.module__contentColumn___'],
+html.theme-punk [class*='DMFriendsView.module__container___'] {
+	background-color: var(--pk-paper);
+	background-image: radial-gradient(rgba(17, 17, 19, 0.11) 1px, transparent 1px);
+	background-size: 22px 22px;
+}
+
+/* Crisp Header Bar */
+html.theme-punk [class*='ChannelHeader.module__headerContainer___'] {
+	background: #fbfaf6;
+	border-bottom: 1.5px solid rgba(17, 17, 19, 0.18);
+}
+
+html.theme-punk [class*='ChannelHeader.module__channelName___'] {
+	font-weight: 800;
+	letter-spacing: -0.02em;
+	color: var(--pk-ink);
+}
+
+/* Subtle Member List */
+html.theme-punk [class*='MemberListContainer.module__memberListContainer___'],
+html.theme-punk [class*='ActiveNowSidebar.module__sidebar___'] {
+	background: #eeede5;
+	border-inline-start: 1.5px solid rgba(17, 17, 19, 0.14);
+}
+
+/* Gentle Message Row Hover (no screaming full yellow stripe) */
+html.theme-punk [class*='Message.module__message___']:hover {
+	background-color: rgba(17, 17, 19, 0.032);
+}
+
+/* ---- High-Craft Structural Anchors: User Area, Composer & Voice Console ---- */
+html.theme-punk [class*='UserArea.module__userAreaInnerWrapper___'] {
+	background: #141416;
+	color: #f5f4ee;
+	border: 1.5px solid #141416;
+	border-radius: 0.65rem;
+	box-shadow: 3px 3px 0 var(--pk-lime);
+}
+
+html.theme-punk [class*='UserArea.module__userAreaInnerWrapper___'] [class*='controlButton'] {
+	color: #e4e4e7;
+}
+
+html.theme-punk [class*='UserArea.module__userAreaInnerWrapper___'] [class*='controlButton']:hover {
+	background: rgba(184, 255, 0, 0.16);
+	color: var(--pk-lime);
+}
+
+/* Tactile Paper Composer Card */
+html.theme-punk [class*='InputWrapper.module__box___'] {
+	background: var(--pk-card);
+	border: 1.5px solid var(--pk-line-strong);
+	border-radius: 0.65rem;
+	box-shadow: 3px 3px 0 #141416;
+	transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+
+html.theme-punk [class*='InputWrapper.module__box___']:focus-within {
+	border-color: var(--pk-ink);
+	box-shadow: 3px 3px 0 var(--pk-lime), 0 0 0 2px var(--pk-ink);
+}
+
+/* Matte Ink Voice Control Bar */
+html.theme-punk [class*='VoiceControlBar.module__container___'] {
+	background: #141416;
+	color: #f5f4ee;
+	border: 1.5px solid #141416;
+	border-radius: 0.7rem;
+	box-shadow: 3px 3px 0 var(--pk-cyan);
+}
+
+/* ---- Buttons: Clear Visual Hierarchy ---- */
+html.theme-punk:not(.auth-page) [class*='Button.module__button___'][class*='Button.module__primary___'] {
+	background: var(--pk-lime);
+	color: var(--pk-ink);
+	border: 1.5px solid var(--pk-line-strong);
+	border-radius: 0.45rem;
+	box-shadow: var(--pk-shadow-cta);
+	font-weight: 800;
+	letter-spacing: 0.01em;
+}
+
+html.theme-punk:not(.auth-page) [class*='Button.module__button___'][class*='Button.module__primary___']:hover:not(:disabled) {
+	background: var(--pk-lime-hover);
+}
+
+html.theme-punk:not(.auth-page) [class*='Button.module__button___'][class*='Button.module__secondary___'] {
+	background: var(--pk-card);
+	color: var(--pk-ink);
+	border: 1.5px solid rgba(17, 17, 19, 0.28);
+	border-radius: 0.45rem;
+	font-weight: 700;
+}
+
+html.theme-punk:not(.auth-page) [class*='Button.module__button___'][class*='Button.module__secondary___']:hover:not(:disabled) {
+	background: var(--pk-stone-alt);
+	border-color: var(--pk-ink);
+}
+
+/* Subtle Reactions */
+html.theme-punk [class*='MessageReactions.module__reactionButton___'] {
+	background: var(--pk-card);
+	border: 1px solid rgba(17, 17, 19, 0.2);
+	border-radius: 0.4rem;
+}
+
+html.theme-punk [class*='MessageReactions.module__reactionMe___'] {
+	background: var(--pk-lime);
+	border-color: var(--pk-ink);
+	color: var(--pk-ink);
+}
+
+/* ---- Overlays: Crisp Editorial Cards (NOT every inline box!) ---- */
+html.theme-punk dialog,
+html.theme-punk [role='dialog']:not([class*='layerFullscreen']):not([class*='focusLock']),
+html.theme-punk [role='menu'],
+html.theme-punk [class*='ContextMenu.module__contextMenu___'],
+html.theme-punk [class*='PopoverPopout.module__popout___'],
+html.theme-punk [class*='InboxPopout.module__container___'],
+html.theme-punk [class*='QuickSwitcherModal.module__container___'],
+html.theme-punk [class*='Toast.module__toast___'] {
+	background: var(--pk-card);
+	border: 1.5px solid var(--pk-line-strong);
+	border-radius: 0.65rem;
+	box-shadow: var(--pk-shadow-card);
+	color: var(--pk-ink);
+}
+
+html.theme-punk [class*='Modal.module__modalBackdrop___'] {
+	background: rgba(17, 17, 19, 0.48);
+}
+
+html.theme-punk [class*='FormInput.module__input___'] {
+	background: var(--pk-card);
+	border: 1.5px solid rgba(17, 17, 19, 0.24);
+	border-radius: 0.45rem;
+}
+
+html.theme-punk [class*='FormInput.module__input___']:focus {
+	border-color: var(--pk-ink);
+	box-shadow: 2px 2px 0 var(--pk-cyan);
+}
+
+/* Profile Stat Tiles */
+html.theme-punk [class*='ProfileHighlights.module__statTile___'] {
+	background: var(--pk-card);
+	border: 1.5px solid rgba(17, 17, 19, 0.16);
+	border-radius: 0.5rem;
+}
+
+/* Settings Sidebar */
+html.theme-punk [class*='SettingsModal.module__sidebar___'] {
+	background: var(--pk-stone);
+	border-inline-end: 1.5px solid rgba(17, 17, 19, 0.14);
+}
+
+html.theme-punk [class*='sidebarItem'],
+html.theme-punk [class*='sidebarSubItem'],
+html.theme-punk [class*='sidebarCategory'],
+html.theme-punk [class*='settingsItem'] {
+	border-color: transparent;
+	box-shadow: none;
+}
+
+html.theme-punk [class*='sidebarItemSelected'],
+html.theme-punk [class*='sidebarItem'][aria-current='page'] {
+	background: var(--pk-lime);
+	color: var(--pk-ink);
+	border: 1.5px solid var(--pk-ink);
+	box-shadow: 2px 2px 0 #141416;
+	border-radius: 0.4rem;
+}
+
+/* Keyboard Shortcut Micro-Pills */
+html.theme-punk kbd {
+	background: var(--pk-yellow);
+	color: var(--pk-ink);
+	border: 1px solid var(--pk-ink);
+	border-radius: 0.25rem;
+	padding: 0.1rem 0.35rem;
+	font-weight: 800;
+}
+
+html.theme-punk [class*='ThemeSelector.module__themeCardSelected___'],
+html.theme-punk .themeCardSelected {
+	border: 1.5px solid var(--pk-ink);
+	box-shadow: 3px 3px 0 var(--pk-lime);
+}
+
+/* High-contrast readable gradients for decorated usernames on warm paper */
+html.theme-punk .syncFounderUsername {
+	background-image: linear-gradient(90deg, #b91c1c 0%, #c2410c 30%, #0369a1 65%, #7f1d1d 100%);
+	filter: none;
+}
+
+html.theme-punk .syncRgbUsername {
+	background-image: linear-gradient(90deg, #9d174d 0%, #6d28d9 32%, #0369a1 66%, #047857 100%);
+	filter: none;
+}
+
+/* Inline media cards match editorial frame */
+html.theme-punk .syncInlineMediaCard,
+html.theme-punk .syncMediaModalCard {
+	background: var(--pk-card);
+	border: 1.5px solid var(--pk-line-strong);
+	box-shadow: var(--pk-shadow-card);
+	color: var(--pk-ink);
+}
+
+html.theme-punk .syncInlineMediaTopBar,
+html.theme-punk .syncMediaModalHeader {
+	background: var(--pk-ink);
+	border-bottom: 1.5px solid var(--pk-ink);
+	color: #f5f4ee;
+}
+
+html.theme-punk .syncMediaVideoPill {
+	background: var(--pk-lime);
+	color: var(--pk-ink);
+}
+
+/* Tactile micro-press ONLY on primary buttons */
+html.theme-punk:not(.auth-page):not(.reduced-motion) [class*='Button.module__primary___']:not(:disabled):active {
+	transform: translate(1.5px, 1.5px);
+	box-shadow: 1px 1px 0 #141416;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.theme-punk * {
+		transition-duration: 0.01ms !important;
+	}
+	html.theme-punk button:active {
+		transform: none !important;
+	}
+}

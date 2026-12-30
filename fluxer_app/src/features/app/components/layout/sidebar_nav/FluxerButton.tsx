@@ -22,7 +22,7 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import SidebarPreferences from '@app/features/ui/state/SidebarPreferences';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
-import syncLogoUrl from '@app/media/images/sync-logo.png';
+import syncMarkWhiteUrl from '@app/media/images/sync-mark-white.png';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
@@ -175,7 +175,7 @@ export const FluxerButton = observer(() => {
 							data-flx="app.sidebar-nav.fluxer-button.fluxer-button-icon"
 						>
 							<img
-								src={syncLogoUrl}
+								src={syncMarkWhiteUrl}
 								alt=""
 								aria-hidden="true"
 								draggable={false}

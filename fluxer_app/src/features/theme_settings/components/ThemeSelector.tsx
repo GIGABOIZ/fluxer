@@ -9,7 +9,7 @@ import {ThemeButton} from '@app/features/theme_settings/components/ThemeButton';
 import styles from '@app/features/theme_settings/components/ThemeSelector.module.css';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {SYSTEM_THEME_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
-import syncLogoUrl from '@app/media/images/sync-logo.png';
+import syncMarkWhiteUrl from '@app/media/images/sync-mark-white.png';
 import type {ThemeType} from '@fluxer/constants/src/UserConstants';
 import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
@@ -18,9 +18,9 @@ import {
 	ArrowsCounterClockwiseIcon,
 	CheckIcon,
 	DesktopIcon,
-	DropIcon,
 	EyeIcon,
 	MoonIcon,
+	StackIcon,
 	SunIcon,
 } from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -318,7 +318,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 
 						<div className={styles.cardHeader}>
 							<div className={clsx(styles.brandBadge, styles.brandBadgeGlass)} aria-hidden="true">
-								<DropIcon size={20} weight="duotone" />
+								<StackIcon size={18} weight="duotone" />
 							</div>
 							<div className={styles.cardMeta}>
 								<div className={styles.cardTitleRow}>
@@ -330,7 +330,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 									)}
 								</div>
 								<p className={styles.cardDescription}>
-									Frosted translucent panels with blue &amp; cyan highlights in dedicated Light and Dark modes.
+									Layered frosted optical glass with floating islands &amp; neutral specular highlights in Light and Dark.
 								</p>
 							</div>
 						</div>
@@ -409,7 +409,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 
 						<div className={styles.cardHeader}>
 							<div className={clsx(styles.brandBadge, styles.brandBadgePunk)} aria-hidden="true">
-								<img src={syncLogoUrl} alt="" className={styles.brandLogoImg} draggable={false} />
+								<img src={syncMarkWhiteUrl} alt="" className={styles.brandLogoImg} draggable={false} />
 							</div>
 							<div className={styles.cardMeta}>
 								<div className={styles.cardTitleRow}>
@@ -421,7 +421,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 									)}
 								</div>
 								<p className={styles.cardDescription}>
-									Neo-brutalist off-white dot grid, jet-black ink borders, neon lime &amp; electric cyan accents.
+									Matte charcoal rail, warm stone sidebar, subtle paper dot grid &amp; strategic neon-lime accents.
 								</p>
 							</div>
 						</div>

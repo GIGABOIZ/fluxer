@@ -164,100 +164,121 @@
 	width: 100%;
 }
 
-/* Liquid Glass Preview Thumbnail (adapts to Light & Dark!) */
+/* Liquid Glass Preview Thumbnail — neutral pearl & obsidian optical glass */
 .thumbLiquidDark {
 	background:
-		radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.38), transparent 58%),
-		radial-gradient(circle at 86% 24%, rgba(34, 211, 238, 0.32), transparent 55%),
-		#070d18;
-	border: 1px solid rgba(186, 230, 253, 0.2);
+		radial-gradient(ellipse 70% 60% at 18% 15%, rgba(255, 255, 255, 0.18), transparent 62%),
+		radial-gradient(ellipse 65% 55% at 88% 85%, rgba(161, 161, 170, 0.18), transparent 62%),
+		linear-gradient(155deg, #0d0d10 0%, #19191e 55%, #0e0e12 100%);
+	border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .thumbLiquidDark .previewRail,
 .thumbLiquidDark .previewSidebar,
 .thumbLiquidDark .previewChat {
-	background: rgba(20, 32, 52, 0.62);
-	border: 1px solid rgba(186, 230, 253, 0.16);
+	background: rgba(34, 34, 40, 0.56);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+	border-radius: 0.45rem;
 }
 
 .thumbLiquidDark .previewDot {
-	background: #38bdf8;
-	box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+	background: rgba(255, 255, 255, 0.85);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .thumbLiquidDark .previewBar {
-	background: rgba(226, 239, 255, 0.34);
+	background: rgba(255, 255, 255, 0.28);
 }
 
 .thumbLiquidDark .previewComposer {
 	background: rgba(255, 255, 255, 0.12);
-	border: 1px solid rgba(186, 230, 253, 0.24);
+	border: 1px solid rgba(255, 255, 255, 0.24);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .thumbLiquidLight {
 	background:
-		radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.35), transparent 58%),
-		radial-gradient(circle at 86% 24%, rgba(6, 182, 212, 0.26), transparent 55%),
-		#e8f3fd;
-	border: 1px solid rgba(2, 132, 199, 0.24);
+		radial-gradient(ellipse 75% 60% at 16% 12%, rgba(255, 255, 255, 0.96), transparent 62%),
+		radial-gradient(ellipse 68% 58% at 88% 88%, rgba(196, 200, 208, 0.65), transparent 62%),
+		linear-gradient(155deg, #f3f4f6 0%, #e1e3e8 55%, #ececef 100%);
+	border: 1px solid rgba(17, 18, 22, 0.12);
 }
 
 .thumbLiquidLight .previewRail,
 .thumbLiquidLight .previewSidebar,
 .thumbLiquidLight .previewChat {
-	background: rgba(255, 255, 255, 0.78);
-	border: 1px solid rgba(255, 255, 255, 0.95);
-	box-shadow: 0 2px 8px rgba(15, 41, 74, 0.08);
+	background: rgba(255, 255, 255, 0.62);
+	border: 1px solid rgba(255, 255, 255, 0.9);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 3px 10px rgba(15, 18, 24, 0.08);
+	border-radius: 0.45rem;
 }
 
 .thumbLiquidLight .previewDot {
-	background: #0284c7;
+	background: #1c1d22;
 }
 
 .thumbLiquidLight .previewBar {
-	background: rgba(15, 28, 46, 0.24);
+	background: rgba(17, 18, 22, 0.22);
 }
 
 .thumbLiquidLight .previewComposer {
-	background: rgba(255, 255, 255, 0.95);
-	border: 1px solid rgba(2, 132, 199, 0.26);
+	background: rgba(255, 255, 255, 0.86);
+	border: 1px solid rgba(255, 255, 255, 0.96);
+	box-shadow: 0 2px 8px rgba(15, 18, 24, 0.08);
 }
 
-/* SYNC Punk Preview Thumbnail */
+/* SYNC Punk Preview Thumbnail — matte ink rail + warm stone sidebar + paper dot-grid + lime active */
 .thumbPunk {
-	background-color: #f6f6ef;
-	background-image: radial-gradient(#c6c6b8 1px, transparent 1px);
+	background-color: #f5f4ee;
+	background-image: radial-gradient(rgba(17, 17, 19, 0.15) 1px, transparent 1px);
 	background-size: 10px 10px;
-	border: 2px solid #000000;
-	box-shadow: 3px 3px 0 #000000;
+	border: 1.5px solid #18181b;
+	box-shadow: 3px 3px 0 #141416;
 }
 
-.thumbPunk .previewRail,
-.thumbPunk .previewSidebar,
+.thumbPunk .previewRail {
+	background: #111113;
+	border: none;
+	border-radius: 0.2rem;
+}
+
+.thumbPunk .previewSidebar {
+	background: #eae9e1;
+	border: 1px solid rgba(17, 17, 19, 0.18);
+	border-radius: 0.2rem;
+}
+
 .thumbPunk .previewChat {
-	background: #ffffff;
-	border: 1.5px solid #000000;
-	border-radius: 0.25rem;
+	background: transparent;
+	border: none;
+	border-radius: 0.2rem;
 }
 
 .thumbPunk .previewDot {
-	background: #b8ff00;
-	border: 1.5px solid #000000;
+	background: #222228;
+	border: 1.5px solid #b8ff00;
 }
 
 .thumbPunk .previewBar {
-	background: #000000;
+	background: rgba(17, 17, 19, 0.22);
 	border-radius: 0.15rem;
 }
 
-.thumbPunk .previewBarShort {
-	background: #00e5ff;
-	border: 1px solid #000000;
+.thumbPunk .previewSidebar .previewBarShort {
+	background: #b8ff00;
+	border: 1px solid #141416;
+}
+
+.thumbPunk .previewChat .previewBarShort {
+	background: #141416;
+	border: none;
 }
 
 .thumbPunk .previewComposer {
-	background: #ffe600;
-	border: 1.5px solid #000000;
+	background: #ffffff;
+	border: 1.5px solid #141416;
+	box-shadow: 2px 2px 0 #141416;
 	border-radius: 0.25rem;
 }
 
@@ -280,24 +301,25 @@
 }
 
 .brandBadgeGlass {
-	background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(6, 182, 212, 0.18));
-	border: 1px solid rgba(125, 211, 252, 0.55);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-	color: #38bdf8;
+	background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08));
+	border: 1px solid rgba(255, 255, 255, 0.34);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px rgba(0, 0, 0, 0.18);
+	color: var(--text-primary);
 }
 
 .brandBadgePunk {
-	background: #b8ff00;
-	border: 2px solid #000000;
-	box-shadow: 2px 2px 0 #000000;
-	border-radius: 0.45rem;
+	background: #111113;
+	border: 1.5px solid #111113;
+	box-shadow: 2px 2px 0 #b8ff00;
+	border-radius: 0.35rem;
+	padding: 0.42rem;
+	box-sizing: border-box;
 }
 
 .brandLogoImg {
-	width: 1.35rem;
-	height: 1.35rem;
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
-	border-radius: 22%;
 	display: block;
 }
 

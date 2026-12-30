@@ -1,0 +1,526 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* ==========================================================================
+   LIQUID GLASS DESIGN SYSTEM (.theme-liquid_glass)
+   Genuine optical frosted glass material system — neutral pearl & obsidian
+   foundations with multi-tier transparency, specular rim reflections,
+   floating rounded islands, and crisp readable typography.
+   Zero blue dominance. Dedicated Light & Dark token architectures.
+   ========================================================================== */
+
+/* ---- Shared Material Geometry & Physics ---- */
+:root.theme-liquid_glass,
+html.theme-liquid_glass,
+.theme-liquid_glass {
+	--lg-radius-xs: 0.55rem;
+	--lg-radius-sm: 0.75rem;
+	--lg-radius-md: 1rem;
+	--lg-radius-lg: 1.25rem;
+	--lg-radius-xl: 1.5rem;
+	--lg-radius-pill: 999px;
+	--lg-gap: 0.5rem;
+	--lg-blur-surface: blur(20px) saturate(160%);
+	--lg-blur-chrome: blur(26px) saturate(175%);
+	--lg-blur-overlay: blur(32px) saturate(185%);
+	--composer-box-radius: 1.5rem;
+
+	--status-online: #16a34a;
+	--status-idle: #d97706;
+	--status-dnd: #dc2626;
+	--status-offline: #71717a;
+}
+
+/* ==========================================================================
+   LIQUID GLASS LIGHT (.theme-liquid_glass.liquid-glass-light)
+   White, pearl & silver translucent glass layers over a bright sculpted
+   architectural monochrome backdrop. Crisp dark ink typography.
+   ========================================================================== */
+:root.theme-liquid_glass.liquid-glass-light,
+html.theme-liquid_glass.liquid-glass-light,
+.theme-liquid_glass.liquid-glass-light {
+	--lg-backdrop:
+		radial-gradient(ellipse 68% 55% at 12% 10%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 60%),
+		radial-gradient(ellipse 56% 48% at 86% 18%, rgba(192, 198, 210, 0.72) 0%, rgba(192, 198, 210, 0) 60%),
+		radial-gradient(ellipse 62% 52% at 32% 88%, rgba(212, 210, 222, 0.58) 0%, rgba(212, 210, 222, 0) 62%),
+		radial-gradient(ellipse 64% 56% at 82% 82%, rgba(182, 188, 199, 0.6) 0%, rgba(182, 188, 199, 0) 62%),
+		linear-gradient(155deg, #f2f3f6 0%, #dfe2e8 50%, #ebedf1 100%);
+
+	--lg-glass-l1: rgba(255, 255, 255, 0.44);
+	--lg-glass-l2: rgba(255, 255, 255, 0.6);
+	--lg-glass-l3: rgba(255, 255, 255, 0.78);
+	--lg-glass-l4: rgba(255, 255, 255, 0.9);
+	--lg-edge-top: rgba(255, 255, 255, 0.92);
+	--lg-edge-rim: rgba(15, 23, 42, 0.085);
+	--lg-edge-bottom: rgba(15, 23, 42, 0.06);
+	--lg-specular: inset 0 1px 0 var(--lg-edge-top), inset 0 -1px 0 var(--lg-edge-bottom);
+	--lg-shadow-island: 0 8px 28px rgba(15, 18, 24, 0.075), 0 1px 3px rgba(15, 18, 24, 0.05);
+	--lg-shadow-pill: 0 10px 30px rgba(15, 18, 24, 0.1), 0 2px 6px rgba(15, 18, 24, 0.05);
+	--lg-shadow-overlay: 0 24px 64px rgba(15, 18, 24, 0.18), 0 6px 18px rgba(15, 18, 24, 0.08);
+	--lg-home-bg: linear-gradient(145deg, rgba(32, 34, 40, 0.86), rgba(14, 15, 18, 0.94));
+	--lg-home-border: rgba(255, 255, 255, 0.32);
+
+	/* Core SYNC Token Mapping (neutral glass — NOT blue!) */
+	--background-primary: rgba(255, 255, 255, 0.62);
+	--background-secondary: transparent;
+	--background-secondary-lighter: rgba(255, 255, 255, 0.56);
+	--background-secondary-alt: rgba(255, 255, 255, 0.44);
+	--background-tertiary: rgba(242, 243, 246, 0.68);
+	--background-channel-header: rgba(255, 255, 255, 0.58);
+	--guild-list-foreground: rgba(255, 255, 255, 0.46);
+	--guilds-layout-item-bg: rgba(255, 255, 255, 0.7);
+	--background-header-secondary: rgba(255, 255, 255, 0.52);
+	--background-header-primary: rgba(255, 255, 255, 0.66);
+	--background-textarea: rgba(255, 255, 255, 0.78);
+	--background-header-primary-hover: rgba(255, 255, 255, 0.9);
+	--user-area-divider-color: transparent;
+
+	--text-primary: #111216;
+	--text-chat: #1a1b20;
+	--text-secondary: #2e3138;
+	--text-chat-muted: #555962;
+	--text-primary-muted: #555962;
+	--text-tertiary: #6b707a;
+	--text-tertiary-secondary: #7a7f8a;
+	--text-tertiary-muted: #8e939d;
+	--text-link: #1f3a6e;
+	--text-on-brand-primary: #ffffff;
+	--text-on-brand-primary-light: #111216;
+	--text-on-brand-tint: #111216;
+	--surface-interactive-selected-color: #111216;
+
+	/* Neutral Obsidian/Pearl Control Palette */
+	--brand-primary: #1d1f24;
+	--brand-secondary: #343740;
+	--brand-primary-light: #e4e6eb;
+	--brand-primary-fill: #ffffff;
+	--brand-primary-shade: #0e0f12;
+	--brand-primary-pressed: #0e0f12;
+	--brand-primary-foreground: #18191e;
+	--brand-primary-light-fill: #18191e;
+	--brand-tint: rgba(17, 18, 22, 0.075);
+	--brand-tint-hover: rgba(17, 18, 22, 0.125);
+	--brand-tint-border: rgba(17, 18, 22, 0.16);
+	--accent-purple: #4a4e57;
+	--accent-primary: #1d1f24;
+	--accent-info: #525763;
+
+	--background-modifier-hover: rgba(17, 18, 22, 0.055);
+	--background-modifier-selected: rgba(255, 255, 255, 0.78);
+	--background-modifier-accent: rgba(17, 18, 22, 0.11);
+	--background-modifier-accent-focus: rgba(17, 18, 22, 0.24);
+
+	--border-color: rgba(17, 18, 22, 0.1);
+	--border-color-hover: rgba(17, 18, 22, 0.2);
+	--border-color-focus: rgba(17, 18, 22, 0.42);
+	--floating-surface-ring-color: rgba(17, 18, 22, 0.09);
+	--floating-surface-ring-color-strong: rgba(17, 18, 22, 0.15);
+
+	--panel-control-bg: rgba(255, 255, 255, 0.72);
+	--panel-control-border: rgba(17, 18, 22, 0.09);
+	--panel-control-divider: rgba(17, 18, 22, 0.08);
+	--panel-control-highlight: rgba(255, 255, 255, 0.94);
+
+	--control-button-normal-text: #2e3138;
+	--control-button-hover-bg: rgba(17, 18, 22, 0.07);
+	--control-button-hover-text: #111216;
+	--control-button-active-bg: rgba(17, 18, 22, 0.13);
+	--control-button-active-text: #111216;
+
+	--button-primary-fill: #18191e;
+	--button-primary-active-fill: #2c2f36;
+	--button-primary-text: #ffffff;
+	--button-secondary-fill: rgba(255, 255, 255, 0.68);
+	--button-secondary-active-fill: rgba(255, 255, 255, 0.94);
+	--button-secondary-text: #111216;
+
+	--form-surface-background: rgba(255, 255, 255, 0.78);
+	--message-preview-card-background: rgba(255, 255, 255, 0.7);
+	--message-preview-card-border: rgba(17, 18, 22, 0.1);
+	--scrollbar-thumb-bg: rgba(17, 18, 22, 0.18);
+	--scrollbar-thumb-bg-hover: rgba(17, 18, 22, 0.34);
+	--scrollbar-track-bg: transparent;
+}
+
+/* ==========================================================================
+   LIQUID GLASS DARK (.theme-liquid_glass.liquid-glass-dark)
+   Deep obsidian, charcoal & smoked translucent glass with delicate white
+   and silver specular edge highlights. Zero blue wash.
+   ========================================================================== */
+:root.theme-liquid_glass.liquid-glass-dark,
+html.theme-liquid_glass.liquid-glass-dark,
+:root.theme-liquid_glass:not(.liquid-glass-light),
+html.theme-liquid_glass:not(.liquid-glass-light),
+.theme-liquid_glass.liquid-glass-dark {
+	--lg-backdrop:
+		radial-gradient(ellipse 66% 52% at 14% 8%, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 58%),
+		radial-gradient(ellipse 58% 48% at 88% 16%, rgba(168, 168, 180, 0.1) 0%, rgba(168, 168, 180, 0) 58%),
+		radial-gradient(ellipse 66% 52% at 30% 92%, rgba(120, 120, 134, 0.15) 0%, rgba(120, 120, 134, 0) 60%),
+		radial-gradient(ellipse 60% 50% at 84% 86%, rgba(82, 82, 92, 0.2) 0%, rgba(82, 82, 92, 0) 60%),
+		linear-gradient(160deg, #09090c 0%, #15151a 50%, #0b0b0e 100%);
+
+	--lg-glass-l1: rgba(26, 26, 32, 0.5);
+	--lg-glass-l2: rgba(20, 20, 25, 0.58);
+	--lg-glass-l3: rgba(36, 36, 44, 0.72);
+	--lg-glass-l4: rgba(28, 28, 35, 0.88);
+	--lg-edge-top: rgba(255, 255, 255, 0.22);
+	--lg-edge-rim: rgba(255, 255, 255, 0.11);
+	--lg-edge-bottom: rgba(0, 0, 0, 0.36);
+	--lg-specular: inset 0 1px 0 var(--lg-edge-top), inset 0 -1px 0 var(--lg-edge-bottom);
+	--lg-shadow-island: 0 12px 34px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+	--lg-shadow-pill: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.32);
+	--lg-shadow-overlay: 0 26px 70px rgba(0, 0, 0, 0.72), 0 6px 20px rgba(0, 0, 0, 0.45);
+	--lg-home-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+	--lg-home-border: rgba(255, 255, 255, 0.26);
+
+	/* Core SYNC Token Mapping (smoked neutral glass — NOT blue!) */
+	--background-primary: rgba(20, 20, 24, 0.58);
+	--background-secondary: transparent;
+	--background-secondary-lighter: rgba(30, 30, 36, 0.56);
+	--background-secondary-alt: rgba(16, 16, 20, 0.5);
+	--background-tertiary: rgba(28, 28, 34, 0.68);
+	--background-channel-header: rgba(24, 24, 29, 0.56);
+	--guild-list-foreground: rgba(24, 24, 29, 0.52);
+	--guilds-layout-item-bg: rgba(255, 255, 255, 0.09);
+	--background-header-secondary: rgba(24, 24, 29, 0.56);
+	--background-header-primary: rgba(26, 26, 32, 0.64);
+	--background-textarea: rgba(34, 34, 40, 0.68);
+	--background-header-primary-hover: rgba(46, 46, 54, 0.8);
+	--user-area-divider-color: transparent;
+
+	--text-primary: #fafafa;
+	--text-chat: #ececef;
+	--text-secondary: #cfcfd6;
+	--text-chat-muted: #9f9fa8;
+	--text-primary-muted: #9f9fa8;
+	--text-tertiary: #84848e;
+	--text-tertiary-secondary: #6f6f79;
+	--text-tertiary-muted: #5a5a63;
+	--text-link: #d4d4dc;
+	--text-on-brand-primary: #0a0a0c;
+	--text-on-brand-primary-light: #fafafa;
+	--text-on-brand-tint: #fafafa;
+	--surface-interactive-selected-color: #ffffff;
+
+	/* Neutral Frosted White/Silver Control Palette */
+	--brand-primary: #f4f4f5;
+	--brand-secondary: #d4d4d8;
+	--brand-primary-light: rgba(255, 255, 255, 0.88);
+	--brand-primary-fill: #09090b;
+	--brand-primary-shade: #09090b;
+	--brand-primary-pressed: #e4e4e7;
+	--brand-primary-foreground: #fafafa;
+	--brand-primary-light-fill: #09090b;
+	--brand-tint: rgba(255, 255, 255, 0.11);
+	--brand-tint-hover: rgba(255, 255, 255, 0.17);
+	--brand-tint-border: rgba(255, 255, 255, 0.24);
+	--accent-purple: #a1a1aa;
+	--accent-primary: #f4f4f5;
+	--accent-info: #d4d4d8;
+
+	--background-modifier-hover: rgba(255, 255, 255, 0.065);
+	--background-modifier-selected: rgba(255, 255, 255, 0.14);
+	--background-modifier-accent: rgba(255, 255, 255, 0.11);
+	--background-modifier-accent-focus: rgba(255, 255, 255, 0.26);
+
+	--border-color: rgba(255, 255, 255, 0.11);
+	--border-color-hover: rgba(255, 255, 255, 0.22);
+	--border-color-focus: rgba(255, 255, 255, 0.44);
+	--floating-surface-ring-color: rgba(255, 255, 255, 0.12);
+	--floating-surface-ring-color-strong: rgba(255, 255, 255, 0.2);
+
+	--panel-control-bg: rgba(34, 34, 40, 0.68);
+	--panel-control-border: rgba(255, 255, 255, 0.13);
+	--panel-control-divider: rgba(255, 255, 255, 0.09);
+	--panel-control-highlight: rgba(255, 255, 255, 0.1);
+
+	--control-button-normal-text: #d4d4dc;
+	--control-button-hover-bg: rgba(255, 255, 255, 0.1);
+	--control-button-hover-text: #ffffff;
+	--control-button-active-bg: rgba(255, 255, 255, 0.18);
+	--control-button-active-text: #ffffff;
+
+	--button-primary-fill: #f4f4f5;
+	--button-primary-active-fill: #e4e4e7;
+	--button-primary-text: #09090b;
+	--button-secondary-fill: rgba(255, 255, 255, 0.09);
+	--button-secondary-active-fill: rgba(255, 255, 255, 0.17);
+	--button-secondary-text: #fafafa;
+
+	--form-surface-background: rgba(24, 24, 29, 0.78);
+	--message-preview-card-background: rgba(28, 28, 34, 0.72);
+	--message-preview-card-border: rgba(255, 255, 255, 0.12);
+	--scrollbar-thumb-bg: rgba(255, 255, 255, 0.18);
+	--scrollbar-thumb-bg-hover: rgba(255, 255, 255, 0.34);
+	--scrollbar-track-bg: transparent;
+}
+
+/* ---- Ambient Canvas & Color Scheme ---- */
+html.theme-liquid_glass,
+html.theme-liquid_glass body {
+	background: var(--lg-backdrop);
+	color: var(--text-chat);
+}
+
+html.theme-liquid_glass.liquid-glass-light input,
+html.theme-liquid_glass.liquid-glass-light textarea {
+	color-scheme: light;
+}
+
+html.theme-liquid_glass.liquid-glass-dark input,
+html.theme-liquid_glass.liquid-glass-dark textarea {
+	color-scheme: dark;
+}
+
+html.theme-liquid_glass a {
+	color: var(--text-link);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--text-link) 42%, transparent);
+	text-underline-offset: 2px;
+}
+
+html.theme-liquid_glass a:hover {
+	text-decoration-color: var(--text-link);
+}
+
+/* ---- Floating Glass Island Layout (reveals sculpted backdrop between layers!) ---- */
+html.theme-liquid_glass [class*='GuildsLayout.module__guildsLayoutContainer___'] {
+	background: transparent;
+	padding: var(--lg-gap);
+	gap: var(--lg-gap);
+	box-sizing: border-box;
+}
+
+html.theme-liquid_glass [class*='GuildsLayout.module__contentContainer___'],
+html.theme-liquid_glass [class*='GuildsLayout.module__contentInner___'],
+html.theme-liquid_glass [class*='OutlineFrame.module__frame___'],
+html.theme-liquid_glass [class*='OutlineFrame.module__contentWrapper___'],
+html.theme-liquid_glass [class*='GuildLayout.module__guildLayoutContainer___'],
+html.theme-liquid_glass [class*='DirectMessageLayout.module__dmLayoutContainer___'] {
+	background: transparent;
+}
+
+/* Level 1: Floating Server Rail Island */
+html.theme-liquid_glass [class*='GuildsLayout.module__guildListScrollerWrapper___'] {
+	background: var(--lg-glass-l1);
+	backdrop-filter: var(--lg-blur-surface);
+	-webkit-backdrop-filter: var(--lg-blur-surface);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-island);
+}
+
+/* Level 1: Floating Channel / DM Sidebar Column */
+html.theme-liquid_glass [class*='DirectMessageLayout.module__dmListColumn___'],
+html.theme-liquid_glass [class*='ChannelListContent.module__channelListScrollerWrapper___'] {
+	background: var(--lg-glass-l1);
+	backdrop-filter: var(--lg-blur-surface);
+	-webkit-backdrop-filter: var(--lg-blur-surface);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-island);
+	overflow: hidden;
+}
+
+/* Level 2: Main Chat / Friends Plane */
+html.theme-liquid_glass [class*='GuildLayout.module__guildMainContent___'],
+html.theme-liquid_glass [class*='DirectMessageLayout.module__contentColumn___'],
+html.theme-liquid_glass [class*='DMFriendsView.module__container___'] {
+	background: var(--lg-glass-l2);
+	backdrop-filter: var(--lg-blur-surface);
+	-webkit-backdrop-filter: var(--lg-blur-surface);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-island);
+	overflow: hidden;
+}
+
+/* Level 1: Floating Member List & Active Now Sidebar */
+html.theme-liquid_glass [class*='MemberListContainer.module__memberListContainer___'],
+html.theme-liquid_glass [class*='ActiveNowSidebar.module__sidebar___'] {
+	background: var(--lg-glass-l1);
+	backdrop-filter: var(--lg-blur-surface);
+	-webkit-backdrop-filter: var(--lg-blur-surface);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-island);
+}
+
+/* Channel / DM Header strip (subtle translucent bar) */
+html.theme-liquid_glass [class*='ChannelHeader.module__headerContainer___'],
+html.theme-liquid_glass header[class*='header'] {
+	background: var(--lg-glass-l2);
+	border-bottom: 1px solid var(--lg-edge-rim);
+	box-shadow: inset 0 1px 0 var(--lg-edge-top);
+}
+
+/* Navigation Pill Selection (pure glass lift, zero neon/blue fill) */
+html.theme-liquid_glass [class*='ChannelItem.module__channelItemCore___'],
+html.theme-liquid_glass [class*='DirectMessageList.module__clickableItem___'],
+html.theme-liquid_glass [class*='MemberListItem.module__button___'] {
+	border-radius: var(--lg-radius-sm);
+	margin-inline: 0.35rem;
+	transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+html.theme-liquid_glass [class*='ChannelItem.module__channelItemCoreSelected___'],
+html.theme-liquid_glass [class*='DirectMessageList.module__clickableItemSelected___'] {
+	background: var(--background-modifier-selected);
+	box-shadow: var(--lg-specular), 0 2px 10px rgba(0, 0, 0, 0.08);
+	color: var(--text-primary);
+}
+
+/* Home Logo Button (frosted contrast pill behind standalone white S mark) */
+html.theme-liquid_glass [class*='GuildsLayout.module__fluxerButtonIcon___'] {
+	background: var(--lg-home-bg);
+	background-image: var(--lg-home-bg);
+	border: 1px solid var(--lg-home-border);
+	box-shadow: var(--lg-specular), var(--lg-shadow-island);
+}
+
+html.theme-liquid_glass [class*='GuildsLayout.module__fluxerButtonIconSelected___'] {
+	background: #111216;
+	background-image: linear-gradient(145deg, #27272c, #0f0f12);
+	border: 1px solid rgba(255, 255, 255, 0.42);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+/* Level 3: Floating User Area, Composer & Voice Console */
+html.theme-liquid_glass [class*='UserArea.module__userAreaInnerWrapper___'] {
+	background: var(--lg-glass-l3);
+	backdrop-filter: var(--lg-blur-chrome);
+	-webkit-backdrop-filter: var(--lg-blur-chrome);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-lg);
+	box-shadow: var(--lg-specular), var(--lg-shadow-pill);
+}
+
+html.theme-liquid_glass [class*='InputWrapper.module__box___'] {
+	background: var(--lg-glass-l3);
+	backdrop-filter: var(--lg-blur-chrome);
+	-webkit-backdrop-filter: var(--lg-blur-chrome);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-pill);
+	transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+html.theme-liquid_glass [class*='InputWrapper.module__box___']:focus-within {
+	border-color: var(--border-color-focus);
+	box-shadow: var(--lg-specular), 0 14px 36px rgba(0, 0, 0, 0.14);
+}
+
+html.theme-liquid_glass [class*='VoiceControlBar.module__container___'] {
+	background: var(--lg-glass-l3);
+	backdrop-filter: var(--lg-blur-chrome);
+	-webkit-backdrop-filter: var(--lg-blur-chrome);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-pill);
+	box-shadow: var(--lg-specular), var(--lg-shadow-pill);
+}
+
+html.theme-liquid_glass [class*='MessageActionBar.module__actionBarContainer___'] {
+	background: var(--lg-glass-l4);
+	backdrop-filter: var(--lg-blur-chrome);
+	-webkit-backdrop-filter: var(--lg-blur-chrome);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-pill);
+	box-shadow: var(--lg-specular), var(--lg-shadow-pill);
+}
+
+/* Level 4: Deep Frosted Overlays (Modals, Menus, Popouts, Profiles, Toasts) */
+html.theme-liquid_glass dialog,
+html.theme-liquid_glass [role='dialog']:not([class*='layerFullscreen']):not([class*='focusLock']),
+html.theme-liquid_glass [role='menu'],
+html.theme-liquid_glass [class*='ContextMenu.module__contextMenu___'],
+html.theme-liquid_glass [class*='PopoverPopout.module__popout___'],
+html.theme-liquid_glass [class*='InboxPopout.module__container___'],
+html.theme-liquid_glass [class*='QuickSwitcherModal.module__container___'],
+html.theme-liquid_glass [class*='Toast.module__toast___'] {
+	background: var(--lg-glass-l4);
+	backdrop-filter: var(--lg-blur-overlay);
+	-webkit-backdrop-filter: var(--lg-blur-overlay);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-specular), var(--lg-shadow-overlay);
+}
+
+html.theme-liquid_glass [class*='Modal.module__modalBackdrop___'] {
+	background: rgba(0, 0, 0, 0.28);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+}
+
+html.theme-liquid_glass [class*='Button.module__button___'] {
+	border-radius: var(--lg-radius-pill);
+}
+
+html.theme-liquid_glass [class*='FormInput.module__input___'] {
+	background: var(--lg-glass-l3);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-sm);
+	box-shadow: inset 0 1px 0 var(--lg-edge-top);
+}
+
+html.theme-liquid_glass [class*='ProfileHighlights.module__statTile___'] {
+	background: var(--lg-glass-l3);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-md);
+	box-shadow: var(--lg-specular);
+}
+
+html.theme-liquid_glass [class*='MessageReactions.module__reactionButton___'] {
+	background: var(--lg-glass-l2);
+	border: 1px solid var(--lg-edge-rim);
+	border-radius: var(--lg-radius-pill);
+}
+
+/* Settings sidebar stays clean and unboxed */
+html.theme-liquid_glass [class*='SettingsModal.module__sidebar___'] {
+	background: var(--lg-glass-l1);
+	border-inline-end: 1px solid var(--lg-edge-rim);
+}
+
+html.theme-liquid_glass [class*='ThemeSelector.module__themeCardSelected___'],
+html.theme-liquid_glass .themeCardSelected {
+	border: 1px solid var(--lg-edge-top);
+	box-shadow: var(--lg-specular), 0 0 0 1px var(--border-color-focus), var(--lg-shadow-pill);
+}
+
+html.theme-liquid_glass [class*='sidebarItem'],
+html.theme-liquid_glass [class*='sidebarSubItem'],
+html.theme-liquid_glass [class*='sidebarCategory'],
+html.theme-liquid_glass [class*='settingsItem'] {
+	border-color: transparent;
+	box-shadow: none;
+}
+
+/* Mobile & Low-End Compositor Safety */
+@media (max-width: 768px) {
+	html.theme-liquid_glass [class*='GuildsLayout.module__guildsLayoutContainer___'] {
+		padding: 0;
+		gap: 0;
+	}
+	html.theme-liquid_glass [class*='GuildsLayout.module__guildListScrollerWrapper___'],
+	html.theme-liquid_glass [class*='DirectMessageLayout.module__dmListColumn___'],
+	html.theme-liquid_glass [class*='GuildLayout.module__guildMainContent___'] {
+		border-radius: 0;
+		border-inline: none;
+	}
+}
+
+@media (hover: none) and (pointer: coarse) {
+	html.theme-liquid_glass [class*='GuildsLayout.module__guildListScrollerWrapper___'],
+	html.theme-liquid_glass [class*='DirectMessageLayout.module__dmListColumn___'],
+	html.theme-liquid_glass [class*='GuildLayout.module__guildMainContent___'],
+	html.theme-liquid_glass [class*='MemberListContainer.module__memberListContainer___'],
+	html.theme-liquid_glass [class*='InputWrapper.module__box___'],
+	html.theme-liquid_glass [class*='UserArea.module__userAreaInnerWrapper___'] {
+		backdrop-filter: blur(10px) saturate(140%);
+		-webkit-backdrop-filter: blur(10px) saturate(140%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.theme-liquid_glass * {
+		transition-duration: 0.01ms !important;
+	}
+}

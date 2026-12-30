@@ -221,8 +221,8 @@ export const THEME_PALETTES: Record<ColorSystemTheme, ThemePalette> = {
 	[ThemeTypes.LIQUID_GLASS]: {
 		surfaceScale: 'darkSurface',
 		surfaceAliases: {},
-		selectedOverlay: {hue: 199, saturation: 89, lightness: 60, alpha: 0.14, useSaturationFactor: true},
-		brandTint: {surface: '--background-secondary', rest: 22, hover: 32},
+		selectedOverlay: {hue: 0, saturation: 0, lightness: 96, alpha: 0.14},
+		brandTint: {surface: '--background-secondary', rest: 12, hover: 18},
 	},
 	[ThemeTypes.PUNK]: {
 		surfaceScale: 'lightSurface',
