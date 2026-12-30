@@ -622,6 +622,11 @@ export async function resendVerificationEmail(target: InstanceHTTPTarget): Promi
 export async function logout(options: {notifyServer?: boolean} = {}): Promise<void> {
 	forgetPurchaseIntent();
 	markSsoAutoStartSpent();
+	const currentUserId = Authentication.currentUserId;
+	if (currentUserId) {
+		const {default: OfflineMessageCache} = await import('@app/features/messaging/state/OfflineMessageCache');
+		await OfflineMessageCache.clearForUser(currentUserId);
+	}
 	await Accounts.logout(options);
 }
 

@@ -461,6 +461,23 @@
 	color: currentColor;
 }
 
+.syncHomeButtonIcon {
+	padding: 0.32rem;
+	box-sizing: border-box;
+	background-color: var(--background-secondary-alt);
+	box-shadow: inset 0 0 0 0.0625rem var(--border-color);
+}
+
+.syncHomeLogoImg {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	border-radius: 22%;
+	display: block;
+	pointer-events: none;
+	user-select: none;
+}
+
 .relative {
 	position: relative;
 }

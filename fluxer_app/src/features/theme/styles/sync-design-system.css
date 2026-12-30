@@ -51,53 +51,53 @@ body {
 }
 
 /* Calm, slim custom scrollbars (dark modes) */
-html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) ::-webkit-scrollbar {
 	width: 7px;
 	height: 7px;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-track {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) ::-webkit-scrollbar-track {
 	background: transparent;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-thumb {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) ::-webkit-scrollbar-thumb {
 	background: rgba(255, 255, 255, 0.12);
 	border-radius: 999px;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) ::-webkit-scrollbar-thumb:hover {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) ::-webkit-scrollbar-thumb:hover {
 	background: rgba(255, 255, 255, 0.22);
 }
 
 /* ---- 1. App Shell, Server Rail & Sidebar Framing ---- */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildsLayout.module__guildListScrollerWrapper___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='GuildsLayout.module__guildListScrollerWrapper___'] {
 	border-inline-end: 1px solid var(--sync-border);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelHeader.module__headerContainer___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ChannelHeader.module__headerContainer___'] {
 	border-bottom: 1px solid var(--sync-border);
 	letter-spacing: -0.01em;
 }
 
 /* Signature editorial Server Rail squircles */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildIcon.module__container___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='GuildIcon.module__container___'] {
 	border-radius: 0.9rem;
 	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 /* Signature pill-shaped Channel Items with crisp left precision tick */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCore___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ChannelItem.module__channelItemCore___'] {
 	position: relative;
 	border-radius: var(--sync-r-sm);
 	margin-inline: 0.35rem;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCoreSelected___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ChannelItem.module__channelItemCoreSelected___'] {
 	background: rgba(255, 255, 255, 0.065) !important;
 	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__channelItemCoreSelected___']::before {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ChannelItem.module__channelItemCoreSelected___']::before {
 	content: '';
 	position: absolute;
 	inset-block: 0.38rem;
@@ -108,7 +108,7 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='ChannelItem.module__cha
 }
 
 /* Sleek floating-dock User Area inside sidebar footer */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='UserArea.module__userAreaContainer___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='UserArea.module__userAreaContainer___'] {
 	margin: 0.45rem;
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border);
@@ -116,30 +116,30 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='UserArea.module__userAr
 }
 
 /* Hairline Member List separation */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='MemberListItem.module__button___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='MemberListItem.module__button___'] {
 	border-radius: var(--sync-r-sm);
 }
 
 /* ---- 2. Chat Experience: Rhythm, Composer, Action Bar & Code ---- */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='Message.module__message___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Message.module__message___'] {
 	border-radius: var(--sync-r-xs);
 }
 
 @media (hover: hover) and (pointer: fine) {
-	html:not(.theme-light):not(.theme-matcha-cream) [class*='Message.module__message___']:hover {
+	html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Message.module__message___']:hover {
 		background-color: var(--sync-surface-row-hover);
 	}
 }
 
 /* Floating studio-grade Composer */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='InputWrapper.module__box___'] {
 	border-radius: var(--sync-r-lg);
 	border: 1px solid var(--sync-border);
 	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 	transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___']:focus-within {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='InputWrapper.module__box___']:focus-within {
 	border-color: var(--sync-amber-ring);
 	box-shadow:
 		0 6px 24px rgba(0, 0, 0, 0.34),
@@ -148,73 +148,73 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__bo
 }
 
 /* Clean pill Message Action Bar */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='MessageActionBar.module__actionBarContainer___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='MessageActionBar.module__actionBarContainer___'] {
 	border-radius: 0.65rem;
 	border: 1px solid var(--sync-border-strong);
 	box-shadow: var(--sync-shadow-md);
 }
 
 /* Refined Reactions, Attachments & Code Blocks */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='reactionButton'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='reactionButton'] {
 	border-radius: var(--sync-r-pill);
 	border: 1px solid var(--sync-border);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='reactionMe'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='reactionMe'] {
 	border-color: var(--sync-amber-ring);
 	background: var(--sync-amber-soft);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='embedWrapper'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='embedWrapper'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border);
 }
 
 /* ---- 3. Shared Component System: Buttons, Menus, Popovers, Modals, Toasts ---- */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='Button.module__button___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Button.module__button___'] {
 	border-radius: var(--sync-r-sm);
 	letter-spacing: -0.005em;
 	font-weight: 600;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ContextMenu.module__contextMenu___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ContextMenu.module__contextMenu___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border-strong);
 	box-shadow: var(--sync-shadow-lg);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='PopoverPopout.module__popout___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='PopoverPopout.module__popout___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border-strong);
 	box-shadow: var(--sync-shadow-lg);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='Modal.module__modalBackdrop___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Modal.module__modalBackdrop___'] {
 	backdrop-filter: blur(5px);
 	-webkit-backdrop-filter: blur(5px);
 }
 
 @media (hover: none) and (pointer: coarse) {
-	html:not(.theme-light):not(.theme-matcha-cream) [class*='Modal.module__modalBackdrop___'] {
+	html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Modal.module__modalBackdrop___'] {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='Toast.module__toast___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='Toast.module__toast___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border-strong);
 	box-shadow: var(--sync-shadow-md);
 }
 
 /* ---- 4. Profiles & Community Cards ---- */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='ProfileHighlights.module__statTile___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='ProfileHighlights.module__statTile___'] {
 	border-radius: var(--sync-r-md);
 	border: 1px solid var(--sync-border);
 	contain: layout style paint;
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='DiscoveryGuildCard.module__card___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='DiscoveryGuildCard.module__card___'] {
 	border-radius: var(--sync-r-lg);
 	border: 1px solid var(--sync-border);
 	overflow: hidden;
@@ -222,13 +222,13 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='DiscoveryGuildCard.modu
 }
 
 /* ---- 5. Voice & Video Console ---- */
-html:not(.theme-light):not(.theme-matcha-cream) [class*='VoiceControlBar.module__container___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='VoiceControlBar.module__container___'] {
 	border-radius: var(--sync-r-pill);
 	border: 1px solid var(--sync-border-strong);
 	box-shadow: var(--sync-shadow-lg);
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='VoiceControlBar.module__button___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='VoiceControlBar.module__button___'] {
 	border-radius: var(--sync-r-pill);
 }
 
@@ -242,13 +242,13 @@ html:not(.theme-light):not(.theme-matcha-cream) [class*='VoiceControlBar.module_
 	}
 }
 
-html:not(.theme-light):not(.theme-matcha-cream) [class*='GuildsLayout.module__guildsLayoutContainer___'] {
+html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='GuildsLayout.module__guildsLayoutContainer___'] {
 	overflow-x: clip;
 }
 
 /* ---- 7. Reduced Motion Guard ---- */
 @media (prefers-reduced-motion: reduce) {
-	html:not(.theme-light):not(.theme-matcha-cream) [class*='InputWrapper.module__box___'] {
+	html:not(.theme-light):not(.theme-liquid_glass):not(.theme-punk) [class*='InputWrapper.module__box___'] {
 		transition: none;
 	}
 }

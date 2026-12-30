@@ -35,6 +35,7 @@ import MessageQueue from '@app/features/messaging/state/MessageQueue';
 import MessageReferences from '@app/features/messaging/state/MessageReferences';
 import MessageReply from '@app/features/messaging/state/MessageReply';
 import Messages from '@app/features/messaging/state/MessagingMessages';
+import OfflineMessageCache from '@app/features/messaging/state/OfflineMessageCache';
 import {
 	collectMessageModelGuildMemberUserIds,
 	collectWireMessageGuildMemberUserIds,
@@ -351,6 +352,9 @@ function handleMessageFetchSuccess(
 	});
 	MessageReferences.handleMessagesFetchSuccess(channelId, messages);
 	void requestMissingGuildMembers(channelId, messages);
+	if (!cached && messages.length > 0 && Authentication.currentUserId) {
+		void OfflineMessageCache.saveChannelMessages(Authentication.currentUserId, channelId, messages);
+	}
 }
 
 export async function ensureMembersForMessages(messages: ReadonlyArray<MessageModel>): Promise<void> {
@@ -530,6 +534,15 @@ export async function fetchMessages(
 			if (isAccountTransitionAbortError(error)) {
 				Messages.handleLoadMessagesBlocked({channelId});
 			} else {
+				const cachedOffline =
+					!before && !after && !jump?.messageId && Authentication.currentUserId
+						? await OfflineMessageCache.getChannelMessages(Authentication.currentUserId, channelId)
+						: [];
+				if (cachedOffline.length > 0) {
+					const pageState = calculateMessagePageState(channelId, null, null, limit, cachedOffline, jump);
+					handleMessageFetchSuccess(channelId, cachedOffline, pageState, true, jump);
+					return cachedOffline;
+				}
 				Messages.handleLoadMessagesFailure({channelId});
 			}
 			if (options?.throwOnError) {

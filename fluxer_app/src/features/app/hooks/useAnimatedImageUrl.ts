@@ -40,8 +40,11 @@ export function useAnimatedImageUrl({
 }: UseAnimatedImageUrlOptions): AnimatedImageUrlState {
 	const animatedUrl: string | null = providedAnimatedUrl == null ? null : providedAnimatedUrl;
 	const [hoverRef, isHovering] = useHover();
+	const isInlineAnimatedSource = Boolean(
+		animatedUrl && (animatedUrl.startsWith('data:') || animatedUrl.startsWith('blob:')),
+	);
 	const hasAnimatedUrl = Boolean(animatedUrl && animatedUrl !== staticUrl);
-	const isAnimatable = isAnimated ?? hasAnimatedUrl;
+	const isAnimatable = isAnimated ?? (hasAnimatedUrl || isInlineAnimatedSource);
 	const shouldAnimate = useShouldAnimate({
 		kind,
 		isAnimated: isAnimatable,
@@ -50,13 +53,14 @@ export function useAnimatedImageUrl({
 	});
 	const autoplaysWithoutInteraction = useShouldAnimate({kind, isAnimated: isAnimatable});
 	const gifAutoPlayEnabled = kind === 'gif' && UserSettings.getGifAutoPlay();
+	const animatedUrlCached =
+		animatedUrl != null && (isInlineAnimatedSource || ImageCacheUtils.hasImage(animatedUrl));
 	const initialAnimatedLoadState: AnimatedImageLoadState = {
 		url: animatedUrl,
-		status: animatedUrl != null && ImageCacheUtils.hasImage(animatedUrl) ? 'loaded' : 'idle',
+		status: animatedUrlCached ? 'loaded' : 'idle',
 	};
 	const [animatedLoadState, setAnimatedLoadState] = useState<AnimatedImageLoadState>(() => initialAnimatedLoadState);
 	const animatedLoadStateRef = useRef<AnimatedImageLoadState>(initialAnimatedLoadState);
-	const animatedUrlCached = animatedUrl != null && ImageCacheUtils.hasImage(animatedUrl);
 	useEffect(() => {
 		const currentLoadState = animatedLoadStateRef.current;
 		if (currentLoadState.url === animatedUrl) return;

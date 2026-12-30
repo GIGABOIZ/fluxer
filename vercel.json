@@ -133,6 +133,19 @@
       ]
     },
     {
+      "source": "/app",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "x-fluxer-app-shell",
+          "value": "1"
+        }
+      ]
+    },
+    {
       "source": "/app-shell",
       "headers": [
         {

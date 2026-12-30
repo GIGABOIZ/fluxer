@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const APP_NAVIGATION_EXACT_PATHS = new Set([
+	'/',
+	'/index.html',
 	'/app',
+	'/app-shell',
+	'/channels',
+	'/offline',
 	'/login',
 	'/register',
 	'/forgot',

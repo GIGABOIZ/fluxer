@@ -28,7 +28,7 @@ import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useEffect, useId, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
 const OPEN_BANNER_OPTIONS_DESCRIPTOR = msg({
 	message: 'Open banner options',
@@ -62,9 +62,6 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 		renderActionButtons,
 	}) => {
 		const {i18n} = useLingui();
-		const reactId = useId();
-		const safeId = reactId.replace(/[^a-zA-Z0-9_-]/g, '');
-		const maskId = `uid_${safeId}`;
 		const direction = useDirection();
 		const {
 			hoverRef: bannerHoverRef,
@@ -76,6 +73,7 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			kind: 'banner',
 		});
 		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		const [loadedBannerUrl, setLoadedBannerUrl] = useState<string | null>(null);
 		useEffect(() => {
 			setFailedBannerUrl(null);
 		}, [bannerUrl, hoverBannerUrl]);
@@ -85,6 +83,18 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 				: bannerUrl && bannerUrl !== failedBannerUrl
 					? bannerUrl
 					: null;
+		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
+		const cutoutCxPct = (
+			(getBannerCutoutCx(PROFILE_MODAL_BANNER_AVATAR_CUTOUT, direction) /
+				PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx) *
+			100
+		).toFixed(4);
+		const cutoutCyPct = (
+			(PROFILE_MODAL_BANNER_AVATAR_CUTOUT.cy / PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxHeightPx) *
+			100
+		).toFixed(4);
+		const cutoutRadiusPx = PROFILE_MODAL_BANNER_AVATAR_CUTOUT.r * (bannerWidth ? bannerWidth / PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx : PROFILE_MODAL_DEFAULT_SCALE);
+		const bannerMaskImage = `radial-gradient(circle ${cutoutRadiusPx.toFixed(2)}px at ${cutoutCxPct}% ${cutoutCyPct}%, transparent 0, transparent ${(cutoutRadiusPx - 0.5).toFixed(2)}px, #000 ${cutoutRadiusPx.toFixed(2)}px)`;
 		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
 		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
 		const setMeasuredBannerElement = useCallback((node: HTMLDivElement | null) => {
@@ -172,63 +182,42 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			[],
 		);
 		const bannerContent = (
-			<svg
-				className={userProfileModalStyles.bannerMask}
-				viewBox={`0 0 ${PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx} ${PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}`}
-				preserveAspectRatio="none"
-				data-flx="user.user-profile-modal.profile-media-header.svg"
+			<div
+				className={userProfileModalStyles.bannerImage}
+				style={{
+					position: 'absolute',
+					inset: 0,
+					backgroundColor: bannerColor,
+					maskImage: bannerMaskImage,
+					WebkitMaskImage: bannerMaskImage,
+					maskRepeat: 'no-repeat',
+					WebkitMaskRepeat: 'no-repeat',
+				}}
+				data-flx="user.user-profile-modal.profile-media-header.div"
 			>
-				<mask id={maskId} data-flx="user.user-profile-modal.profile-media-header.mask">
-					<rect
-						fill="white"
-						x="0"
-						y="0"
-						width={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx}
-						height={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}
-						data-flx="user.user-profile-modal.profile-media-header.rect"
+				{resolvedBannerImgUrl && (
+					<img
+						key={resolvedBannerImgUrl}
+						src={resolvedBannerImgUrl}
+						alt=""
+						aria-hidden="true"
+						draggable={false}
+						loading="eager"
+						decoding="sync"
+						onLoad={() => setLoadedBannerUrl(resolvedBannerImgUrl)}
+						onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
+						style={{
+							width: '100%',
+							height: '100%',
+							objectFit: 'cover',
+							objectPosition: 'center',
+							display: 'block',
+							opacity: isBannerLoaded ? 1 : 0,
+							transition: 'opacity 140ms ease-out',
+						}}
 					/>
-					<circle
-						fill="black"
-						cx={getBannerCutoutCx(PROFILE_MODAL_BANNER_AVATAR_CUTOUT, direction)}
-						cy={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.cy}
-						r={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.r}
-						data-flx="user.user-profile-modal.profile-media-header.circle"
-					/>
-				</mask>
-				<foreignObject
-					x="0"
-					y="0"
-					width={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx}
-					height={PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}
-					overflow="visible"
-					mask={`url(#${maskId})`}
-					data-flx="user.user-profile-modal.profile-media-header.foreign-object"
-				>
-					<div
-						className={userProfileModalStyles.bannerImage}
-						style={{backgroundColor: bannerColor}}
-						data-flx="user.user-profile-modal.profile-media-header.div"
-					>
-						{resolvedBannerImgUrl && (
-							<img
-								src={resolvedBannerImgUrl}
-								alt=""
-								aria-hidden="true"
-								draggable={false}
-								decoding="async"
-								onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
-								style={{
-									width: '100%',
-									height: '100%',
-									objectFit: 'cover',
-									objectPosition: 'center',
-									display: 'block',
-								}}
-							/>
-						)}
-					</div>
-				</foreignObject>
-			</svg>
+				)}
+			</div>
 		);
 		const avatarContent = (
 			<StatusAwareAvatar

@@ -20,7 +20,7 @@
 }
 
 :global(.theme-light) .input,
-:global(.theme-matcha_cream) .input {
+:global(.theme-liquid_glass.liquid-glass-light) .input {
 	background-color: var(--form-surface-background);
 }
 

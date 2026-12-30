@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const APP_SHELL_CACHE_KEY = '/app-shell';
-const APP_SHELL_SEED_PATH = '/app';
+const APP_SHELL_SEED_PATHS = ['/', '/app'] as const;
 const APP_SHELL_MARKER_HEADER = 'x-fluxer-app-shell';
 
 export interface PrecacheEntry {
@@ -47,8 +47,15 @@ async function readAppShell(runtime: AppShellRuntime): Promise<Response | undefi
 	return (await cache.match(APP_SHELL_CACHE_KEY)) ?? undefined;
 }
 
+function isHtmlAppShellResponse(response: Response): boolean {
+	if (!response.ok) return false;
+	if (response.headers.get(APP_SHELL_MARKER_HEADER) === '1') return true;
+	const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+	return contentType.includes('text/html');
+}
+
 async function storeAppShell(runtime: AppShellRuntime, response: Response): Promise<void> {
-	if (!runtime.caches || !response.ok || response.headers.get(APP_SHELL_MARKER_HEADER) !== '1') {
+	if (!runtime.caches || !isHtmlAppShellResponse(response)) {
 		return;
 	}
 	try {
@@ -63,9 +70,16 @@ export async function seedAppShell(runtime: AppShellRuntime): Promise<void> {
 	if (!runtime.caches) {
 		return;
 	}
-	const request = new Request(new URL(APP_SHELL_SEED_PATH, runtime.origin).toString(), {cache: 'reload'});
-	const response = await runtime.fetch(request);
-	await storeAppShell(runtime, response);
+	for (const seedPath of APP_SHELL_SEED_PATHS) {
+		try {
+			const request = new Request(new URL(seedPath, runtime.origin).toString(), {cache: 'reload'});
+			const response = await runtime.fetch(request);
+			if (isHtmlAppShellResponse(response)) {
+				await storeAppShell(runtime, response);
+				return;
+			}
+		} catch {}
+	}
 }
 
 export async function fetchAppShellNavigation(runtime: AppShellRuntime, request: Request): Promise<Response> {

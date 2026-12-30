@@ -3,7 +3,11 @@
 import {HdrDisplayMode} from '@app/features/accessibility/state/Accessibility';
 import {readRawStorageItem, writeRawStorageItem} from '@app/features/platform/state/PrebootMirror';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+import LiquidGlassMode from '@app/features/theme/state/LiquidGlassMode';
+import Theme from '@app/features/theme/state/Theme';
 import {getInstanceBrandVariables, INSTANCE_BRAND_VARIABLES} from '@app/features/theme/utils/InstanceBrandColors';
+import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
+import {autorun} from 'mobx';
 import {useLayoutEffect} from 'react';
 
 const SERVED_THEME_COLOR_STYLE_ID = 'fluxer-instance-theme-color';
@@ -73,6 +77,18 @@ export function useThemeCssVariables({
 			}
 		}
 		htmlNode.classList.add(themeClass);
+		const syncLiquidGlassClass = () => {
+			if (effectiveTheme === ThemeTypes.LIQUID_GLASS) {
+				const isDark = LiquidGlassMode.resolveIsDark(Theme.systemPrefersDark);
+				htmlNode.classList.toggle('liquid-glass-dark', isDark);
+				htmlNode.classList.toggle('liquid-glass-light', !isDark);
+				htmlNode.style.colorScheme = isDark ? 'dark' : 'light';
+			} else {
+				htmlNode.classList.remove('liquid-glass-dark', 'liquid-glass-light');
+				htmlNode.style.colorScheme = effectiveTheme === ThemeTypes.LIGHT || effectiveTheme === ThemeTypes.PUNK ? 'light' : 'dark';
+			}
+		};
+		const disposeLiquidGlass = autorun(syncLiquidGlassClass);
 		htmlNode.style.setProperty('--saturation-factor', saturationFactor.toString());
 		writeRawStorageItem(SATURATION_PREBOOT_STORAGE_KEY, saturationFactor === 1 ? null : saturationFactor.toString());
 		htmlNode.style.setProperty('--user-select', enableTextSelection ? 'auto' : 'none');
@@ -90,6 +106,9 @@ export function useThemeCssVariables({
 		} else {
 			htmlNode.style.removeProperty('--markup-strikethrough-color');
 		}
+		return () => {
+			disposeLiquidGlass();
+		};
 	}, [
 		effectiveTheme,
 		saturationFactor,

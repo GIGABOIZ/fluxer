@@ -18,7 +18,7 @@
 }
 
 :global(.theme-light) .toast,
-:global(.theme-matcha_cream) .toast {
+:global(.theme-liquid_glass.liquid-glass-light) .toast {
 	background: var(--background-primary);
 	border-color: var(--background-modifier-accent);
 	backdrop-filter: none;

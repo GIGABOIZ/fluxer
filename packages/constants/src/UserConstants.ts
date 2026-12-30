@@ -237,8 +237,7 @@ export const ThemeTypes = {
 	COAL: 'coal',
 	LIGHT: 'light',
 	SYSTEM: 'system',
-	VISION_GLASS: 'vision_glass',
-	MATCHA_CREAM: 'matcha_cream',
+	LIQUID_GLASS: 'liquid_glass',
 	PUNK: 'punk',
 } as const;
 

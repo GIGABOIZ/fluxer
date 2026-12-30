@@ -14,7 +14,7 @@ import {
 import type {User} from '@app/features/user/models/User';
 import {useDirection} from '@base-ui/react/direction-provider';
 import {observer} from 'mobx-react-lite';
-import React, {useEffect, useId, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 
 interface ProfileCardBannerProps {
 	bannerUrl: string | null;
@@ -45,9 +45,6 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 		onBannerContextMenu,
 	}) => {
 		const bannerHeight = PROFILE_POPOUT_GEOMETRY.bannerHeightPx;
-		const reactId = useId();
-		const safeId = reactId.replace(/[^a-zA-Z0-9_-]/g, '');
-		const maskId = `uid_${safeId}`;
 		const direction = useDirection();
 		const headerStyle = useMemo<React.CSSProperties>(
 			() => ({height: remFromPx(PROFILE_POPOUT_GEOMETRY.headerHeightPx)}),
@@ -67,6 +64,7 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 			kind: 'banner',
 		});
 		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		const [loadedBannerUrl, setLoadedBannerUrl] = useState<string | null>(null);
 		useEffect(() => {
 			setFailedBannerUrl(null);
 		}, [bannerUrl, hoverBannerUrl]);
@@ -76,12 +74,25 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 				: bannerUrl && bannerUrl !== failedBannerUrl
 					? bannerUrl
 					: null;
+		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
+		const cutoutCx = getBannerCutoutCx(PROFILE_POPOUT_BANNER_AVATAR_CUTOUT, direction);
+		const cutoutCy = PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.cy;
+		const cutoutR = PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.r;
+		const bannerMaskImage = useMemo(() => {
+			const cxPct = ((cutoutCx / PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxWidthPx) * 100).toFixed(4);
+			const cyPct = ((cutoutCy / PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxHeightPx) * 100).toFixed(4);
+			return `radial-gradient(circle ${cutoutR}px at ${cxPct}% ${cyPct}%, transparent 0, transparent ${cutoutR - 0.5}px, #000 ${cutoutR}px)`;
+		}, [cutoutCx, cutoutCy, cutoutR]);
 		const bannerStyle = useMemo<React.CSSProperties>(
 			() => ({
-				height: '100%',
+				height: remFromPx(bannerHeight),
 				backgroundColor: bannerColor,
+				maskImage: bannerMaskImage,
+				WebkitMaskImage: bannerMaskImage,
+				maskRepeat: 'no-repeat',
+				WebkitMaskRepeat: 'no-repeat',
 			}),
-			[bannerColor],
+			[bannerHeight, bannerColor, bannerMaskImage],
 		);
 		return (
 			<header
@@ -97,63 +108,34 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 					onContextMenu={onBannerContextMenu}
 					data-flx="user.profile.profile-card.profile-card-banner.banner-wrapper.banner-context-menu"
 				>
-					<svg
-						className={styles.bannerMask}
-						viewBox={`0 0 ${PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxWidthPx} ${PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}`}
-						preserveAspectRatio="none"
-						data-flx="user.profile.profile-card.profile-card-banner.banner-mask"
+					<div
+						className={styles.banner}
+						style={bannerStyle}
+						data-flx="user.profile.profile-card.profile-card-banner.banner"
 					>
-						<mask id={maskId} data-flx="user.profile.profile-card.profile-card-banner.mask">
-							<rect
-								fill="white"
-								x="0"
-								y="0"
-								width={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxWidthPx}
-								height={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}
-								data-flx="user.profile.profile-card.profile-card-banner.rect"
+						{resolvedBannerImgUrl && (
+							<img
+								key={resolvedBannerImgUrl}
+								src={resolvedBannerImgUrl}
+								alt=""
+								aria-hidden="true"
+								draggable={false}
+								loading="eager"
+								decoding="sync"
+								onLoad={() => setLoadedBannerUrl(resolvedBannerImgUrl)}
+								onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
+								style={{
+									width: '100%',
+									height: '100%',
+									objectFit: 'cover',
+									objectPosition: 'center',
+									display: 'block',
+									opacity: isBannerLoaded ? 1 : 0,
+									transition: 'opacity 140ms ease-out',
+								}}
 							/>
-							<circle
-								fill="black"
-								cx={getBannerCutoutCx(PROFILE_POPOUT_BANNER_AVATAR_CUTOUT, direction)}
-								cy={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.cy}
-								r={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.r}
-								data-flx="user.profile.profile-card.profile-card-banner.circle"
-							/>
-						</mask>
-						<foreignObject
-							x="0"
-							y="0"
-							width={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxWidthPx}
-							height={PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.viewBoxHeightPx}
-							overflow="visible"
-							mask={`url(#${maskId})`}
-							data-flx="user.profile.profile-card.profile-card-banner.foreign-object"
-						>
-							<div
-								className={styles.banner}
-								style={bannerStyle}
-								data-flx="user.profile.profile-card.profile-card-banner.banner"
-							>
-								{resolvedBannerImgUrl && (
-									<img
-										src={resolvedBannerImgUrl}
-										alt=""
-										aria-hidden="true"
-										draggable={false}
-										decoding="async"
-										onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
-										style={{
-											width: '100%',
-											height: '100%',
-											objectFit: 'cover',
-											objectPosition: 'center',
-											display: 'block',
-										}}
-									/>
-								)}
-							</div>
-						</foreignObject>
-					</svg>
+						)}
+					</div>
 					{showGifIndicator && <GifIndicator data-flx="user.profile.profile-card.profile-card-banner.gif-indicator" />}
 				</div>
 				<FocusRing offset={-2} data-flx="user.profile.profile-card.profile-card-banner.focus-ring">

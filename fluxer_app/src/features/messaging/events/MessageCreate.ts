@@ -3,8 +3,10 @@
 import type {GatewayHandlerContext} from '@app/features/gateway/events/EventRouter';
 import GuildReadState from '@app/features/guild/state/GuildReadState';
 import GuildMembers from '@app/features/member/state/GuildMembers';
+import Authentication from '@app/features/auth/state/Authentication';
 import MessageReferences from '@app/features/messaging/state/MessageReferences';
 import Messages from '@app/features/messaging/state/MessagingMessages';
+import OfflineMessageCache from '@app/features/messaging/state/OfflineMessageCache';
 import MentionFeed from '@app/features/notification/state/MentionFeed';
 import ReadStates from '@app/features/read_state/state/ReadStates';
 import ChannelThreads from '@app/features/threads/state/ChannelThreads';
@@ -37,6 +39,9 @@ export function handleMessageCreate(data: Message, _context: GatewayHandlerConte
 	}
 	RollingTypingStore.remove(data.channel_id, data.author.id);
 	Messages.handleIncomingMessage({channelId: data.channel_id, message: data});
+	if (Authentication.currentUserId) {
+		void OfflineMessageCache.appendMessage(Authentication.currentUserId, data.channel_id, data);
+	}
 	MessageReferences.handleMessageCreate(data, false);
 	Notification.handleMessageCreate({message: data});
 	ReadStates.handleIncomingMessage({channelId: data.channel_id, message: data});

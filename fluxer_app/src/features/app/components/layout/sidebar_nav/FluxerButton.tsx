@@ -22,11 +22,11 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import SidebarPreferences from '@app/features/ui/state/SidebarPreferences';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
+import syncLogoUrl from '@app/media/images/sync-logo.png';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {ChatCircleIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {AnimatePresence, motion} from 'framer-motion';
 import {observer} from 'mobx-react-lite';
@@ -168,16 +168,19 @@ export const FluxerButton = observer(() => {
 					<div className={styles.relative} data-flx="app.sidebar-nav.fluxer-button.relative">
 						<motion.div
 							ref={iconRef}
-							className={clsx(styles.fluxerButtonIcon, isSelected && styles.fluxerButtonIconSelected)}
+							className={clsx(styles.fluxerButtonIcon, styles.syncHomeButtonIcon, isSelected && styles.fluxerButtonIconSelected)}
 							animate={{borderRadius: isActive ? '30%' : '50%'}}
 							initial={false}
 							transition={{duration: 0.07, ease: 'easeOut'}}
 							data-flx="app.sidebar-nav.fluxer-button.fluxer-button-icon"
 						>
-							<ChatCircleIcon
-								weight="fill"
-								className={styles.messageBubbleIcon}
-								data-flx="app.sidebar-nav.fluxer-button.message-bubble-icon"
+							<img
+								src={syncLogoUrl}
+								alt=""
+								aria-hidden="true"
+								draggable={false}
+								className={styles.syncHomeLogoImg}
+								data-flx="app.sidebar-nav.fluxer-button.sync-logo"
 							/>
 						</motion.div>
 						<div

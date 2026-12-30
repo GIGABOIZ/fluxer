@@ -35,7 +35,7 @@
 }
 
 :global(.theme-light) .card,
-:global(.theme-matcha_cream) .card {
+:global(.theme-liquid_glass.liquid-glass-light) .card {
 	background: var(--form-surface-background);
 }
 

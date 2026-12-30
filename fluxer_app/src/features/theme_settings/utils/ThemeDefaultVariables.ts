@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import LiquidGlassMode from '@app/features/theme/state/LiquidGlassMode';
+import Theme from '@app/features/theme/state/Theme';
 import {
 	THEME_DARK_DEFAULT_VARIABLE_VALUES,
 	THEME_LIGHT_DEFAULT_VARIABLE_VALUES,
@@ -9,11 +11,10 @@ import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
 export type ThemeBaseKind = 'dark' | 'light';
 
 export function getThemeBaseKind(effectiveTheme: string): ThemeBaseKind {
-	return effectiveTheme === ThemeTypes.LIGHT ||
-		effectiveTheme === ThemeTypes.MATCHA_CREAM ||
-		effectiveTheme === ThemeTypes.PUNK
-		? 'light'
-		: 'dark';
+	if (effectiveTheme === ThemeTypes.LIQUID_GLASS) {
+		return LiquidGlassMode.resolveIsDark(Theme.systemPrefersDark) ? 'dark' : 'light';
+	}
+	return effectiveTheme === ThemeTypes.LIGHT || effectiveTheme === ThemeTypes.PUNK ? 'light' : 'dark';
 }
 
 export function getThemeDefaultVariables(baseTheme: ThemeBaseKind): Readonly<Record<string, string>> {

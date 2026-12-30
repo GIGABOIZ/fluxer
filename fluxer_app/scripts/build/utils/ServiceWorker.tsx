@@ -7,6 +7,7 @@ import {DIST_DIR, SRC_DIR} from '@app_scripts/build/Config';
 import * as esbuild from 'esbuild';
 
 const PRECACHE_ROOT_FILES = ['manifest.json', 'browserconfig.xml', 'robots.txt', 'version.json'];
+const INDEX_ASSET_PATTERN = /(?:href|src)="(\/(?:assets\/[^"?#]+|manifest\.json|version\.json))"/gu;
 
 async function fileRevision(filePath: string): Promise<string> {
 	const stat = await fs.stat(filePath);
@@ -21,6 +22,24 @@ async function collectPrecacheManifest(): Promise<Array<PrecacheEntry>> {
 			entries.set(`/${file}`, await fileRevision(filePath));
 		} catch {}
 	}
+	try {
+		const indexPath = path.join(DIST_DIR, 'index.html');
+		const indexRev = await fileRevision(indexPath);
+		entries.set('/', indexRev);
+		const html = await fs.readFile(indexPath, 'utf-8');
+		for (const match of html.matchAll(INDEX_ASSET_PATTERN)) {
+			const urlPath = match[1];
+			if (!urlPath || urlPath.endsWith('.map')) continue;
+			const localPath = path.join(DIST_DIR, urlPath.replace(/^\/+/, ''));
+			try {
+				const stat = await fs.stat(localPath);
+				// Avoid precaching oversized optional blobs/wasms (> 4 MB) during SW install.
+				if (stat.size <= 4 * 1024 * 1024) {
+					entries.set(urlPath, `${stat.size}:${Math.trunc(stat.mtimeMs)}`);
+				}
+			} catch {}
+		}
+	} catch {}
 	return Array.from(entries, ([url, revision]) => ({url, revision}));
 }
 

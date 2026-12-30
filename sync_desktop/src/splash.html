@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
+<title>SYNC — Boot</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    color: #FFFFFF;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono {
+    font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  /* Root structural frame: sharp 2px border, zero radius, zero glow, zero shadow */
+  .shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    border: 2px solid #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .shell::before {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 3px;
+    background: #B8FF00;
+    flex-shrink: 0;
+  }
+  .drag { -webkit-app-region: drag; }
+  .no-drag { -webkit-app-region: no-drag; }
+
+  /* ---------- MODE: client-shell (compact utility bar) ---------- */
+  .clientShell {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: calc(100% - 3px);
+    padding: 18px 20px 14px;
+    gap: 14px;
+  }
+  .headerRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .mark {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    display: block;
+    flex-shrink: 0;
+  }
+  .markFallback {
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 900;
+    color: #B8FF00;
+    letter-spacing: -0.06em;
+    flex-shrink: 0;
+  }
+  .identity {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+  .titleLine {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .wordmark {
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: #FFFFFF;
+  }
+  .metaTag {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: #A1A1AA;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .stageLine {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: #FFFFFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    background: #B8FF00;
+    flex-shrink: 0;
+  }
+  .dotTelemetry { background: #00F0FF; }
+  .dotWarn { background: #FFE600; }
+  .dotError { background: #FF3B30; }
+  .stageId {
+    color: #B8FF00;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .stageIdTelemetry { color: #00F0FF; }
+  .stageIdWarn { color: #FFE600; }
+  .stageIdError { color: #FF3B30; }
+  .statusText {
+    color: #D4D4D8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Razor-thin 5-segment progress track */
+  .trackWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .segments {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    height: 5px;
+  }
+  .seg {
+    background: #1C1C1F;
+    height: 100%;
+  }
+  .segDone { background: #B8FF00; }
+  .segActive { background: #FFE600; animation: pulseStep 0.8s steps(2, end) infinite; }
+  .segTelemetry { background: #00F0FF; animation: pulseStep 0.8s steps(2, end) infinite; }
+  .segError { background: #FF3B30; }
+  .telemetryRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: #71717A;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .telemetryActive { color: #00F0FF; }
+  .telemetryWarn { color: #FFE600; }
+
+  /* Action bar */
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid #262629;
+    padding-top: 10px;
+  }
+  .btnGroup {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn {
+    appearance: none;
+    background: #000000;
+    color: #FFFFFF;
+    border: 1px solid #3F3F46;
+    padding: 5px 10px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .btn:hover { border-color: #FFFFFF; background: #141416; }
+  .btn:focus-visible { outline: 2px solid #B8FF00; outline-offset: 1px; }
+  .btnPrimary {
+    background: #FFE600;
+    color: #000000;
+    border-color: #FFE600;
+  }
+  .btnPrimary:hover { background: #B8FF00; border-color: #B8FF00; }
+  .btnQuiet { color: #A1A1AA; border-color: #27272A; }
+  .btnQuiet:hover { color: #FFFFFF; border-color: #71717A; }
+  .hidden { display: none !important; }
+
+  /* ---------- MODE: app-skeleton (workspace frame) ---------- */
+  body.mode-app-skeleton .clientShell { display: none; }
+  body.mode-client-shell .skeletonShell { display: none; }
+
+  .skeletonShell {
+    display: flex;
+    flex-direction: column;
+    height: calc(100% - 3px);
+    width: 100%;
+    background: #000000;
+  }
+  .skelTopBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    height: 46px;
+    padding: 0 14px;
+    border-bottom: 1px solid #262629;
+    background: #050506;
+    flex-shrink: 0;
+  }
+  .skelTopLeft {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .skelMark { width: 22px; height: 22px; object-fit: contain; display: block; }
+  .skelTopRight {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .skelSegs { width: 130px; grid-template-columns: repeat(5, 1fr); gap: 3px; height: 4px; display: grid; }
+  .skelWorkspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 64px 232px 1fr;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .skelRail {
+    background: #000000;
+    border-right: 1px solid #1C1C1F;
+    padding: 12px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .skelServer { width: 38px; height: 38px; background: #141416; border: 1px solid #222226; }
+  .skelServerFirst { background: #1C1C1F; border-color: #B8FF00; }
+  .skelSidebar {
+    background: #050506;
+    border-right: 1px solid #1C1C1F;
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .skelBlock { background: #141416; height: 12px; }
+  .skelBlockDim { background: #0E0E10; height: 10px; }
+  .skelGap { height: 10px; }
+  .skelMain {
+    background: #000000;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .skelMsg {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .skelAvatar { width: 36px; height: 36px; background: #18181B; border: 1px solid #262629; flex-shrink: 0; }
+  .skelMsgLines { flex: 1; display: flex; flex-direction: column; gap: 7px; padding-top: 3px; }
+  .skelComposer {
+    margin-top: auto;
+    height: 44px;
+    border: 1px solid #262629;
+    background: #08080A;
+  }
+  .skelBottomBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 14px;
+    border-top: 1px solid #262629;
+    background: #050506;
+    font-size: 10px;
+    color: #71717A;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  @keyframes pulseStep {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .segActive, .segTelemetry { animation: none; }
+  }
+</style>
+</head>
+<body class="mode-client-shell">
+  <div class="shell">
+    <!-- Mode 1: client-shell (default) -->
+    <div class="clientShell drag">
+      <div class="headerRow">
+        <img id="mark-cs" class="mark" src="../build/icon.png" alt="SYNC" draggable="false" />
+        <div id="mark-cs-fb" class="markFallback hidden">S</div>
+        <div class="identity">
+          <div class="titleLine">
+            <span class="wordmark">SYNC</span>
+            <span class="metaTag mono" id="meta-cs">GIGA LLC // v1.0.0</span>
+          </div>
+          <div class="stageLine mono">
+            <span class="dot" id="dot-cs"></span>
+            <span class="stageId" id="stage-cs">INIT-WINDOW</span>
+            <span class="statusText" id="status-cs">Initializing window shell…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="trackWrap">
+        <div class="segments" id="segs-cs" aria-label="Boot progress">
+          <div class="seg"></div>
+          <div class="seg"></div>
+          <div class="seg"></div>
+          <div class="seg"></div>
+          <div class="seg"></div>
+        </div>
+        <div class="telemetryRow mono">
+          <span id="tel-left-cs">BOOT // STAGE 1 OF 5</span>
+          <span id="tel-right-cs">LOCAL</span>
+        </div>
+      </div>
+
+      <div class="footer no-drag">
+        <div class="btnGroup">
+          <button type="button" class="btn btnPrimary hidden mono" id="btn-retry-cs">Retry</button>
+          <button type="button" class="btn mono" id="btn-skip-cs">Skip</button>
+          <button type="button" class="btn btnQuiet mono" id="btn-safe-cs">Safe Mode</button>
+        </div>
+        <button type="button" class="btn btnQuiet mono" id="btn-cancel-cs">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Mode 2: app-skeleton -->
+    <div class="skeletonShell">
+      <div class="skelTopBar drag">
+        <div class="skelTopLeft">
+          <img id="mark-sk" class="skelMark" src="../build/icon.png" alt="SYNC" draggable="false" />
+          <span class="wordmark" style="font-size:14px;letter-spacing:0.12em;">SYNC</span>
+          <span class="metaTag mono" id="meta-sk">GIGA LLC // v1.0.0</span>
+          <span class="dot" id="dot-sk" style="margin-left:6px;"></span>
+          <span class="stageId mono" id="stage-sk" style="font-size:10.5px;">INIT-WINDOW</span>
+          <span class="statusText mono" id="status-sk" style="font-size:10.5px;">Initializing workspace…</span>
+        </div>
+        <div class="skelTopRight no-drag">
+          <div class="skelSegs" id="segs-sk">
+            <div class="seg"></div>
+            <div class="seg"></div>
+            <div class="seg"></div>
+            <div class="seg"></div>
+            <div class="seg"></div>
+          </div>
+          <button type="button" class="btn btnPrimary hidden mono" id="btn-retry-sk">Retry</button>
+          <button type="button" class="btn mono" id="btn-skip-sk">Skip</button>
+          <button type="button" class="btn btnQuiet mono" id="btn-safe-sk">Safe Mode</button>
+          <button type="button" class="btn btnQuiet mono" id="btn-cancel-sk">Cancel</button>
+        </div>
+      </div>
+
+      <div class="skelWorkspace" aria-hidden="true">
+        <div class="skelRail">
+          <div class="skelServer skelServerFirst"></div>
+          <div style="width:24px;height:1px;background:#262629;"></div>
+          <div class="skelServer"></div>
+          <div class="skelServer"></div>
+          <div class="skelServer"></div>
+          <div class="skelServer"></div>
+        </div>
+        <div class="skelSidebar">
+          <div class="skelBlock" style="width:65%;height:14px;"></div>
+          <div class="skelGap"></div>
+          <div class="skelBlockDim" style="width:45%;"></div>
+          <div class="skelBlock" style="width:82%;"></div>
+          <div class="skelBlock" style="width:70%;"></div>
+          <div class="skelBlock" style="width:90%;"></div>
+          <div class="skelGap"></div>
+          <div class="skelBlockDim" style="width:52%;"></div>
+          <div class="skelBlock" style="width:78%;"></div>
+          <div class="skelBlock" style="width:60%;"></div>
+          <div style="margin-top:auto;height:42px;border:1px solid #222226;background:#08080A;"></div>
+        </div>
+        <div class="skelMain">
+          <div class="skelBlock" style="width:28%;height:16px;"></div>
+          <div class="skelMsg">
+            <div class="skelAvatar"></div>
+            <div class="skelMsgLines">
+              <div class="skelBlock" style="width:22%;height:10px;"></div>
+              <div class="skelBlockDim" style="width:74%;"></div>
+              <div class="skelBlockDim" style="width:52%;"></div>
+            </div>
+          </div>
+          <div class="skelMsg">
+            <div class="skelAvatar"></div>
+            <div class="skelMsgLines">
+              <div class="skelBlock" style="width:18%;height:10px;"></div>
+              <div class="skelBlockDim" style="width:60%;"></div>
+            </div>
+          </div>
+          <div class="skelMsg">
+            <div class="skelAvatar"></div>
+            <div class="skelMsgLines">
+              <div class="skelBlock" style="width:26%;height:10px;"></div>
+              <div class="skelBlockDim" style="width:84%;"></div>
+              <div class="skelBlockDim" style="width:40%;"></div>
+            </div>
+          </div>
+          <div class="skelComposer"></div>
+        </div>
+      </div>
+
+      <div class="skelBottomBar mono">
+        <span id="tel-left-sk">BOOT // STAGE 1 OF 5</span>
+        <span id="tel-right-sk">LOCAL</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var STAGES = ['init-window', 'load-cache', 'verify-session', 'connect-gateway', 'mount-ui'];
+
+  function setupImgFallback(imgId, fbId) {
+    var img = document.getElementById(imgId);
+    if (!img) return;
+    img.addEventListener('error', function () {
+      img.classList.add('hidden');
+      if (fbId) {
+        var fb = document.getElementById(fbId);
+        if (fb) fb.classList.remove('hidden');
+      }
+    });
+  }
+  setupImgFallback('mark-cs', 'mark-cs-fb');
+  setupImgFallback('mark-sk', null);
+
+  function renderSegments(containerId, stageIndex, state, isTelemetry) {
+    var el = document.getElementById(containerId);
+    if (!el) return;
+    var segs = el.children;
+    for (var i = 0; i < segs.length; i++) {
+      segs[i].className = 'seg';
+      if (state === 'error' && i === stageIndex) {
+        segs[i].classList.add('segError');
+      } else if (i < stageIndex) {
+        segs[i].classList.add('segDone');
+      } else if (i === stageIndex) {
+        segs[i].classList.add(isTelemetry ? 'segTelemetry' : 'segActive');
+      }
+    }
+  }
+
+  function applyState(payload) {
+    if (!payload) return;
+    var mode = payload.mode === 'app-skeleton' ? 'app-skeleton' : 'client-shell';
+    document.body.className = 'mode-' + mode;
+
+    var version = payload.version || '1.0.0';
+    var meta = 'GIGA LLC // v' + version;
+    var stage = payload.stage || 'init-window';
+    var idx = STAGES.indexOf(stage);
+    if (idx < 0) idx = 0;
+    var state = payload.state || 'running';
+    var isTelemetry = Boolean(payload.telemetry || stage === 'connect-gateway');
+    var showRetry = state === 'slow' || state === 'error';
+    var text = payload.message || 'Starting SYNC…';
+    var rightText = payload.endpoint || (isTelemetry ? 'SYNC-SOCKET' : 'LOCAL');
+    var leftText =
+      state === 'error'
+        ? 'BOOT // ERROR'
+        : state === 'slow'
+          ? 'BOOT // SLOW GATEWAY'
+          : 'BOOT // STAGE ' + Math.min(idx + 1, STAGES.length) + ' OF ' + STAGES.length;
+
+    ['cs', 'sk'].forEach(function (suf) {
+      var m = document.getElementById('meta-' + suf);
+      if (m) m.textContent = meta;
+      var s = document.getElementById('stage-' + suf);
+      if (s) {
+        s.textContent = stage.toUpperCase();
+        s.className = 'stageId mono' +
+          (state === 'error' ? ' stageIdError' : state === 'slow' ? ' stageIdWarn' : isTelemetry ? ' stageIdTelemetry' : '');
+      }
+      var d = document.getElementById('dot-' + suf);
+      if (d) {
+        d.className = 'dot' +
+          (state === 'error' ? ' dotError' : state === 'slow' ? ' dotWarn' : isTelemetry ? ' dotTelemetry' : '');
+      }
+      var st = document.getElementById('status-' + suf);
+      if (st) st.textContent = text;
+      var tl = document.getElementById('tel-left-' + suf);
+      if (tl) {
+        tl.textContent = leftText;
+        tl.className = state === 'slow' ? 'telemetryWarn' : '';
+      }
+      var tr = document.getElementById('tel-right-' + suf);
+      if (tr) {
+        tr.textContent = rightText;
+        tr.className = isTelemetry && state === 'running' ? 'telemetryActive' : '';
+      }
+      var rb = document.getElementById('btn-retry-' + suf);
+      if (rb) rb.classList.toggle('hidden', !showRetry);
+      renderSegments('segs-' + suf, state === 'ready' ? STAGES.length : idx, state, isTelemetry);
+    });
+  }
+
+  // Initial mode hint from URL query before IPC snapshot resolves (zero flash)
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var qMode = params.get('mode');
+    var qVer = params.get('version');
+    if (qMode === 'app-skeleton' || qMode === 'client-shell') {
+      applyState({mode: qMode, version: qVer || '1.0.0', stage: 'init-window', message: 'Initializing window shell…'});
+    }
+  } catch (e) {}
+
+  function bind(id, fn) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('click', fn);
+  }
+  var api = window.syncBoot;
+  if (api) {
+    api.onStatus(applyState);
+    if (typeof api.getSnapshot === 'function') {
+      api.getSnapshot().then(applyState).catch(function () {});
+    }
+    ['cs', 'sk'].forEach(function (suf) {
+      bind('btn-skip-' + suf, function () { api.skip(); });
+      bind('btn-safe-' + suf, function () { api.safeMode(); });
+      bind('btn-retry-' + suf, function () { api.retry(); });
+      bind('btn-cancel-' + suf, function () { api.cancel(); });
+    });
+  }
+})();
+</script>
+</body>
+</html>

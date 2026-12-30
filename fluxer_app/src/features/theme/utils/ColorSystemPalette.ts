@@ -34,8 +34,7 @@ export type ColorSystemTheme =
 	| typeof ThemeTypes.DARK_LEGACY
 	| typeof ThemeTypes.COAL
 	| typeof ThemeTypes.LIGHT
-	| typeof ThemeTypes.VISION_GLASS
-	| typeof ThemeTypes.MATCHA_CREAM
+	| typeof ThemeTypes.LIQUID_GLASS
 	| typeof ThemeTypes.PUNK;
 
 interface BrandTint {
@@ -219,17 +218,11 @@ export const THEME_PALETTES: Record<ColorSystemTheme, ThemePalette> = {
 		selectedOverlay: {family: 'neutralLight', saturation: 10, lightness: 10, alpha: 0.1},
 		brandTint: {surface: '--background-primary', rest: 12, hover: 18},
 	},
-	[ThemeTypes.VISION_GLASS]: {
+	[ThemeTypes.LIQUID_GLASS]: {
 		surfaceScale: 'darkSurface',
 		surfaceAliases: {},
-		selectedOverlay: {family: 'neutralDark', lightness: 100, alpha: 0.12},
-		brandTint: {surface: '--background-secondary', rest: 36, hover: 48},
-	},
-	[ThemeTypes.MATCHA_CREAM]: {
-		surfaceScale: 'lightSurface',
-		surfaceAliases: {},
-		selectedOverlay: {family: 'neutralLight', saturation: 10, lightness: 10, alpha: 0.08},
-		brandTint: {surface: '--background-primary', rest: 14, hover: 20},
+		selectedOverlay: {hue: 199, saturation: 89, lightness: 60, alpha: 0.14, useSaturationFactor: true},
+		brandTint: {surface: '--background-secondary', rest: 22, hover: 32},
 	},
 	[ThemeTypes.PUNK]: {
 		surfaceScale: 'lightSurface',

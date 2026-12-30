@@ -28,6 +28,11 @@ import {
 	useFrameBatchedDMListRows,
 } from '@app/features/app/components/layout/guilds_layout/GuildListDMAnimation';
 import {OutlineFrame} from '@app/features/app/components/layout/OutlineFrame';
+import {OfflineStatusBanner} from '@app/features/app/components/layout/OfflineStatusBanner';
+import OfflineManager from '@app/features/platform/state/OfflineManager';
+import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
+import SelectedChannel from '@app/features/navigation/state/SelectedChannel';
+import {MAX_MESSAGES_PER_CHANNEL} from '@fluxer/constants/src/LimitConstants';
 import type {ScrollIndicatorSeverity} from '@app/features/app/components/layout/ScrollIndicatorStateMachine';
 import {AddGuildButton} from '@app/features/app/components/layout/sidebar_nav/AddGuildButton';
 import {DiscoveryButton} from '@app/features/app/components/layout/sidebar_nav/DiscoveryButton';
@@ -2257,6 +2262,16 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 	useEffect(() => {
 		preloadMacPermissionsModal();
 	}, []);
+	useEffect(() => {
+		return OfflineManager.registerReconnectHandler(async () => {
+			const channelId = SelectedChannel.currentChannelId;
+			if (channelId) {
+				await MessageCommands.fetchMessages(channelId, null, null, MAX_MESSAGES_PER_CHANNEL, undefined, {
+					staleRefetch: true,
+				});
+			}
+		});
+	}, []);
 	const shouldShowSidebarDivider = !mobileLayout.enabled;
 	return (
 		<div
@@ -2289,9 +2304,12 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 						sidebarDivider={!isVoiceCallFullscreenActive && shouldShowSidebarDivider}
 						sidebarResizeHandle={!isVoiceCallFullscreenActive && shouldShowSidebarDivider}
 						nagbar={
-							!isVoiceCallFullscreenActive && activeNagbars.length > 0 ? (
+							!isVoiceCallFullscreenActive ? (
 								<div className={styles.nagbarStack} data-flx="app.guilds-layout.nagbar-stack">
-									<NagbarContainer nagbars={activeNagbars} data-flx="app.guilds-layout.nagbar-container" />
+									<OfflineStatusBanner />
+									{activeNagbars.length > 0 && (
+										<NagbarContainer nagbars={activeNagbars} data-flx="app.guilds-layout.nagbar-container" />
+									)}
 								</div>
 							) : null
 						}

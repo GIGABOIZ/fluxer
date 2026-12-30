@@ -299,6 +299,7 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 			kind: 'banner',
 		});
 		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+		const [loadedBannerUrl, setLoadedBannerUrl] = useState<string | null>(null);
 		useEffect(() => {
 			setFailedBannerUrl(null);
 		}, [staticBannerUrl, hoverBannerUrl]);
@@ -308,6 +309,7 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 				: staticBannerUrl && staticBannerUrl !== failedBannerUrl
 					? staticBannerUrl
 					: null;
+		const isMobileBannerLoaded = Boolean(resolvedMobileBannerUrl && loadedBannerUrl === resolvedMobileBannerUrl);
 		const effectiveProfile = useMemo(() => {
 			if (showGlobalProfile) {
 				return profile?.userProfile ?? null;
@@ -521,11 +523,14 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 												data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.banner-image"
 											>
 												<img
+													key={resolvedMobileBannerUrl}
 													src={resolvedMobileBannerUrl}
 													alt=""
 													aria-hidden="true"
 													draggable={false}
-													decoding="async"
+													loading="eager"
+													decoding="sync"
+													onLoad={() => setLoadedBannerUrl(resolvedMobileBannerUrl)}
 													onError={() => setFailedBannerUrl(resolvedMobileBannerUrl)}
 													style={{
 														width: '100%',
@@ -533,6 +538,8 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 														objectFit: 'cover',
 														objectPosition: 'center',
 														display: 'block',
+														opacity: isMobileBannerLoaded ? 1 : 0,
+														transition: 'opacity 140ms ease-out',
 													}}
 												/>
 											</div>

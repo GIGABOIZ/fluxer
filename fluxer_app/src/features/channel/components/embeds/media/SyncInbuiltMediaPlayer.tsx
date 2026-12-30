@@ -163,7 +163,7 @@ interface AdaptiveVideoCoreProps {
 	onClose?: () => void;
 }
 
-const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
+export const AdaptiveVideoCore: React.FC<AdaptiveVideoCoreProps> = ({
 	src,
 	title,
 	filename,

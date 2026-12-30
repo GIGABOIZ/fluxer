@@ -3,21 +3,30 @@
 import {THEME_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {isKeyboardActivationKey} from '@app/features/input/utils/KeyboardUtils';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+import LiquidGlassMode, {type LiquidGlassModePreference} from '@app/features/theme/state/LiquidGlassMode';
 import Theme from '@app/features/theme/state/Theme';
 import {ThemeButton} from '@app/features/theme_settings/components/ThemeButton';
 import styles from '@app/features/theme_settings/components/ThemeSelector.module.css';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {SYSTEM_THEME_DESCRIPTOR} from '@app/features/user/utils/UserMessageDescriptors';
-import Users from '@app/features/user/state/Users';
-import {isSyncRgbDecoratedUser} from '@app/features/user/utils/SyncDecorationUtils';
+import syncLogoUrl from '@app/media/images/sync-logo.png';
 import type {ThemeType} from '@fluxer/constants/src/UserConstants';
 import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {ArrowsCounterClockwiseIcon} from '@phosphor-icons/react';
+import {
+	ArrowsCounterClockwiseIcon,
+	CheckIcon,
+	DesktopIcon,
+	DropIcon,
+	EyeIcon,
+	MoonIcon,
+	SunIcon,
+} from '@phosphor-icons/react';
+import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 const DARK_THEME_DESCRIPTOR = msg({
 	message: 'Dark theme',
@@ -51,23 +60,6 @@ const USE_LIGHT_THEME_DESCRIPTOR = msg({
 	message: 'Use light theme',
 	comment: 'Short label in the theme tab content. Keep it concise.',
 });
-const VISION_GLASS_THEME_DESCRIPTOR = msg({
-	message: 'Vision Glass theme',
-	comment: 'Short label in the theme tab content. Keep it concise.',
-});
-const USE_VISION_GLASS_THEME_DESCRIPTOR = msg({
-	message: 'Use Vision Glass theme (spatial frosted translucent glass)',
-	comment: 'Label in the theme tab content.',
-});
-const MATCHA_CREAM_THEME_DESCRIPTOR = msg({
-	message: 'Matcha Cream theme',
-	comment: 'Short label in the theme tab content. Keep it concise.',
-});
-const USE_MATCHA_CREAM_THEME_DESCRIPTOR = msg({
-	message: 'Use Matcha Cream theme (cute pastel matcha & marshmallow)',
-	comment: 'Label in the theme tab content.',
-});
-
 const SYSTEM_DARK_THEME_AUTOMATICALLY_SYNC_WITH_YOUR_SYSTEM_DESCRIPTOR = msg({
 	message: "System: dark theme (automatically sync with your system's dark/light preference)",
 	comment: 'Description text in the theme tab content.',
@@ -76,6 +68,7 @@ const SYSTEM_LIGHT_THEME_AUTOMATICALLY_SYNC_WITH_YOUR_SYSTEM_DESCRIPTOR = msg({
 	message: "System: light theme (automatically sync with your system's dark/light preference)",
 	comment: 'Description text in the theme tab content.',
 });
+
 interface ThemeSelectorProps {
 	value: ThemeType;
 	onChange: (theme: ThemeType) => void;
@@ -83,22 +76,62 @@ interface ThemeSelectorProps {
 	ariaLabel?: string;
 }
 
+function applyTemporaryPreviewClasses(
+	previewTheme: ThemeType | null,
+	liquidGlassDark: boolean,
+	restoreTheme: ThemeType,
+): void {
+	const htmlNode = document.documentElement;
+	const target = previewTheme ?? restoreTheme;
+	const resolvedTarget =
+		target === ThemeTypes.SYSTEM ? (Theme.systemPrefersDark ? ThemeTypes.DARK : ThemeTypes.LIGHT) : target;
+	const nextClass = `theme-${resolvedTarget}`;
+	for (const cls of Array.from(htmlNode.classList)) {
+		if (cls.startsWith('theme-') && cls !== nextClass) {
+			htmlNode.classList.remove(cls);
+		}
+	}
+	htmlNode.classList.add(nextClass);
+	if (resolvedTarget === ThemeTypes.LIQUID_GLASS) {
+		htmlNode.classList.toggle('liquid-glass-dark', liquidGlassDark);
+		htmlNode.classList.toggle('liquid-glass-light', !liquidGlassDark);
+		htmlNode.style.colorScheme = liquidGlassDark ? 'dark' : 'light';
+	} else {
+		htmlNode.classList.remove('liquid-glass-dark', 'liquid-glass-light');
+		htmlNode.style.colorScheme =
+			resolvedTarget === ThemeTypes.LIGHT || resolvedTarget === ThemeTypes.PUNK ? 'light' : 'dark';
+	}
+}
+
 export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onChange, className, ariaLabel}) => {
 	const {i18n} = useLingui();
 	const currentSelectedTheme: ThemeType = value;
 	const systemPrefersDark = Theme.systemPrefersDark;
-	const canUsePunkTheme = isSyncRgbDecoratedUser(Users.getCurrentUser());
+	const lgMode = LiquidGlassMode.preference;
+	const lgIsDark = LiquidGlassMode.resolveIsDark(systemPrefersDark);
 	const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 	const themeToFocusRef = useRef<string | null>(null);
+	const [previewTheme, setPreviewTheme] = useState<ThemeType | null>(null);
+
+	useEffect(() => {
+		if (previewTheme === null) return;
+		applyTemporaryPreviewClasses(previewTheme, lgIsDark, currentSelectedTheme);
+		return () => {
+			applyTemporaryPreviewClasses(null, lgIsDark, currentSelectedTheme);
+		};
+	}, [previewTheme, lgIsDark, currentSelectedTheme]);
+
 	const handleThemeChange = useCallback(
 		(newTheme: ThemeType) => {
+			setPreviewTheme(null);
 			if (newTheme === currentSelectedTheme) return;
 			themeToFocusRef.current = newTheme;
 			onChange(newTheme);
 		},
 		[currentSelectedTheme, onChange],
 	);
-	const themeOptions = useMemo(
+
+	const builtInOptions = useMemo(
 		() =>
 			[
 				{
@@ -134,34 +167,6 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 					tooltip: i18n._(USE_LIGHT_THEME_DESCRIPTOR),
 				},
 				{
-					type: ThemeTypes.VISION_GLASS,
-					label: i18n._(VISION_GLASS_THEME_DESCRIPTOR),
-					backgroundColor: 'hsl(30, 18%, 15%)',
-					isLight: false,
-					icon: null,
-					tooltip: i18n._(USE_VISION_GLASS_THEME_DESCRIPTOR),
-				},
-				{
-					type: ThemeTypes.MATCHA_CREAM,
-					label: i18n._(MATCHA_CREAM_THEME_DESCRIPTOR),
-					backgroundColor: 'hsl(155, 38%, 92%)',
-					isLight: true,
-					icon: null,
-					tooltip: i18n._(USE_MATCHA_CREAM_THEME_DESCRIPTOR),
-				},
-				...(canUsePunkTheme
-					? [
-							{
-								type: ThemeTypes.PUNK,
-								label: 'SYNC Punk theme (Verified exclusive)',
-								backgroundColor: '#ffe600',
-								isLight: true,
-								icon: null,
-								tooltip: 'SYNC Punk — Verified exclusive Neo-Brutalist theme (white, yellow, lime, cyan & black)',
-							},
-						]
-					: []),
-				{
 					type: ThemeTypes.SYSTEM,
 					label: i18n._(SYSTEM_THEME_DESCRIPTOR),
 					backgroundColor: systemPrefersDark
@@ -186,8 +191,9 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 				icon: React.ReactNode | null;
 				tooltip: string;
 			}>,
-		[systemPrefersDark, i18n.locale, canUsePunkTheme],
+		[systemPrefersDark, i18n.locale],
 	);
+
 	const handleKeyDown = useCallback(
 		(event: React.KeyboardEvent, targetTheme: ThemeType) => {
 			if (isKeyboardActivationKey(event.key)) {
@@ -195,7 +201,7 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 				handleThemeChange(targetTheme);
 			} else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
 				event.preventDefault();
-				const order = themeOptions.map((option) => option.type);
+				const order = builtInOptions.map((option) => option.type);
 				const direction = event.key === 'ArrowRight' ? 1 : -1;
 				const currentIndex = Math.max(order.indexOf(currentSelectedTheme as (typeof order)[number]), 0);
 				const nextIndex = (currentIndex + direction + order.length) % order.length;
@@ -205,8 +211,9 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 				}
 			}
 		},
-		[themeOptions, currentSelectedTheme, handleThemeChange],
+		[builtInOptions, currentSelectedTheme, handleThemeChange],
 	);
+
 	useEffect(() => {
 		if (themeToFocusRef.current) {
 			const node = buttonRefs.current[themeToFocusRef.current];
@@ -216,40 +223,229 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = observer(({value, onC
 			themeToFocusRef.current = null;
 		}
 	}, [currentSelectedTheme]);
-	const groupClassName = className ? `${styles.themeButtonGroup} ${className}` : styles.themeButtonGroup;
+
+	const handleLiquidModeChange = (mode: LiquidGlassModePreference) => {
+		LiquidGlassMode.setPreference(mode);
+	};
+
+	const isLiquidSelected = currentSelectedTheme === ThemeTypes.LIQUID_GLASS;
+	const isPunkSelected = currentSelectedTheme === ThemeTypes.PUNK;
+
 	return (
-		<div
-			className={groupClassName}
-			role="radiogroup"
-			aria-label={ariaLabel ?? i18n._(THEME_DESCRIPTOR)}
-			data-flx="user.appearance-tab.theme.theme-tab-content.theme-button-group"
-		>
-			{themeOptions.map((option) => (
-				<Tooltip
-					key={option.type}
-					text={option.tooltip}
-					position="top"
-					delay={200}
-					data-flx="user.appearance-tab.theme.theme-tab-content.tooltip"
+		<div className={clsx(styles.themeSelectorRoot, className)}>
+			<div className={styles.builtInRow}>
+				<span className={styles.sectionMicroLabel}>Built-in Themes</span>
+				<div
+					className={styles.themeButtonGroup}
+					role="radiogroup"
+					aria-label={ariaLabel ?? i18n._(THEME_DESCRIPTOR)}
+					data-flx="user.appearance-tab.theme.theme-tab-content.theme-button-group"
 				>
-					<div data-flx="user.appearance-tab.theme.theme-tab-content.div">
-						<ThemeButton
-							ref={(el) => {
-								buttonRefs.current[option.type] = el;
-							}}
-							themeType={option.type}
-							currentTheme={currentSelectedTheme}
-							label={option.label}
-							backgroundColor={option.backgroundColor}
-							isLight={option.isLight}
-							icon={option.icon ?? undefined}
-							onClick={handleThemeChange}
-							onKeyDown={handleKeyDown}
-							data-flx="user.appearance-tab.theme.theme-tab-content.theme-button.theme-change"
-						/>
+					{builtInOptions.map((option) => (
+						<Tooltip
+							key={option.type}
+							text={option.tooltip}
+							position="top"
+							delay={200}
+							data-flx="user.appearance-tab.theme.theme-tab-content.tooltip"
+						>
+							<div data-flx="user.appearance-tab.theme.theme-tab-content.div">
+								<ThemeButton
+									ref={(el) => {
+										buttonRefs.current[option.type] = el;
+									}}
+									themeType={option.type}
+									currentTheme={currentSelectedTheme}
+									label={option.label}
+									backgroundColor={option.backgroundColor}
+									isLight={option.isLight}
+									icon={option.icon ?? undefined}
+									onClick={handleThemeChange}
+									onKeyDown={handleKeyDown}
+									data-flx="user.appearance-tab.theme.theme-tab-content.theme-button.theme-change"
+								/>
+							</div>
+						</Tooltip>
+					))}
+				</div>
+			</div>
+
+			<div className={styles.builtInRow}>
+				<span className={styles.sectionMicroLabel}>SYNC Signature Themes</span>
+				{previewTheme && (
+					<div className={styles.previewBanner} role="status">
+						<span>
+							Previewing <strong>{previewTheme === ThemeTypes.LIQUID_GLASS ? 'Liquid Glass' : 'SYNC Punk'}</strong>
+						</span>
+						<div style={{display: 'flex', gap: '0.45rem'}}>
+							<button type="button" className={styles.actionBtn} onClick={() => setPreviewTheme(null)}>
+								Exit preview
+							</button>
+							<button
+								type="button"
+								className={clsx(styles.actionBtn, styles.actionBtnPrimary)}
+								onClick={() => handleThemeChange(previewTheme)}
+							>
+								Apply theme
+							</button>
+						</div>
 					</div>
-				</Tooltip>
-			))}
+				)}
+				<div className={styles.featuredGrid}>
+					{/* 1. Liquid Glass Card */}
+					<div className={clsx(styles.themeCard, isLiquidSelected && styles.themeCardSelected)}>
+						<button
+							type="button"
+							className={clsx(styles.previewThumb, lgIsDark ? styles.thumbLiquidDark : styles.thumbLiquidLight)}
+							onClick={() => handleThemeChange(ThemeTypes.LIQUID_GLASS)}
+							aria-label={`Apply Liquid Glass (${lgIsDark ? 'Dark' : 'Light'}) theme`}
+						>
+							<div className={styles.previewRail}>
+								<span className={styles.previewDot} />
+								<span className={styles.previewBar} />
+							</div>
+							<div className={styles.previewSidebar}>
+								<span className={styles.previewBar} />
+								<span className={clsx(styles.previewBar, styles.previewBarShort)} />
+								<span className={styles.previewBar} />
+							</div>
+							<div className={styles.previewChat}>
+								<span className={clsx(styles.previewBar, styles.previewBarShort)} />
+								<span className={styles.previewBar} />
+								<span className={styles.previewComposer} />
+							</div>
+						</button>
+
+						<div className={styles.cardHeader}>
+							<div className={clsx(styles.brandBadge, styles.brandBadgeGlass)} aria-hidden="true">
+								<DropIcon size={20} weight="duotone" />
+							</div>
+							<div className={styles.cardMeta}>
+								<div className={styles.cardTitleRow}>
+									<span className={styles.cardTitle}>Liquid Glass</span>
+									{isLiquidSelected && (
+										<span className={styles.selectedPill}>
+											<CheckIcon size={10} weight="bold" /> Selected
+										</span>
+									)}
+								</div>
+								<p className={styles.cardDescription}>
+									Frosted translucent panels with blue &amp; cyan highlights in dedicated Light and Dark modes.
+								</p>
+							</div>
+						</div>
+
+						<div className={styles.modeSegment} role="group" aria-label="Liquid Glass mode">
+							<button
+								type="button"
+								className={clsx(styles.modeBtn, lgMode === 'light' && styles.modeBtnActive)}
+								onClick={() => handleLiquidModeChange('light')}
+								aria-pressed={lgMode === 'light'}
+							>
+								<SunIcon size={12} weight="bold" /> Light
+							</button>
+							<button
+								type="button"
+								className={clsx(styles.modeBtn, lgMode === 'dark' && styles.modeBtnActive)}
+								onClick={() => handleLiquidModeChange('dark')}
+								aria-pressed={lgMode === 'dark'}
+							>
+								<MoonIcon size={12} weight="bold" /> Dark
+							</button>
+							<button
+								type="button"
+								className={clsx(styles.modeBtn, lgMode === 'system' && styles.modeBtnActive)}
+								onClick={() => handleLiquidModeChange('system')}
+								aria-pressed={lgMode === 'system'}
+							>
+								<DesktopIcon size={12} weight="bold" /> Auto
+							</button>
+						</div>
+
+						<div className={styles.cardActions}>
+							<button
+								type="button"
+								className={styles.actionBtn}
+								onClick={() =>
+									setPreviewTheme(previewTheme === ThemeTypes.LIQUID_GLASS ? null : ThemeTypes.LIQUID_GLASS)
+								}
+							>
+								<EyeIcon size={13} weight="bold" />
+								{previewTheme === ThemeTypes.LIQUID_GLASS ? 'Stop Preview' : 'Preview'}
+							</button>
+							<button
+								type="button"
+								className={clsx(styles.actionBtn, !isLiquidSelected && styles.actionBtnPrimary)}
+								onClick={() => handleThemeChange(ThemeTypes.LIQUID_GLASS)}
+							>
+								{isLiquidSelected ? 'Active' : 'Apply'}
+							</button>
+						</div>
+					</div>
+
+					{/* 2. SYNC Punk Card */}
+					<div className={clsx(styles.themeCard, isPunkSelected && styles.themeCardSelected)}>
+						<button
+							type="button"
+							className={clsx(styles.previewThumb, styles.thumbPunk)}
+							onClick={() => handleThemeChange(ThemeTypes.PUNK)}
+							aria-label="Apply SYNC Punk theme"
+						>
+							<div className={styles.previewRail}>
+								<span className={styles.previewDot} />
+								<span className={styles.previewBar} />
+							</div>
+							<div className={styles.previewSidebar}>
+								<span className={styles.previewBar} />
+								<span className={clsx(styles.previewBar, styles.previewBarShort)} />
+								<span className={styles.previewBar} />
+							</div>
+							<div className={styles.previewChat}>
+								<span className={clsx(styles.previewBar, styles.previewBarShort)} />
+								<span className={styles.previewBar} />
+								<span className={styles.previewComposer} />
+							</div>
+						</button>
+
+						<div className={styles.cardHeader}>
+							<div className={clsx(styles.brandBadge, styles.brandBadgePunk)} aria-hidden="true">
+								<img src={syncLogoUrl} alt="" className={styles.brandLogoImg} draggable={false} />
+							</div>
+							<div className={styles.cardMeta}>
+								<div className={styles.cardTitleRow}>
+									<span className={styles.cardTitle}>SYNC Punk</span>
+									{isPunkSelected && (
+										<span className={styles.selectedPill}>
+											<CheckIcon size={10} weight="bold" /> Selected
+										</span>
+									)}
+								</div>
+								<p className={styles.cardDescription}>
+									Neo-brutalist off-white dot grid, jet-black ink borders, neon lime &amp; electric cyan accents.
+								</p>
+							</div>
+						</div>
+
+						<div className={styles.cardActions}>
+							<button
+								type="button"
+								className={styles.actionBtn}
+								onClick={() => setPreviewTheme(previewTheme === ThemeTypes.PUNK ? null : ThemeTypes.PUNK)}
+							>
+								<EyeIcon size={13} weight="bold" />
+								{previewTheme === ThemeTypes.PUNK ? 'Stop Preview' : 'Preview'}
+							</button>
+							<button
+								type="button"
+								className={clsx(styles.actionBtn, !isPunkSelected && styles.actionBtnPrimary)}
+								onClick={() => handleThemeChange(ThemeTypes.PUNK)}
+							>
+								{isPunkSelected ? 'Active' : 'Apply'}
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
 		</div>
 	);
 });

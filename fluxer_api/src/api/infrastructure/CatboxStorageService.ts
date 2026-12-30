@@ -546,7 +546,11 @@ export class CatboxStorageService implements IStorageService {
 			const redirectContentType =
 				matched.contentType && matched.contentType !== 'application/octet-stream'
 					? matched.contentType
-					: this.inferMimeType(matched.url);
+					: this.inferMimeType(matched.url) !== 'application/octet-stream'
+						? this.inferMimeType(matched.url)
+						: this.inferMimeType(rawPath) !== 'application/octet-stream'
+							? this.inferMimeType(rawPath)
+							: this.inferMimeType(matched.key);
 			return {
 				redirectUrl: matched.url,
 				contentType: redirectContentType,

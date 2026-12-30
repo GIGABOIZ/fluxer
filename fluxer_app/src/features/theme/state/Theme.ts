@@ -13,8 +13,7 @@ type ExplicitTheme =
 	| typeof ThemeTypes.DARK_LEGACY
 	| typeof ThemeTypes.LIGHT
 	| typeof ThemeTypes.COAL
-	| typeof ThemeTypes.VISION_GLASS
-	| typeof ThemeTypes.MATCHA_CREAM
+	| typeof ThemeTypes.LIQUID_GLASS
 	| typeof ThemeTypes.PUNK;
 
 const EXPLICIT_THEMES = new Set<string>([
@@ -22,11 +21,16 @@ const EXPLICIT_THEMES = new Set<string>([
 	ThemeTypes.DARK_LEGACY,
 	ThemeTypes.LIGHT,
 	ThemeTypes.COAL,
-	ThemeTypes.VISION_GLASS,
-	ThemeTypes.MATCHA_CREAM,
+	ThemeTypes.LIQUID_GLASS,
 	ThemeTypes.PUNK,
 ]);
 const STORAGE_KEY = 'theme';
+
+function migrateLegacyThemeName(theme: string): ExplicitTheme | null {
+	if (theme === 'vision_glass') return ThemeTypes.LIQUID_GLASS;
+	if (theme === 'matcha_cream') return ThemeTypes.LIGHT;
+	return null;
+}
 
 function isExplicitTheme(theme: string | null | undefined): theme is ExplicitTheme {
 	return typeof theme === 'string' && EXPLICIT_THEMES.has(theme);
@@ -35,7 +39,8 @@ function isExplicitTheme(theme: string | null | undefined): theme is ExplicitThe
 function loadThemeFromLocalStorage(): ExplicitTheme | null {
 	try {
 		const stored = AppStorage.getItem(STORAGE_KEY);
-		return isExplicitTheme(stored) ? stored : null;
+		if (isExplicitTheme(stored)) return stored;
+		return typeof stored === 'string' ? migrateLegacyThemeName(stored) : null;
 	} catch {
 		return null;
 	}
@@ -94,7 +99,10 @@ class Theme {
 		if (preference === ThemeTypes.SYSTEM) {
 			return this.systemPrefersDark ? ThemeTypes.DARK : ThemeTypes.LIGHT;
 		}
-		return preference;
+		if (isExplicitTheme(preference)) {
+			return preference;
+		}
+		return migrateLegacyThemeName(String(preference)) ?? ThemeTypes.DARK;
 	}
 
 	private initSystemThemeDetection(): void {

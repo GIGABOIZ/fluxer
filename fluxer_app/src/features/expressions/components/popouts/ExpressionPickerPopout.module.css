@@ -19,7 +19,7 @@
 }
 
 :global(.theme-light) .container,
-:global(.theme-matcha_cream) .container {
+:global(.theme-liquid_glass.liquid-glass-light) .container {
 	background: var(--form-surface-background);
 	border-color: var(--background-modifier-accent);
 	backdrop-filter: none;

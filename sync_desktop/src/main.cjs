@@ -36,6 +36,7 @@ function parseCliArgs(argv) {
 		devtools: false,
 		resetZoom: false,
 		clearCache: false,
+		bootMode: null,
 		openPath: null,
 		url: null,
 	};
@@ -47,6 +48,8 @@ function parseCliArgs(argv) {
 		else if (raw === '--devtools') out.devtools = true;
 		else if (raw === '--reset-zoom') out.resetZoom = true;
 		else if (raw === '--clear-cache') out.clearCache = true;
+		else if (raw === '--boot-mode' && argv[i + 1]) out.bootMode = String(argv[++i]);
+		else if (raw.startsWith('--boot-mode=')) out.bootMode = raw.slice('--boot-mode='.length);
 		else if (raw === '--open' && argv[i + 1]) out.openPath = String(argv[++i]);
 		else if (raw.startsWith('--open=')) out.openPath = raw.slice('--open='.length);
 		else if (raw === '--url' && argv[i + 1]) out.url = String(argv[++i]);
@@ -72,6 +75,7 @@ if (cliArgs.help) {
 			'  --url <url>        Open an allowed SYNC URL or sync:// deep link',
 			'  --reset-zoom       Reset window zoom to 100%',
 			'  --clear-cache      Clear cached HTTP assets on launch',
+			'  --boot-mode <m>    Boot UI mode: client-shell (default) or app-skeleton',
 			'  --devtools         Open Developer Tools on launch',
 			'',
 		].join('\n'),
@@ -159,10 +163,21 @@ const DEFAULT_SETTINGS = {
 	launchOnStartup: false,
 	notificationsEnabled: true,
 	soundEnabled: true,
+	bootMode: 'client-shell',
 	zoomFactor: 1.0,
 	windowBounds: {width: 1280, height: 800},
 	maximized: false,
 };
+
+function normalizeBootMode(raw) {
+	return raw === 'app-skeleton' ? 'app-skeleton' : 'client-shell';
+}
+
+function resolveBootMode() {
+	if (cliArgs.bootMode) return normalizeBootMode(cliArgs.bootMode.trim().toLowerCase());
+	if (process.env.SYNC_BOOT_MODE) return normalizeBootMode(process.env.SYNC_BOOT_MODE.trim().toLowerCase());
+	return normalizeBootMode(settings.bootMode);
+}
 
 function clampZoom(value) {
 	const n = Number(value);
@@ -191,9 +206,21 @@ let pendingIncomingCall = null;
 let tray = null;
 let isQuitting = false;
 let isInActiveCall = false;
+let splashSlowTimer = null;
 let splashSafetyTimer = null;
+let didRevealMain = false;
 let didAttemptRenderRecovery = false;
+let activeStartUrl = DEFAULT_APP_URL;
 let settings = {...DEFAULT_SETTINGS};
+let bootState = {
+	mode: 'client-shell',
+	version: app.getVersion(),
+	stage: 'init-window',
+	state: 'running',
+	telemetry: false,
+	endpoint: 'LOCAL',
+	message: 'Initializing window shell…',
+};
 const recentNotificationIds = new Map();
 
 function extractDeepLinkPath(rawUrl) {
@@ -230,18 +257,6 @@ function getRealDisplayInfo() {
 	} catch {
 		return {primaryRefreshRate: 60, scaleFactor: 1, width: 1280, height: 800, displays: []};
 	}
-}
-
-function loadLogoDataUrl() {
-	try {
-		if (fs.existsSync(ICON_PNG_PATH)) {
-			const b64 = fs.readFileSync(ICON_PNG_PATH).toString('base64');
-			return `data:image/png;base64,${b64}`;
-		}
-	} catch {
-		// Fall back to text mark
-	}
-	return '';
 }
 
 function loadSettings() {
@@ -281,11 +296,36 @@ function isAllowedAppUrl(rawUrl) {
 	}
 }
 
-function closeSplashAndRevealMain() {
+function clearSplashTimers() {
+	if (splashSlowTimer) {
+		clearTimeout(splashSlowTimer);
+		splashSlowTimer = null;
+	}
 	if (splashSafetyTimer) {
 		clearTimeout(splashSafetyTimer);
 		splashSafetyTimer = null;
 	}
+}
+
+function scheduleBootTimeouts() {
+	clearSplashTimers();
+	splashSlowTimer = setTimeout(() => {
+		if (!splashWindow || splashWindow.isDestroyed() || didRevealMain) return;
+		emitBootStage('connect-gateway', 'Slow gateway — still connecting or Skip to open', {
+			state: 'slow',
+			telemetry: true,
+			endpoint: APP_ORIGIN.replace(/^https?:\/\//, ''),
+		});
+	}, 4500);
+	splashSafetyTimer = setTimeout(() => {
+		if (didRevealMain) return;
+		closeSplashAndRevealMain();
+	}, 8500);
+}
+
+function closeSplashAndRevealMain() {
+	clearSplashTimers();
+	didRevealMain = true;
 	if (mainWindow && !mainWindow.isDestroyed()) {
 		if (settings.maximized && !mainWindow.isMaximized()) {
 			mainWindow.maximize();
@@ -296,82 +336,90 @@ function closeSplashAndRevealMain() {
 		mainWindow.focus();
 	}
 	if (splashWindow && !splashWindow.isDestroyed()) {
-		splashWindow.close();
+		splashWindow.destroy();
 	}
 	splashWindow = null;
 }
 
+function emitBootStage(stage, message, extras = {}) {
+	bootState = {
+		...bootState,
+		mode: resolveBootMode(),
+		version: app.getVersion(),
+		stage,
+		message: String(message),
+		state: extras.state || 'running',
+		telemetry: Boolean(extras.telemetry ?? stage === 'connect-gateway'),
+		endpoint: extras.endpoint || (stage === 'connect-gateway' ? APP_ORIGIN.replace(/^https?:\/\//, '') : 'LOCAL'),
+	};
+	if (splashWindow && !splashWindow.isDestroyed()) {
+		try {
+			splashWindow.webContents.send('sync:boot-status', bootState);
+		} catch {
+			// Ignore while splash document initializes
+		}
+	}
+}
+
 function createSplashWindow() {
 	if (splashWindow && !splashWindow.isDestroyed()) return;
-	const logoData = loadLogoDataUrl();
-	const logoHtml = logoData
-		? `<img src="${logoData}" alt="SYNC" />`
-		: `<span class="fallback">S</span>`;
+	didRevealMain = false;
+	const mode = resolveBootMode();
+	const isSkeleton = mode === 'app-skeleton';
+	bootState = {
+		mode,
+		version: app.getVersion(),
+		stage: 'init-window',
+		state: 'running',
+		telemetry: false,
+		endpoint: 'LOCAL',
+		message: isSkeleton ? 'Initializing workspace shell…' : 'Initializing window shell…',
+	};
 
 	splashWindow = new BrowserWindow({
-		width: 340,
-		height: 360,
+		width: isSkeleton ? 1040 : 420,
+		height: isSkeleton ? 660 : 212,
 		frame: false,
 		transparent: false,
+		hasShadow: false,
+		thickFrame: false,
 		resizable: false,
 		maximizable: false,
 		minimizable: false,
 		center: true,
 		show: false,
-		backgroundColor: '#050507',
+		backgroundColor: '#000000',
 		icon: ICON_PATH,
 		skipTaskbar: false,
-		title: 'Starting SYNC',
+		title: 'SYNC',
 		webPreferences: {
+			preload: path.join(__dirname, 'splash-preload.cjs'),
 			contextIsolation: true,
 			nodeIntegration: false,
 			sandbox: true,
 		},
 	});
 
-	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-app-region:drag}
-.card{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;border:1.5px solid rgba(255,230,0,.45);background:radial-gradient(circle at 50% 24%,rgba(255,230,0,.12),transparent 58%),#050507}
-.logoWrap{width:88px;height:88px;border-radius:22px;background:#000;border:2px solid #FFE600;display:flex;align-items:center;justify-content:center;padding:10px;animation:pulse 1.9s ease-in-out infinite}
-.logoWrap img{width:100%;height:100%;object-fit:contain;display:block}
-.fallback{font-size:40px;font-weight:900;color:#FFE600}
-h1{margin:20px 0 6px;font-size:24px;font-weight:900;letter-spacing:.26em;padding-left:.26em}
-.status{margin:0 0 22px;font-size:12.5px;color:#a1a1aa;letter-spacing:.02em}
-.track{width:180px;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-.bar{width:42%;height:100%;border-radius:99px;background:#FFE600;animation:slide 1.15s cubic-bezier(.4,0,.2,1) infinite}
-.ver{position:absolute;bottom:14px;font-size:10px;color:#52525b;letter-spacing:.12em;text-transform:uppercase}
-@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
-@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
-</style></head><body><div class="card">
-<div class="logoWrap">${logoHtml}</div>
-<h1>SYNC</h1>
-<p class="status" id="st">Starting SYNC…</p>
-<div class="track"><div class="bar"></div></div>
-<div class="ver">Desktop v${app.getVersion()}</div>
-</div></body></html>`;
-
-	void splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+	const splashFile = path.join(__dirname, 'splash.html');
+	void splashWindow.loadFile(splashFile, {
+		query: {mode, version: app.getVersion()},
+	});
 	splashWindow.once('ready-to-show', () => {
-		if (splashWindow && !splashWindow.isDestroyed()) {
+		if (splashWindow && !splashWindow.isDestroyed() && !didRevealMain) {
 			splashWindow.show();
+			emitBootStage(bootState.stage, bootState.message, {
+				state: bootState.state,
+				telemetry: bootState.telemetry,
+				endpoint: bootState.endpoint,
+			});
 		}
 	});
 	splashWindow.on('closed', () => {
+		clearSplashTimers();
 		splashWindow = null;
 	});
 
-	splashSafetyTimer = setTimeout(() => {
-		closeSplashAndRevealMain();
-	}, 10_000);
-}
-
-function updateSplashStatus(text) {
-	if (!splashWindow || splashWindow.isDestroyed()) return;
-	const safe = JSON.stringify(String(text));
-	void splashWindow.webContents
-		.executeJavaScript(`var el=document.getElementById('st');if(el)el.textContent=${safe};`)
-		.catch(() => {});
+	scheduleBootTimeouts();
 }
 
 function showOfflineErrorPage(errorDesc) {
@@ -381,13 +429,16 @@ function showOfflineErrorPage(errorDesc) {
 		(c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'})[c],
 	);
 	const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;height:100vh;background:#050507;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
-.box{max-width:420px;padding:32px;border:1px solid rgba(255,230,0,.35);border-radius:18px;background:#0b0b0e}
-h1{margin:0 0 10px;font-size:22px;color:#FFE600;letter-spacing:.08em}
-p{margin:0 0 22px;color:#a1a1aa;font-size:14px;line-height:1.5}
-button{border:none;border-radius:10px;padding:12px 24px;font-size:14px;font-weight:800;background:#FFE600;color:#000;cursor:pointer}
-button:hover{background:#ffef4d}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;background:#000000;color:#FFFFFF;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center}
+.box{max-width:440px;width:calc(100% - 32px);padding:26px 28px;border:2px solid #FFFFFF;border-top:4px solid #FFE600;background:#000000}
+.tag{font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:.1em;color:#FFE600;text-transform:uppercase;margin:0 0 8px}
+h1{margin:0 0 10px;font-size:20px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+p{margin:0 0 20px;color:#A1A1AA;font-size:13px;line-height:1.45;font-family:ui-monospace,Consolas,monospace}
+button{appearance:none;border:2px solid #B8FF00;padding:10px 20px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;background:#B8FF00;color:#000000;cursor:pointer;font-family:ui-monospace,Consolas,monospace}
+button:hover{background:#FFE600;border-color:#FFE600}
 </style></head><body><div class="box">
+<div class="tag">GIGA LLC // SYNC DESKTOP v${app.getVersion()}</div>
 <h1>Connection Issue</h1>
 <p>${safeDesc}</p>
 <button onclick="location.href='${DEFAULT_APP_URL}'">Retry SYNC</button>
@@ -593,9 +644,9 @@ function createMainWindow() {
 		// Best-effort UA cleanup
 	}
 
-	// Preconnect TLS sockets so app.synchat.cv starts streaming immediately
+	// Preconnect TLS sockets so app.synchat.cv starts streaming without wasting idle sockets
 	try {
-		syncSession.preconnect({url: APP_ORIGIN, numSockets: 6});
+		syncSession.preconnect({url: APP_ORIGIN, numSockets: 3});
 	} catch {
 		// Older Electron versions may ignore
 	}
@@ -636,7 +687,7 @@ function createMainWindow() {
 		...bounds,
 		minWidth: 800,
 		minHeight: 600,
-		backgroundColor: '#050507',
+		backgroundColor: '#000000',
 		icon: ICON_PATH,
 		autoHideMenuBar: true,
 		show: false,
@@ -684,22 +735,27 @@ function createMainWindow() {
 	mainWindow.webContents.setVisualZoomLevelLimits(1, 3).catch(() => {});
 
 	mainWindow.webContents.on('dom-ready', () => {
-		updateSplashStatus('Loading interface…');
+		emitBootStage('mount-ui', 'Mounting interface…', {telemetry: false});
 	});
 
 	mainWindow.webContents.once('did-finish-load', () => {
-		updateSplashStatus('Ready!');
 		didAttemptRenderRecovery = false;
-		setTimeout(closeSplashAndRevealMain, 120);
+		emitBootStage('mount-ui', 'Ready', {state: 'ready', telemetry: false});
+		closeSplashAndRevealMain();
 	});
 
 	mainWindow.once('ready-to-show', () => {
-		updateSplashStatus('Opening SYNC…');
+		emitBootStage('mount-ui', 'Opening SYNC…', {telemetry: false});
+		closeSplashAndRevealMain();
 	});
 
 	mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
 		if (!isMainFrame || errorCode === -3) return;
 		if (validatedURL && validatedURL.startsWith('data:')) return;
+		emitBootStage('connect-gateway', `Offline / unreachable (${errorCode})`, {
+			state: 'error',
+			telemetry: false,
+		});
 		showOfflineErrorPage(`${errorDescription} (code ${errorCode})`);
 	});
 
@@ -795,14 +851,40 @@ function createMainWindow() {
 		}
 	}
 
-	updateSplashStatus('Connecting to SYNC…');
-	if (cliArgs.clearCache) {
-		void syncSession.clearCache().finally(() => {
-			if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL(startUrl);
+	activeStartUrl = startUrl;
+
+	void (async () => {
+		emitBootStage('load-cache', cliArgs.clearCache ? 'Clearing HTTP cache…' : 'Checking local cache…', {
+			telemetry: false,
 		});
-	} else {
-		void mainWindow.loadURL(startUrl);
-	}
+		if (cliArgs.clearCache) {
+			try {
+				await syncSession.clearCache();
+			} catch {
+				// Best-effort HTTP cache clear; never wipes auth cookies/storage
+			}
+		}
+
+		emitBootStage('verify-session', 'Checking local session state…', {telemetry: false});
+		try {
+			const cookies = await syncSession.cookies.get({url: APP_ORIGIN});
+			emitBootStage(
+				'verify-session',
+				cookies.length > 0 ? 'Session intact — restoring account…' : 'Ready to connect…',
+				{telemetry: false},
+			);
+		} catch {
+			// Proceed without modifying session state
+		}
+
+		emitBootStage('connect-gateway', 'Connecting to SYNC gateway…', {
+			telemetry: true,
+			endpoint: APP_ORIGIN.replace(/^https?:\/\//, ''),
+		});
+		if (mainWindow && !mainWindow.isDestroyed()) {
+			void mainWindow.loadURL(startUrl);
+		}
+	})();
 }
 
 // Single-instance lock
@@ -860,6 +942,53 @@ if (!gotLock) {
 			// Ignore global shortcut conflict
 		}
 
+		ipcMain.handle('sync:boot-get-snapshot', () => ({...bootState}));
+		ipcMain.on('sync:boot-action', (_e, payload) => {
+			const action = payload && typeof payload.action === 'string' ? payload.action : '';
+			if (action === 'skip') {
+				closeSplashAndRevealMain();
+				return;
+			}
+			if (action === 'cancel') {
+				isQuitting = true;
+				clearSplashTimers();
+				app.quit();
+				return;
+			}
+			if (action === 'retry') {
+				scheduleBootTimeouts();
+				emitBootStage('connect-gateway', 'Retrying SYNC gateway…', {
+					state: 'running',
+					telemetry: true,
+					endpoint: APP_ORIGIN.replace(/^https?:\/\//, ''),
+				});
+				if (mainWindow && !mainWindow.isDestroyed()) {
+					void mainWindow.loadURL(activeStartUrl);
+				}
+				return;
+			}
+			if (action === 'safe-mode') {
+				scheduleBootTimeouts();
+				emitBootStage('load-cache', 'Safe mode: clearing HTTP cache (session kept)…', {
+					state: 'running',
+					telemetry: false,
+				});
+				const syncSession = session.fromPartition('persist:sync');
+				void syncSession
+					.clearCache()
+					.catch(() => {})
+					.finally(() => {
+						emitBootStage('connect-gateway', 'Reconnecting in safe mode…', {
+							state: 'running',
+							telemetry: true,
+							endpoint: APP_ORIGIN.replace(/^https?:\/\//, ''),
+						});
+						if (mainWindow && !mainWindow.isDestroyed()) {
+							void mainWindow.loadURL(activeStartUrl);
+						}
+					});
+			}
+		});
 		ipcMain.handle('sync:get-settings', () => ({...settings}));
 		ipcMain.handle('sync:get-display-info', () => getRealDisplayInfo());
 		ipcMain.handle('sync:step-zoom', (_e, delta) => applyZoom(clampZoom(settings.zoomFactor) + (Number(delta) || 0)));
@@ -891,6 +1020,9 @@ if (!gotLock) {
 				}
 				if (typeof patch.notificationsEnabled === 'boolean') settings.notificationsEnabled = patch.notificationsEnabled;
 				if (typeof patch.soundEnabled === 'boolean') settings.soundEnabled = patch.soundEnabled;
+				if (patch.bootMode === 'client-shell' || patch.bootMode === 'app-skeleton') {
+					settings.bootMode = patch.bootMode;
+				}
 				saveSettings();
 				buildTrayMenu();
 			}
@@ -943,10 +1075,7 @@ if (!gotLock) {
 	app.on('before-quit', () => {
 		isQuitting = true;
 		globalShortcut.unregisterAll();
-		if (splashSafetyTimer) {
-			clearTimeout(splashSafetyTimer);
-			splashSafetyTimer = null;
-		}
+		clearSplashTimers();
 		dismissIncomingCallWindow();
 	});
 
