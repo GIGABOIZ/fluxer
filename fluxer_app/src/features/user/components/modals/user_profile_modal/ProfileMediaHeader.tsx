@@ -83,7 +83,10 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 				: bannerUrl && bannerUrl !== failedBannerUrl
 					? bannerUrl
 					: null;
+		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
+		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
 		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
+		const avatarScale = getProfileModalScale(bannerWidth);
 		const cutoutCxPct = (
 			(getBannerCutoutCx(PROFILE_MODAL_BANNER_AVATAR_CUTOUT, direction) /
 				PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx) *
@@ -93,10 +96,12 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			(PROFILE_MODAL_BANNER_AVATAR_CUTOUT.cy / PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxHeightPx) *
 			100
 		).toFixed(4);
-		const cutoutRadiusPx = PROFILE_MODAL_BANNER_AVATAR_CUTOUT.r * (bannerWidth ? bannerWidth / PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx : PROFILE_MODAL_DEFAULT_SCALE);
+		const cutoutRadiusPx =
+			PROFILE_MODAL_BANNER_AVATAR_CUTOUT.r *
+			(bannerWidth && bannerWidth > 0
+				? bannerWidth / PROFILE_MODAL_BANNER_AVATAR_CUTOUT.viewBoxWidthPx
+				: PROFILE_MODAL_DEFAULT_SCALE);
 		const bannerMaskImage = `radial-gradient(circle ${cutoutRadiusPx.toFixed(2)}px at ${cutoutCxPct}% ${cutoutCyPct}%, transparent 0, transparent ${(cutoutRadiusPx - 0.5).toFixed(2)}px, #000 ${cutoutRadiusPx.toFixed(2)}px)`;
-		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
-		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
 		const setMeasuredBannerElement = useCallback((node: HTMLDivElement | null) => {
 			setBannerElement(node);
 			if (!node) return;
@@ -116,7 +121,6 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			resizeObserver.observe(bannerElement);
 			return () => resizeObserver.disconnect();
 		}, [bannerElement]);
-		const avatarScale = getProfileModalScale(bannerWidth);
 		const avatarSize = PROFILE_MODAL_GEOMETRY.avatarSizePx * avatarScale;
 		const avatarContainerStyle = useMemo<React.CSSProperties>(
 			() => ({

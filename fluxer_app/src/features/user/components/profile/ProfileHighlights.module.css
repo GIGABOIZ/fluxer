@@ -373,24 +373,28 @@
 :global(.theme-punk) .statTile,
 :global(.theme-punk) .distinctionCard,
 :global(.theme-punk) .paletteRow {
-	border: 2px solid #000000;
-	background: #ffffff;
-	color: #000000;
+	border: 1.5px solid rgba(17, 17, 19, 0.22);
+	background-color: #ffffff;
+	color: #141416;
 }
 
 :global(.theme-punk) .distinctionFounder {
-	background: #ffe600;
+	background-color: #fff6c2;
+	border-color: #141416;
 }
 
 :global(.theme-punk) .distinctionVerified {
-	background: #dff6ff;
+	background-color: #e4f8ff;
+	border-color: rgba(17, 17, 19, 0.28);
 }
 
 :global(.theme-punk) .distinctionPartner {
-	background: #ecffcc;
+	background-color: #eeffc9;
+	border-color: rgba(17, 17, 19, 0.28);
 }
 
 :global(.theme-punk) .actionChipPrimary {
-	background: #a8ff00;
-	color: #000000;
+	background-color: #b8ff00;
+	border-color: #141416;
+	color: #111113;
 }
