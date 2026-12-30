@@ -299,25 +299,45 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 			kind: 'banner',
 		});
 		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
-		const [loadedBannerUrl, setLoadedBannerUrl] = useState<string | null>(null);
+		const [bannerRetryCount, setBannerRetryCount] = useState(0);
 		useEffect(() => {
 			setFailedBannerUrl(null);
+			setBannerRetryCount(0);
 		}, [staticBannerUrl, hoverBannerUrl]);
-		const resolvedMobileBannerUrl =
+		const baseMobileBannerUrl =
 			bannerUrl && bannerUrl !== failedBannerUrl
 				? bannerUrl
 				: staticBannerUrl && staticBannerUrl !== failedBannerUrl
 					? staticBannerUrl
-					: null;
-		const isMobileBannerLoaded = Boolean(resolvedMobileBannerUrl && loadedBannerUrl === resolvedMobileBannerUrl);
-		const handleBannerImgRef = useCallback(
-			(node: HTMLImageElement | null) => {
-				if (node && resolvedMobileBannerUrl && node.complete && node.naturalWidth > 0) {
-					setLoadedBannerUrl(resolvedMobileBannerUrl);
-				}
-			},
-			[resolvedMobileBannerUrl],
-		);
+					: bannerUrl ?? staticBannerUrl ?? null;
+		const resolvedMobileBannerUrl = useMemo(() => {
+			if (!baseMobileBannerUrl) return null;
+			if (
+				bannerRetryCount === 0 ||
+				baseMobileBannerUrl.startsWith('data:') ||
+				baseMobileBannerUrl.startsWith('blob:')
+			) {
+				return baseMobileBannerUrl;
+			}
+			const sep = baseMobileBannerUrl.includes('?') ? '&' : '?';
+			return `${baseMobileBannerUrl}${sep}sync_retry=${bannerRetryCount}`;
+		}, [baseMobileBannerUrl, bannerRetryCount]);
+		const handleBannerImgError = useCallback(() => {
+			if (!baseMobileBannerUrl) return;
+			if (bannerUrl && baseMobileBannerUrl === bannerUrl && staticBannerUrl && staticBannerUrl !== bannerUrl) {
+				setFailedBannerUrl(bannerUrl);
+				return;
+			}
+			if (
+				bannerRetryCount < 2 &&
+				!baseMobileBannerUrl.startsWith('data:') &&
+				!baseMobileBannerUrl.startsWith('blob:')
+			) {
+				window.setTimeout(() => {
+					setBannerRetryCount((count) => (count < 2 ? count + 1 : count));
+				}, bannerRetryCount === 0 ? 350 : 1000);
+			}
+		}, [bannerRetryCount, bannerUrl, baseMobileBannerUrl, staticBannerUrl]);
 		const effectiveProfile = useMemo(() => {
 			if (showGlobalProfile) {
 				return profile?.userProfile ?? null;
@@ -531,24 +551,21 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 												data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.banner-image"
 											>
 												<img
-													ref={handleBannerImgRef}
 													key={resolvedMobileBannerUrl}
 													src={resolvedMobileBannerUrl}
 													alt=""
 													aria-hidden="true"
 													draggable={false}
 													loading="eager"
-													decoding="sync"
-													onLoad={() => setLoadedBannerUrl(resolvedMobileBannerUrl)}
-													onError={() => setFailedBannerUrl(resolvedMobileBannerUrl)}
+													decoding="async"
+													onError={handleBannerImgError}
 													style={{
 														width: '100%',
 														height: '100%',
 														objectFit: 'cover',
 														objectPosition: 'center',
 														display: 'block',
-														opacity: isMobileBannerLoaded ? 1 : 0,
-														transition: 'opacity 140ms ease-out',
+														opacity: 1,
 													}}
 												/>
 											</div>

@@ -572,6 +572,7 @@ const MyProfileTabComponent = observer(function MyProfileTabComponent({
 					updateData.operator_pass_badge_count_hidden = data.operator_pass_badge_count_hidden;
 				}
 				const newUser = await UserCommands.update(updateData);
+				Users.handleUserUpdate(newUser);
 				UserProfileCommands.clearCurrentUserProfiles();
 				void OwnProfileBadgesCommands.refresh();
 				const savedBio = newUser.bio || null;

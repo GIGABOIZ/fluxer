@@ -73,27 +73,40 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			kind: 'banner',
 		});
 		const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
-		const [loadedBannerUrl, setLoadedBannerUrl] = useState<string | null>(null);
+		const [bannerRetryCount, setBannerRetryCount] = useState(0);
 		useEffect(() => {
 			setFailedBannerUrl(null);
+			setBannerRetryCount(0);
 		}, [bannerUrl, hoverBannerUrl]);
-		const resolvedBannerImgUrl =
+		const baseBannerImgUrl =
 			activeBannerUrl && activeBannerUrl !== failedBannerUrl
 				? activeBannerUrl
 				: bannerUrl && bannerUrl !== failedBannerUrl
 					? bannerUrl
-					: null;
+					: activeBannerUrl ?? bannerUrl ?? null;
+		const resolvedBannerImgUrl = useMemo(() => {
+			if (!baseBannerImgUrl) return null;
+			if (bannerRetryCount === 0 || baseBannerImgUrl.startsWith('data:') || baseBannerImgUrl.startsWith('blob:')) {
+				return baseBannerImgUrl;
+			}
+			const sep = baseBannerImgUrl.includes('?') ? '&' : '?';
+			return `${baseBannerImgUrl}${sep}sync_retry=${bannerRetryCount}`;
+		}, [baseBannerImgUrl, bannerRetryCount]);
 		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
 		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
-		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
-		const handleBannerImgRef = useCallback(
-			(node: HTMLImageElement | null) => {
-				if (node && resolvedBannerImgUrl && node.complete && node.naturalWidth > 0) {
-					setLoadedBannerUrl(resolvedBannerImgUrl);
-				}
-			},
-			[resolvedBannerImgUrl],
-		);
+		const handleBannerImgError = useCallback(() => {
+			if (!baseBannerImgUrl) return;
+			if (activeBannerUrl && baseBannerImgUrl === activeBannerUrl && bannerUrl && bannerUrl !== activeBannerUrl) {
+				setFailedBannerUrl(activeBannerUrl);
+				return;
+			}
+			if (bannerRetryCount < 2 && !baseBannerImgUrl.startsWith('data:') && !baseBannerImgUrl.startsWith('blob:')) {
+				const retryForUrl = baseBannerImgUrl;
+				window.setTimeout(() => {
+					setBannerRetryCount((count) => (count < 2 && retryForUrl === baseBannerImgUrl ? count + 1 : count));
+				}, bannerRetryCount === 0 ? 350 : 1000);
+			}
+		}, [activeBannerUrl, bannerRetryCount, bannerUrl, baseBannerImgUrl]);
 		const avatarScale = getProfileModalScale(bannerWidth);
 		const cutoutCxPct = (
 			(getBannerCutoutCx(PROFILE_MODAL_BANNER_AVATAR_CUTOUT, direction) /
@@ -209,24 +222,21 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			>
 				{resolvedBannerImgUrl && (
 					<img
-						ref={handleBannerImgRef}
 						key={resolvedBannerImgUrl}
 						src={resolvedBannerImgUrl}
 						alt=""
 						aria-hidden="true"
 						draggable={false}
 						loading="eager"
-						decoding="sync"
-						onLoad={() => setLoadedBannerUrl(resolvedBannerImgUrl)}
-						onError={() => setFailedBannerUrl(resolvedBannerImgUrl)}
+						decoding="async"
+						onError={handleBannerImgError}
 						style={{
 							width: '100%',
 							height: '100%',
 							objectFit: 'cover',
 							objectPosition: 'center',
 							display: 'block',
-							opacity: isBannerLoaded ? 1 : 0,
-							transition: 'opacity 140ms ease-out',
+							opacity: 1,
 						}}
 					/>
 				)}

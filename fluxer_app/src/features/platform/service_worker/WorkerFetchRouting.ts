@@ -36,10 +36,11 @@ export function getWorkerFetchRoute(request: Request, workerOrigin: string): Wor
 		return 'ignore';
 	}
 	const path = url.pathname;
-	// Never intercept API, gateway, OAuth proxy, or upload/relay routes
+	// Never intercept API, media, gateway, OAuth proxy, or upload/relay routes
 	if (
 		path.startsWith('/api/') ||
 		path.startsWith('/v1/') ||
+		path.startsWith('/media/') ||
 		path.startsWith('/gateway') ||
 		path.startsWith('/__/auth/') ||
 		path.startsWith('/__/firebase/') ||
