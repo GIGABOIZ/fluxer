@@ -86,6 +86,14 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 		const [bannerElement, setBannerElement] = useState<HTMLDivElement | null>(null);
 		const [bannerWidth, setBannerWidth] = useState<number | null>(null);
 		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
+		const handleBannerImgRef = useCallback(
+			(node: HTMLImageElement | null) => {
+				if (node && resolvedBannerImgUrl && node.complete && node.naturalWidth > 0) {
+					setLoadedBannerUrl(resolvedBannerImgUrl);
+				}
+			},
+			[resolvedBannerImgUrl],
+		);
 		const avatarScale = getProfileModalScale(bannerWidth);
 		const cutoutCxPct = (
 			(getBannerCutoutCx(PROFILE_MODAL_BANNER_AVATAR_CUTOUT, direction) /
@@ -201,6 +209,7 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 			>
 				{resolvedBannerImgUrl && (
 					<img
+						ref={handleBannerImgRef}
 						key={resolvedBannerImgUrl}
 						src={resolvedBannerImgUrl}
 						alt=""

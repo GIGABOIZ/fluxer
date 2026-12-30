@@ -108,7 +108,7 @@ import {
 } from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 
 const logger = new Logger('UserProfileMobileSheet');
 export const UserProfileMobileSheet: React.FC = observer(function UserProfileMobileSheet() {
@@ -310,6 +310,14 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 					? staticBannerUrl
 					: null;
 		const isMobileBannerLoaded = Boolean(resolvedMobileBannerUrl && loadedBannerUrl === resolvedMobileBannerUrl);
+		const handleBannerImgRef = useCallback(
+			(node: HTMLImageElement | null) => {
+				if (node && resolvedMobileBannerUrl && node.complete && node.naturalWidth > 0) {
+					setLoadedBannerUrl(resolvedMobileBannerUrl);
+				}
+			},
+			[resolvedMobileBannerUrl],
+		);
 		const effectiveProfile = useMemo(() => {
 			if (showGlobalProfile) {
 				return profile?.userProfile ?? null;
@@ -523,6 +531,7 @@ const UserProfileMobileSheetContent: React.FC<UserProfileMobileSheetContentProps
 												data-flx="user.user-profile-mobile-sheet.user-profile-mobile-sheet-content.banner-image"
 											>
 												<img
+													ref={handleBannerImgRef}
 													key={resolvedMobileBannerUrl}
 													src={resolvedMobileBannerUrl}
 													alt=""

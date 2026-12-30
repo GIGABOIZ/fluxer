@@ -374,6 +374,10 @@ async function exportAnimatedImage(
 		outputHeight: Math.max(1, Math.floor(targetH)),
 	};
 	snapCropToImageBounds(crop, image);
+	const fallbackBytes =
+		bytes.byteLength <= maxBytes && (format === 'gif' || format === 'webp' || format === 'png')
+			? bytes.slice(0)
+			: null;
 	try {
 		const result = await cropAnimatedImage({bytes, format, crop, sizeLimitBytes: maxBytes}, {signal, onProgress});
 		const resultBlob = new Blob([new Uint8Array(result.bytes)], {type: result.mime});
@@ -388,9 +392,9 @@ async function exportAnimatedImage(
 		if (signal.aborted || error instanceof CropSizeLimitError) {
 			throw error;
 		}
-		if (bytes.byteLength <= maxBytes && (format === 'gif' || format === 'webp' || format === 'png')) {
+		if (fallbackBytes) {
 			const mime = format === 'gif' ? 'image/gif' : format === 'webp' ? 'image/webp' : 'image/png';
-			return new Blob([bytes], {type: mime});
+			return new Blob([fallbackBytes], {type: mime});
 		}
 		throw error;
 	}

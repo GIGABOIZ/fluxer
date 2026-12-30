@@ -14,7 +14,7 @@ import {
 import type {User} from '@app/features/user/models/User';
 import {useDirection} from '@base-ui/react/direction-provider';
 import {observer} from 'mobx-react-lite';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 
 interface ProfileCardBannerProps {
 	bannerUrl: string | null;
@@ -75,6 +75,14 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 					? bannerUrl
 					: null;
 		const isBannerLoaded = Boolean(resolvedBannerImgUrl && loadedBannerUrl === resolvedBannerImgUrl);
+		const handleBannerImgRef = useCallback(
+			(node: HTMLImageElement | null) => {
+				if (node && resolvedBannerImgUrl && node.complete && node.naturalWidth > 0) {
+					setLoadedBannerUrl(resolvedBannerImgUrl);
+				}
+			},
+			[resolvedBannerImgUrl],
+		);
 		const cutoutCx = getBannerCutoutCx(PROFILE_POPOUT_BANNER_AVATAR_CUTOUT, direction);
 		const cutoutCy = PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.cy;
 		const cutoutR = PROFILE_POPOUT_BANNER_AVATAR_CUTOUT.r;
@@ -115,6 +123,7 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 					>
 						{resolvedBannerImgUrl && (
 							<img
+								ref={handleBannerImgRef}
 								key={resolvedBannerImgUrl}
 								src={resolvedBannerImgUrl}
 								alt=""

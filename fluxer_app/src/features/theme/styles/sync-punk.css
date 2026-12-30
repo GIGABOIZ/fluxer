@@ -188,15 +188,19 @@ html.theme-punk [class*='GuildsLayout.module__guildDivider___'] {
 
 /* Keep UserArea bottom fade split cleanly between matte-ink rail and warm-stone sidebar */
 html.theme-punk [class*='GuildsLayout.module__userAreaWrapper___'] {
+	width: calc(var(--layout-guild-list-width) + var(--layout-sidebar-width));
+	box-sizing: border-box;
+	padding: 0 0.5rem 0.5rem;
 	background-color: transparent;
 	background-image:
-		linear-gradient(to top, var(--pk-ink) 68%, transparent),
-		linear-gradient(to top, var(--pk-stone) 68%, transparent);
+		linear-gradient(to top, var(--pk-ink) 74%, transparent),
+		linear-gradient(to top, var(--pk-stone) 74%, transparent);
 	background-size:
 		var(--layout-guild-list-width) 100%,
 		calc(100% - var(--layout-guild-list-width)) 100%;
 	background-position: left bottom, right bottom;
 	background-repeat: no-repeat;
+	border-inline-end: 1.5px solid rgba(17, 17, 19, 0.16);
 }
 
 /* CRITICAL: Never use `background:` shorthand on server icons — it resets
@@ -385,9 +389,20 @@ html.theme-punk [class*='UserArea.module__userAreaInnerWrapper___'] {
 	background-color: #141416;
 	background-image: none;
 	color: #f5f4ee;
-	border: 1.5px solid #141416;
-	border-radius: 0.65rem;
-	box-shadow: 3px 3px 0 var(--pk-lime);
+	border: 1.5px solid #2a2a30;
+	border-radius: 0.55rem;
+	box-shadow: inset 0 -2.5px 0 var(--pk-lime);
+}
+
+html.theme-punk [class*='UserArea.module__userAreaContainer___'] {
+	gap: 0.5rem;
+	padding-inline: 0.625rem 0.5rem;
+	align-items: center;
+}
+
+html.theme-punk [class*='UserArea.module__controlsContainer___'] {
+	gap: 0.125rem;
+	padding-inline-start: 0.25rem;
 }
 
 /* Keep decorated usernames bright inside the dark UserArea card */
@@ -518,8 +533,7 @@ html.theme-punk [class*='ContextMenu.module__contextMenu___'],
 html.theme-punk [class*='PopoverPopout.module__popout___'],
 html.theme-punk [class*='ExpressionPickerPopout.module__container___'],
 html.theme-punk [class*='InboxPopout.module__container___'],
-html.theme-punk [class*='QuickSwitcherModal.module__container___'],
-html.theme-punk [class*='Toast.module__toast___'] {
+html.theme-punk [class*='QuickSwitcherModal.module__container___'] {
 	background-color: var(--pk-card);
 	background-image: none;
 	backdrop-filter: none;
@@ -528,6 +542,17 @@ html.theme-punk [class*='Toast.module__toast___'] {
 	border-radius: 0.65rem;
 	box-shadow: var(--pk-shadow-card);
 	color: var(--pk-ink);
+}
+
+html.theme-punk [class*='Toast.module__toast___'] {
+	background-color: #dc2626;
+	background-image: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	border: 1.5px solid var(--pk-line-strong);
+	border-radius: 0.65rem;
+	box-shadow: var(--pk-shadow-card);
+	color: #ffffff;
 }
 
 html.theme-punk [class*='Modal.module__layout___'][class*='Modal.module__header___'],
@@ -672,5 +697,5 @@ html.theme-punk .syncMediaVideoPill {
 /* Tactile micro-press ONLY on primary buttons */
 html.theme-punk:not(.auth-page):not(.reduced-motion) [class*='Button.module__primary___']:not(:disabled):active {
 	transform: translate(1.5px, 1.5px);
-	box-shadow: 1px 1px 0 #141416;
+	box-shadow: 1px 1px 0 #2b2b38;
 }

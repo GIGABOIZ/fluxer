@@ -433,14 +433,23 @@ html.theme-liquid_glass [role='menu'],
 html.theme-liquid_glass [class*='ContextMenu.module__contextMenu___'],
 html.theme-liquid_glass [class*='PopoverPopout.module__popout___'],
 html.theme-liquid_glass [class*='InboxPopout.module__container___'],
-html.theme-liquid_glass [class*='QuickSwitcherModal.module__container___'],
-html.theme-liquid_glass [class*='Toast.module__toast___'] {
+html.theme-liquid_glass [class*='QuickSwitcherModal.module__container___'] {
 	background: var(--lg-glass-l4);
 	backdrop-filter: var(--lg-blur-overlay);
 	-webkit-backdrop-filter: var(--lg-blur-overlay);
 	border: 1px solid var(--lg-edge-rim);
 	border-radius: var(--lg-radius-xl);
 	box-shadow: var(--lg-specular), var(--lg-shadow-overlay);
+}
+
+html.theme-liquid_glass [class*='Toast.module__toast___'] {
+	background: rgba(220, 38, 38, 0.92);
+	backdrop-filter: var(--lg-blur-overlay);
+	-webkit-backdrop-filter: var(--lg-blur-overlay);
+	border: 1px solid rgba(255, 255, 255, 0.24);
+	border-radius: var(--lg-radius-xl);
+	box-shadow: var(--lg-shadow-overlay);
+	color: #ffffff;
 }
 
 html.theme-liquid_glass [class*='Modal.module__modalBackdrop___'] {

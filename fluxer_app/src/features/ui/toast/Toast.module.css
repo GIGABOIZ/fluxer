@@ -7,20 +7,22 @@
 	cursor: pointer;
 	align-items: center;
 	border-radius: 624.9375rem;
-	border: 0.0625rem solid var(--floating-surface-ring-color-strong);
-	background: linear-gradient(145deg, rgb(16 17 28 / 0.92), rgb(8 9 15 / 0.96));
+	border: 0.0625rem solid rgba(255, 255, 255, 0.22);
+	background: #dc2626;
+	color: #ffffff;
 	backdrop-filter: blur(18px) saturate(140%);
 	box-shadow:
-		0 1rem 2.5rem rgb(0 0 0 / 0.55),
-		inset 0 0.0625rem 0 rgb(255 255 255 / 0.08);
+		0 1rem 2.5rem rgb(0 0 0 / 0.45),
+		inset 0 0.0625rem 0 rgb(255 255 255 / 0.2);
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
 
 :global(.theme-light) .toast,
 :global(.theme-liquid_glass.liquid-glass-light) .toast {
-	background: var(--background-primary);
-	border-color: var(--background-modifier-accent);
+	background: #dc2626;
+	color: #ffffff;
+	border-color: rgba(127, 29, 29, 0.45);
 	backdrop-filter: none;
 	box-shadow: var(--shadow-lg);
 }
@@ -47,11 +49,11 @@
 }
 
 .iconSuccess {
-	color: var(--status-online);
+	color: #dcfce7;
 }
 
 .iconError {
-	color: var(--status-danger);
+	color: #ffffff;
 }
 
 .iconMobile {
@@ -69,7 +71,7 @@
 	min-width: 0;
 	flex: 1 1 auto;
 	font-weight: 600;
-	color: var(--text-primary);
+	color: #ffffff;
 	line-height: 1.375;
 	overflow-wrap: anywhere;
 	word-break: break-word;

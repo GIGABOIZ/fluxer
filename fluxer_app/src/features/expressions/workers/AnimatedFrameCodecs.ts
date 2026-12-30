@@ -19,7 +19,7 @@ import {
 	getImageDecoderConstructor,
 } from '@app/features/platform/utils/ImageDecoderInterop';
 import {Unzlib} from 'fflate';
-import {GIFEncoder, type GifPaletteColor} from 'gifenc';
+import {applyPalette, GIFEncoder, type GifPaletteColor, quantize} from 'gifenc';
 import {decompressFrame, type ParsedGif, parseGIF} from 'gifuct-js';
 import UPNG from 'upng-js';
 
@@ -608,35 +608,66 @@ export function openGifFrameSink(width: number, height: number, plays: number, c
 	return {
 		add(rgba, delayMs) {
 			if (rgba.length !== pixelCount * 4) return false;
+			let hasPartialAlpha = false;
+			let hasMoreThan255Colors = false;
 			for (let offset = 3; offset < rgba.length; offset += 4) {
 				const alpha = rgba[offset];
-				if (alpha !== 0 && alpha !== 255) return false;
+				if (alpha !== 0 && alpha !== 255) {
+					hasPartialAlpha = true;
+					break;
+				}
 			}
 			const full = needsFullFrame(rgba);
-			const index = new Uint8Array(pixelCount);
-			const palette: Array<GifPaletteColor> = [[0, 0, 0]];
-			const colors = new Map<number, number>();
-			for (let pixel = 0, offset = 0; pixel < pixelCount; pixel++, offset += 4) {
-				if (rgba[offset + 3] === 0) continue;
-				if (
-					!full &&
-					previous &&
-					previous[offset + 3] === 255 &&
-					previous[offset] === rgba[offset] &&
-					previous[offset + 1] === rgba[offset + 1] &&
-					previous[offset + 2] === rgba[offset + 2]
-				) {
-					continue;
+			let index = new Uint8Array(pixelCount);
+			let palette: Array<GifPaletteColor> = [[0, 0, 0]];
+			if (!hasPartialAlpha) {
+				const colors = new Map<number, number>();
+				for (let pixel = 0, offset = 0; pixel < pixelCount; pixel++, offset += 4) {
+					if (rgba[offset + 3] === 0) continue;
+					if (
+						!full &&
+						previous &&
+						previous[offset + 3] === 255 &&
+						previous[offset] === rgba[offset] &&
+						previous[offset + 1] === rgba[offset + 1] &&
+						previous[offset + 2] === rgba[offset + 2]
+					) {
+						continue;
+					}
+					const key = (rgba[offset] << 16) | (rgba[offset + 1] << 8) | rgba[offset + 2];
+					let colorIndex = colors.get(key);
+					if (colorIndex === undefined) {
+						if (palette.length > GIF_MAX_OPAQUE_COLORS) {
+							hasMoreThan255Colors = true;
+							break;
+						}
+						colorIndex = palette.length;
+						colors.set(key, colorIndex);
+						palette.push([rgba[offset], rgba[offset + 1], rgba[offset + 2]]);
+					}
+					index[pixel] = colorIndex;
 				}
-				const key = (rgba[offset] << 16) | (rgba[offset + 1] << 8) | rgba[offset + 2];
-				let colorIndex = colors.get(key);
-				if (colorIndex === undefined) {
-					if (palette.length > GIF_MAX_OPAQUE_COLORS) return false;
-					colorIndex = palette.length;
-					colors.set(key, colorIndex);
-					palette.push([rgba[offset], rgba[offset + 1], rgba[offset + 2]]);
+			}
+			if (hasPartialAlpha || hasMoreThan255Colors) {
+				// Quantize full-color or semi-transparent frames so real GIFs stay GIFs instead of falling back to unavailable encoders.
+				const quantizedPalette = quantize(rgba, GIF_MAX_OPAQUE_COLORS, {format: 'rgb444'});
+				const quantizedIndex = applyPalette(rgba, quantizedPalette, 'rgb444');
+				palette = [[0, 0, 0], ...quantizedPalette];
+				index = new Uint8Array(pixelCount);
+				for (let pixel = 0, offset = 0; pixel < pixelCount; pixel++, offset += 4) {
+					if (rgba[offset + 3] < 128) continue;
+					if (
+						!full &&
+						previous &&
+						previous[offset + 3] >= 128 &&
+						Math.abs(previous[offset] - rgba[offset]) <= 2 &&
+						Math.abs(previous[offset + 1] - rgba[offset + 1]) <= 2 &&
+						Math.abs(previous[offset + 2] - rgba[offset + 2]) <= 2
+					) {
+						continue;
+					}
+					index[pixel] = quantizedIndex[pixel] + 1;
 				}
-				index[pixel] = colorIndex;
 			}
 			if (pending) {
 				pending.dispose = full ? 2 : 1;
