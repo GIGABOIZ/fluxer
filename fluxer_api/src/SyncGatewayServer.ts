@@ -1345,7 +1345,8 @@ export async function handleSyncGatewayHttpRequest(
 		drainPending();
 
 		if (frames.length === 0 && waitMs > 0 && !request.signal.aborted) {
-			const REMOTE_POLL_INTERVAL_MS = 300;
+			const HOT_POLL_INTERVAL_MS = 300;
+			const IDLE_POLL_INTERVAL_MS = 1000;
 			const deadline = Date.now() + waitMs;
 			await new Promise<void>((resolve) => {
 				let done = false;
@@ -1374,7 +1375,8 @@ export async function handleSyncGatewayHttpRequest(
 						finish();
 						return;
 					}
-					const delay = Math.min(REMOTE_POLL_INTERVAL_MS, remaining);
+					const intervalMs = runtime.bus.isRealtimeHot() ? HOT_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS;
+					const delay = Math.min(intervalMs, remaining);
 					stepTimer = setTimeout(() => {
 						stepTimer = null;
 						if (done || request.signal.aborted || closed) {
@@ -1387,7 +1389,7 @@ export async function handleSyncGatewayHttpRequest(
 						}
 						syncing = true;
 						void runtime.bus
-							.syncFromRemote(false, true)
+							.syncFromRemote(false, false)
 							.catch(() => {})
 							.finally(() => {
 								syncing = false;

@@ -438,8 +438,14 @@ export class CatboxStorageService implements IStorageService {
 	 */
 	getInMemoryBuffer(keyOrPath: string): { buffer: Buffer; contentType: string; etag?: string } | null {
 		const clean = normalizeKey(keyOrPath);
+		const direct = this.ramCache.get(clean);
+		if (direct) {
+			this.ramCache.delete(clean);
+			this.ramCache.set(clean, direct);
+			return direct;
+		}
 		for (const [k, v] of this.ramCache.entries()) {
-			if (k === clean || clean.endsWith(`/${k}`) || k.endsWith(`/${clean}`) || k.endsWith(clean)) {
+			if (clean.endsWith(`/${k}`) || k.endsWith(`/${clean}`) || k.endsWith(clean)) {
 				// Promote to MRU tail
 				this.ramCache.delete(k);
 				this.ramCache.set(k, v);
@@ -498,20 +504,22 @@ export class CatboxStorageService implements IStorageService {
 		].filter((value, index, self) => Boolean(value) && self.indexOf(value) === index);
 
 		const lookups: Array<{ bucket: string; key: string }> = [];
+		const seenLookups = new Set<string>();
+		const pushLookup = (bucket: string, key: string) => {
+			if (this.isPrivateTarget(bucket, key)) return;
+			const id = `${bucket}:${key}`;
+			if (seenLookups.has(id)) return;
+			seenLookups.add(id);
+			lookups.push({ bucket, key });
+		};
 		for (const candidate of pathCandidates) {
 			if (this.isPrivateTarget('', candidate)) continue;
 			for (const bucket of bucketCandidates) {
-				if (!this.isPrivateTarget(bucket, candidate)) {
-					lookups.push({ bucket, key: candidate });
-				}
+				pushLookup(bucket, candidate);
 			}
 			const slashIdx = candidate.indexOf('/');
 			if (slashIdx > 0) {
-				const b = candidate.slice(0, slashIdx);
-				const k = candidate.slice(slashIdx + 1);
-				if (!this.isPrivateTarget(b, k)) {
-					lookups.push({ bucket: b, key: k });
-				}
+				pushLookup(candidate.slice(0, slashIdx), candidate.slice(slashIdx + 1));
 			}
 		}
 

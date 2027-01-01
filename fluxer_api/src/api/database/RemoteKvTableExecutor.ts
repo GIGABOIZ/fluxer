@@ -30,7 +30,7 @@ export interface RemoteTableTransport {
 	isFatalPreloadError?(error: unknown): boolean;
 }
 
-const READ_FRESHNESS_MS = 250;
+const READ_FRESHNESS_MS = 750;
 const MAX_CAS_RETRIES = 6;
 
 function sleep(ms: number): Promise<void> {

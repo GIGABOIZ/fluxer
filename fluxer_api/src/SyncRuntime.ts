@@ -395,18 +395,26 @@ function isPrivateObjectKey(key: string): boolean {
 				headers: {
 					Location: resolved.redirectUrl,
 					'Cache-Control': 'public, max-age=3600',
+					'CDN-Cache-Control': 'public, max-age=3600',
+					'Vercel-CDN-Cache-Control': 'public, max-age=3600',
 					'Access-Control-Allow-Origin': '*',
 					...(resolved.etag ? {ETag: resolved.etag} : {}),
 				},
 			});
 		}
 
+		const isBadgeAsset = rawPath.startsWith('badges/');
+		const cacheControl = isBadgeAsset
+			? 'public, max-age=300, must-revalidate'
+			: 'public, max-age=31536000, immutable';
+		const cdnCacheControl = isBadgeAsset
+			? 'public, max-age=300, stale-while-revalidate=3600'
+			: 'public, max-age=31536000, immutable';
 		const headers: Record<string, string> = {
 			'Content-Type': resolved.contentType,
-			'Cache-Control':
-				rawPath.startsWith('badges/')
-					? 'public, max-age=300, must-revalidate'
-					: 'public, max-age=31536000, immutable',
+			'Cache-Control': cacheControl,
+			'CDN-Cache-Control': cdnCacheControl,
+			'Vercel-CDN-Cache-Control': cdnCacheControl,
 			'Access-Control-Allow-Origin': '*',
 			...(resolved.etag ? {ETag: resolved.etag} : {}),
 		};
@@ -817,13 +825,48 @@ export class SyncRuntime {
 			}
 		}
 
-		if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+		const methodUpper = request.method.toUpperCase();
+		const isMediaRequest =
+			(methodUpper === 'GET' || methodUpper === 'HEAD') &&
+			(reqUrl.pathname.startsWith('/media/') || reqUrl.pathname.startsWith('/api/media/') || reqUrl.pathname.startsWith('/api/v1/media/'));
+
+		if (isMediaRequest && response.headers.get('Access-Control-Allow-Origin') === '*') {
+			// Remove Origin from Vary on public wildcard-CORS media so Vercel Edge caches once across all origins.
+			const headers = new Headers(response.headers);
+			const vary = headers.get('Vary');
+			if (vary) {
+				const filtered = vary
+					.split(',')
+					.map((v) => v.trim())
+					.filter((v) => v.length > 0 && v.toLowerCase() !== 'origin');
+				if (filtered.length > 0) {
+					headers.set('Vary', filtered.join(', '));
+				} else {
+					headers.delete('Vary');
+				}
+			}
+			response = new Response(response.body, {
+				status: response.status,
+				statusText: response.statusText,
+				headers,
+			});
+		}
+
+		const isReadOnlyEdgeRoute =
+			isMediaRequest ||
+			(methodUpper === 'GET' &&
+				(reqUrl.pathname === '/_health' ||
+					reqUrl.pathname === '/_metrics' ||
+					reqUrl.pathname.endsWith('/.well-known/fluxer') ||
+					reqUrl.pathname === '/api/v1/experiments'));
+
+		if (MUTATION_METHODS.has(methodUpper)) {
 			await this.flushPersistence();
-		} else {
+		} else if (!isReadOnlyEdgeRoute) {
 			waitUntilVercel(this.flushPersistence());
 		}
 
-		return withCorsHeaders(response, reqOrigin);
+		return isMediaRequest ? response : withCorsHeaders(response, reqOrigin);
 	}
 
 	async handleSyncAdminRequest(request: Request, reqUrl: URL): Promise<Response> {

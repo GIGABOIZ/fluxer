@@ -51,10 +51,10 @@ const GET_REALTIME_STATE_QUERY = SyncRealtimeState.select({
 });
 
 const REALTIME_ROW_ID = 'default';
-const DB_IDLE_POLL_INTERVAL_MS = 750;
-const DB_FAST_POLL_INTERVAL_MS = 65;
-const DB_IDLE_READ_FRESHNESS_MS = 400;
-const DB_ACTIVE_READ_FRESHNESS_MS = 120;
+const DB_IDLE_POLL_INTERVAL_MS = 1500;
+const DB_FAST_POLL_INTERVAL_MS = 250;
+const DB_IDLE_READ_FRESHNESS_MS = 900;
+const DB_ACTIVE_READ_FRESHNESS_MS = 200;
 
 function isBlobStoreSuspendedError(error: unknown): boolean {
 	if (error instanceof VercelBlobError) {
@@ -172,11 +172,11 @@ function isEventExpired(event: SyncRealtimeEvent, now: number): boolean {
 	return now - event.createdAt > ttl;
 }
 const PRESENCE_STALE_MS = 10 * 60_000;
-const REMOTE_POLL_INTERVAL_MS = 300;
-const FAST_POLL_INTERVAL_MS = 55;
-const ACTIVE_POLL_WINDOW_MS = 60_000;
-const ACTIVE_READ_FRESHNESS_MS = 35;
-const IDLE_READ_FRESHNESS_MS = 160;
+const REMOTE_POLL_INTERVAL_MS = 1500;
+const FAST_POLL_INTERVAL_MS = 300;
+const ACTIVE_POLL_WINDOW_MS = 15_000;
+const ACTIVE_READ_FRESHNESS_MS = 200;
+const IDLE_READ_FRESHNESS_MS = 900;
 const MAX_CAS_RETRIES = 12;
 const DEFAULT_STUN_URLS = [
 	'stun:stun.l.google.com:19302',
@@ -566,6 +566,7 @@ export class SyncRealtimeBus {
 
 	private seq = 0;
 	private remoteEtag: string | null = null;
+	private lastRawSnapshotJson: string | null = null;
 	private lastRemoteUpdatedAt = 0;
 	private blobSuspended = false;
 	private lastSyncedAt = 0;
@@ -643,7 +644,7 @@ export class SyncRealtimeBus {
 		return true;
 	}
 
-	private isRealtimeHot(): boolean {
+	isRealtimeHot(): boolean {
 		return (
 			this.voiceStates.size > 0 ||
 			this.calls.size > 0 ||
@@ -789,7 +790,12 @@ export class SyncRealtimeBus {
 					if (!force && row.updated_at <= this.lastRemoteUpdatedAt && row.seq <= this.seq) {
 						return;
 					}
+					if (!force && row.snapshot_json === this.lastRawSnapshotJson) {
+						this.lastRemoteUpdatedAt = Number(row.updated_at) || Date.now();
+						return;
+					}
 					this.lastRemoteUpdatedAt = Number(row.updated_at) || Date.now();
+					this.lastRawSnapshotJson = row.snapshot_json;
 					const parsed = JSON.parse(row.snapshot_json) as Partial<SyncRealtimeSnapshot>;
 					this.applyRemoteSnapshot(parsed);
 					return;
@@ -802,6 +808,10 @@ export class SyncRealtimeBus {
 						return;
 					}
 					this.remoteEtag = fb.etag || null;
+					if (!force && fb.rawJson === this.lastRawSnapshotJson) {
+						return;
+					}
+					this.lastRawSnapshotJson = fb.rawJson;
 					const parsed = JSON.parse(fb.rawJson) as Partial<SyncRealtimeSnapshot>;
 					this.applyRemoteSnapshot(parsed);
 					return;
@@ -816,7 +826,12 @@ export class SyncRealtimeBus {
 					return;
 				}
 				this.remoteEtag = res.etag || null;
-				const parsed = JSON.parse(res.buffer.toString('utf8')) as Partial<SyncRealtimeSnapshot>;
+				const rawText = res.buffer.toString('utf8');
+				if (!force && rawText === this.lastRawSnapshotJson) {
+					return;
+				}
+				this.lastRawSnapshotJson = rawText;
+				const parsed = JSON.parse(rawText) as Partial<SyncRealtimeSnapshot>;
 				this.applyRemoteSnapshot(parsed);
 			} catch (error) {
 				if (!this.handleBlobSuspension(error)) {
