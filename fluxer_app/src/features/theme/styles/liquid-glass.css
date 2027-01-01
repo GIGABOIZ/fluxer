@@ -21,6 +21,9 @@ html.theme-liquid_glass,
 	--lg-blur-surface: blur(20px) saturate(160%);
 	--lg-blur-chrome: blur(26px) saturate(175%);
 	--lg-blur-overlay: blur(32px) saturate(185%);
+	--lg-blur-backdrop: blur(18px) saturate(160%);
+	--lg-blur-backdrop-strong: blur(26px) saturate(175%);
+	--lg-blur-backdrop-subtle: blur(6px) saturate(135%);
 	--composer-box-radius: 1.5rem;
 
 	--status-online: #16a34a;
@@ -55,6 +58,9 @@ html.theme-liquid_glass.liquid-glass-light,
 	--lg-shadow-island: 0 8px 28px rgba(15, 18, 24, 0.075), 0 1px 3px rgba(15, 18, 24, 0.05);
 	--lg-shadow-pill: 0 10px 30px rgba(15, 18, 24, 0.1), 0 2px 6px rgba(15, 18, 24, 0.05);
 	--lg-shadow-overlay: 0 24px 64px rgba(15, 18, 24, 0.18), 0 6px 18px rgba(15, 18, 24, 0.08);
+	--lg-scrim: rgba(236, 239, 245, 0.34);
+	--lg-scrim-strong: rgba(226, 230, 238, 0.48);
+	--lg-scrim-subtle: rgba(240, 242, 246, 0.16);
 	--lg-home-bg: linear-gradient(145deg, rgba(32, 34, 40, 0.86), rgba(14, 15, 18, 0.94));
 	--lg-home-border: rgba(255, 255, 255, 0.32);
 
@@ -168,6 +174,9 @@ html.theme-liquid_glass:not(.liquid-glass-light),
 	--lg-shadow-island: 0 12px 34px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
 	--lg-shadow-pill: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.32);
 	--lg-shadow-overlay: 0 26px 70px rgba(0, 0, 0, 0.72), 0 6px 20px rgba(0, 0, 0, 0.45);
+	--lg-scrim: rgba(5, 6, 9, 0.46);
+	--lg-scrim-strong: rgba(5, 6, 9, 0.58);
+	--lg-scrim-subtle: rgba(0, 0, 0, 0.18);
 	--lg-home-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
 	--lg-home-border: rgba(255, 255, 255, 0.26);
 
@@ -426,10 +435,11 @@ html.theme-liquid_glass [class*='MessageActionBar.module__actionBarContainer___'
 	box-shadow: var(--lg-specular), var(--lg-shadow-pill);
 }
 
-/* Level 4: Deep Frosted Overlays (Modals, Menus, Popouts, Profiles, Toasts) */
+/* Level 4: Deep Frosted Overlays (Modals, Settings, Menus, Popouts, Profiles, Sheets, Toasts) */
 html.theme-liquid_glass dialog,
 html.theme-liquid_glass [role='dialog']:not([class*='layerFullscreen']):not([class*='focusLock']),
 html.theme-liquid_glass [role='menu'],
+html.theme-liquid_glass [class*='Modal.module__root___'],
 html.theme-liquid_glass [class*='ContextMenu.module__contextMenu___'],
 html.theme-liquid_glass [class*='PopoverPopout.module__popout___'],
 html.theme-liquid_glass [class*='InboxPopout.module__container___'],
@@ -442,6 +452,11 @@ html.theme-liquid_glass [class*='QuickSwitcherModal.module__container___'] {
 	box-shadow: var(--lg-specular), var(--lg-shadow-overlay);
 }
 
+html.theme-liquid_glass [class*='Modal.module__layout___'][class*='Modal.module__header___'],
+html.theme-liquid_glass [class*='Modal.module__layout___'][class*='Modal.module__footer___'] {
+	background: transparent;
+}
+
 html.theme-liquid_glass [class*='Toast.module__toast___'] {
 	background: rgba(220, 38, 38, 0.92);
 	backdrop-filter: var(--lg-blur-overlay);
@@ -452,10 +467,47 @@ html.theme-liquid_glass [class*='Toast.module__toast___'] {
 	color: #ffffff;
 }
 
-html.theme-liquid_glass [class*='Modal.module__modalBackdrop___'] {
-	background: rgba(0, 0, 0, 0.28);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
+/* Blurred Glass Backdrops whenever a modal, dialog, settings panel, switcher, or sheet opens */
+html.theme-liquid_glass [class*='Modal.module__backdropCentered___'] {
+	background: var(--lg-scrim);
+	backdrop-filter: var(--lg-blur-backdrop);
+	-webkit-backdrop-filter: var(--lg-blur-backdrop);
+}
+
+html.theme-liquid_glass [class*='Modal.module__modalBackdrop___'],
+html.theme-liquid_glass [class*='LoadableSettingsModals.module__backdrop___'],
+html.theme-liquid_glass [class*='AccountSwitcherOverlay.module__backdrop___'] {
+	background: var(--lg-scrim-strong);
+	opacity: 1;
+	backdrop-filter: var(--lg-blur-backdrop-strong);
+	-webkit-backdrop-filter: var(--lg-blur-backdrop-strong);
+}
+
+html.theme-liquid_glass [class*='ContextMenu.module__backdrop___'],
+html.theme-liquid_glass [class*='PopoverPopout.module__backdrop___'] {
+	background: var(--lg-scrim-subtle);
+	backdrop-filter: var(--lg-blur-backdrop-subtle);
+	-webkit-backdrop-filter: var(--lg-blur-backdrop-subtle);
+}
+
+html.theme-liquid_glass [class*='Sheet.module__backdrop___'] {
+	backdrop-filter: blur(calc(var(--sheet-open-progress, 0) * 14px)) saturate(150%);
+	-webkit-backdrop-filter: blur(calc(var(--sheet-open-progress, 0) * 14px)) saturate(150%);
+}
+
+html.theme-liquid_glass [class*='Sheet.module__container___'] {
+	background: var(--lg-glass-l4);
+	backdrop-filter: var(--lg-blur-overlay);
+	-webkit-backdrop-filter: var(--lg-blur-overlay);
+	border-top: 1px solid var(--lg-edge-rim);
+	box-shadow: var(--lg-specular), var(--lg-shadow-overlay);
+}
+
+html.theme-liquid_glass [class*='Sheet.module__root___'],
+html.theme-liquid_glass [class*='Sheet.module__handle___'],
+html.theme-liquid_glass [class*='Sheet.module__header___'],
+html.theme-liquid_glass [class*='Sheet.module__content___'] {
+	background: transparent;
 }
 
 html.theme-liquid_glass [class*='Button.module__button___'] {
@@ -482,10 +534,22 @@ html.theme-liquid_glass [class*='MessageReactions.module__reactionButton___'] {
 	border-radius: var(--lg-radius-pill);
 }
 
-/* Settings sidebar stays clean and unboxed */
-html.theme-liquid_glass [class*='SettingsModal.module__sidebar___'] {
+/* Settings sidebar & content stay translucent frosted glass over blurred backdrop */
+html.theme-liquid_glass [class*='SettingsModal.module__sidebar___'],
+html.theme-liquid_glass [class*='SettingsModalLayout.module__desktopSidebar___'] {
 	background: var(--lg-glass-l1);
 	border-inline-end: 1px solid var(--lg-edge-rim);
+}
+
+html.theme-liquid_glass [class*='SettingsModalLayout.module__desktopContent___'] {
+	background: var(--lg-glass-l2);
+}
+
+html.theme-liquid_glass [class*='SettingsModalLayout.module__desktopHeader___'] {
+	background: var(--lg-glass-l2);
+	backdrop-filter: var(--lg-blur-chrome);
+	-webkit-backdrop-filter: var(--lg-blur-chrome);
+	border-bottom: 1px solid var(--lg-edge-rim);
 }
 
 html.theme-liquid_glass [class*='ThemeSelector.module__themeCardSelected___'],
@@ -525,6 +589,13 @@ html.theme-liquid_glass [class*='settingsItem'] {
 	html.theme-liquid_glass [class*='UserArea.module__userAreaInnerWrapper___'] {
 		backdrop-filter: blur(10px) saturate(140%);
 		-webkit-backdrop-filter: blur(10px) saturate(140%);
+	}
+	html.theme-liquid_glass [class*='Modal.module__modalBackdrop___'],
+	html.theme-liquid_glass [class*='Modal.module__backdropCentered___'],
+	html.theme-liquid_glass [class*='LoadableSettingsModals.module__backdrop___'],
+	html.theme-liquid_glass [class*='AccountSwitcherOverlay.module__backdrop___'] {
+		backdrop-filter: blur(12px) saturate(145%);
+		-webkit-backdrop-filter: blur(12px) saturate(145%);
 	}
 }
 
