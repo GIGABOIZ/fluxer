@@ -316,7 +316,7 @@ export const UserMessage = observer(() => {
 		}
 		if (shouldHideContent) return null;
 		const rawContent = getDisplayedContent(message, i18n);
-		const synciaRich = isSynciaUserId(message.author.id) ? parseSynciaRichContent(rawContent) : null;
+		const synciaRich = message.author.id === FLUXERBOT_ID ? parseSynciaRichContent(rawContent) : null;
 		return (
 			<div
 				className={clsx(markupStyles.markup)}
