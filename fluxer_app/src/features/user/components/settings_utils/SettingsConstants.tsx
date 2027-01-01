@@ -277,6 +277,12 @@ const ALL_TABS_DESCRIPTORS: Array<SettingsTabDescriptor> = [
 		icon: SparkleIcon,
 	},
 	{
+		type: 'rewards_shop',
+		category: 'billing',
+		label: () => 'Rewards & Shop',
+		icon: GiftIcon,
+	},
+	{
 		type: 'chat_settings',
 		category: 'app_settings',
 		label: MESSAGES_AND_MEDIA_DESCRIPTOR,

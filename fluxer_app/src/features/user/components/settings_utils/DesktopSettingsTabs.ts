@@ -21,6 +21,7 @@ import OperatorPassTab from '@app/features/user/components/modals/tabs/OperatorP
 import PaymentsTab from '@app/features/user/components/modals/tabs/PaymentsTab';
 import PlutoniumTab from '@app/features/user/components/modals/tabs/PlutoniumTab';
 import PrivacySafetyTab from '@app/features/user/components/modals/tabs/PrivacySafetyTab';
+import {RewardsShopTab} from '@app/features/user/components/modals/tabs/RewardsShopTab';
 import SubscriptionsTab from '@app/features/user/components/modals/tabs/SubscriptionsTab';
 import VoiceVideoTab from '@app/features/user/components/modals/tabs/VoiceVideoTab';
 import type {UserSettingsTabType} from '@app/features/user/components/settings_utils/SettingsSectionRegistry';
@@ -33,6 +34,7 @@ const DESKTOP_TAB_COMPONENTS: Partial<Record<UserSettingsTabType, React.Componen
 	subscriptions: SubscriptionsTab,
 	operator_pass: OperatorPassTab,
 	gift_inventory: GiftInventoryTab,
+	rewards_shop: RewardsShopTab,
 	payments: PaymentsTab,
 	privacy_safety: PrivacySafetyTab,
 	authorized_apps: AccountSecurityTab,

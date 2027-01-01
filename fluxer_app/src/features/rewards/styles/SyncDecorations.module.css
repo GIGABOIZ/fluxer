@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* ===== Avatar Frames (static & animated) ===== */
+.frame {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 9999px;
+}
+
+.frame::after {
+	content: '';
+	position: absolute;
+	inset: -3px;
+	border-radius: 9999px;
+	pointer-events: none;
+}
+
+.frame-neon-ring::after {
+	border: 2.5px solid #b8ff00;
+	box-shadow: 0 0 0 1.5px rgba(0, 240, 255, 0.45);
+}
+
+.frame-amber-orbit::after {
+	border: 2.5px solid #ffe600;
+	box-shadow: 0 0 0 1.5px rgba(255, 149, 0, 0.45);
+}
+
+.frame-frost-border::after {
+	border: 2.5px solid #7dd3fc;
+	box-shadow: 0 0 10px rgba(224, 242, 254, 0.45);
+}
+
+.anim-cyber-pulse::after {
+	border: 2.5px solid #00f0ff;
+	animation: syncPulseRing 2.2s ease-in-out infinite;
+}
+
+.anim-sync-volt::after {
+	inset: -3px;
+	border: 2.5px solid transparent;
+	background: conic-gradient(#ffe600, #b8ff00, transparent 55%, #ffe600) border-box;
+	-webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	animation: syncSpinRing 3.2s linear infinite;
+}
+
+.anim-prism-sweep::after {
+	inset: -3px;
+	border: 2.5px solid transparent;
+	background: conic-gradient(#a855f7, #38bdf8, #34d399, #facc15, #f472b6, #a855f7) border-box;
+	-webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	animation: syncSpinRing 4s linear infinite;
+}
+
+.excl-uranium-halo::after {
+	inset: -4px;
+	border: 3px solid transparent;
+	background: conic-gradient(#b8ff00, #22c55e, #00f0ff, #b8ff00) border-box;
+	-webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	animation: syncSpinRing 2.6s linear infinite;
+}
+
+/* ===== Profile Effects (subtle, lightweight overlays) ===== */
+.fx-aurora-drift {
+	background-image:
+		radial-gradient(ellipse at 20% 0%, rgba(34, 211, 238, 0.24), transparent 55%),
+		radial-gradient(ellipse at 80% 10%, rgba(168, 85, 247, 0.22), transparent 55%);
+	animation: syncEffectFade 4.5s ease-in-out infinite alternate;
+}
+
+.fx-ember-sparks {
+	background-image:
+		radial-gradient(circle at 18% 72%, rgba(249, 115, 22, 0.32), transparent 18%),
+		radial-gradient(circle at 65% 28%, rgba(250, 204, 21, 0.26), transparent 22%),
+		radial-gradient(circle at 86% 68%, rgba(249, 115, 22, 0.22), transparent 16%);
+	animation: syncEffectFade 3.4s ease-in-out infinite alternate;
+}
+
+.fx-starlight-mist {
+	background-image:
+		radial-gradient(circle at 22% 24%, rgba(226, 232, 240, 0.65) 1px, transparent 2px),
+		radial-gradient(circle at 72% 18%, rgba(56, 189, 248, 0.6) 1.2px, transparent 2.5px),
+		radial-gradient(circle at 46% 64%, rgba(226, 232, 240, 0.5) 1px, transparent 2px),
+		radial-gradient(circle at 84% 58%, rgba(56, 189, 248, 0.55) 1px, transparent 2px);
+	animation: syncEffectFade 2.8s ease-in-out infinite alternate;
+}
+
+.excl-punk-grid-fx {
+	background-image:
+		radial-gradient(circle at 1px 1px, rgba(184, 255, 0, 0.38) 1px, transparent 0),
+		linear-gradient(135deg, rgba(184, 255, 0, 0.12), rgba(0, 240, 255, 0.1));
+	background-size: 16px 16px, 100% 100%;
+	animation: syncEffectFade 3.2s ease-in-out infinite alternate;
+}
+
+/* ===== Name Decorations ===== */
+.name-lime-glow {
+	background: linear-gradient(90deg, #b8ff00, #00f0ff);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	font-weight: 800;
+}
+
+.name-cyan-wave {
+	background: linear-gradient(90deg, #00f0ff, #818cf8, #00f0ff);
+	background-size: 200% auto;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	font-weight: 800;
+	animation: syncNameShift 3.5s linear infinite;
+}
+
+.name-solar-flare {
+	background: linear-gradient(90deg, #ffe600, #fb7185, #ffe600);
+	background-size: 200% auto;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	font-weight: 800;
+	animation: syncNameShift 3s linear infinite;
+}
+
+@keyframes syncSpinRing {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes syncPulseRing {
+	0%, 100% {
+		opacity: 0.72;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.04);
+	}
+}
+
+@keyframes syncEffectFade {
+	from {
+		opacity: 0.65;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes syncNameShift {
+	to {
+		background-position: 200% center;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.anim-cyber-pulse::after,
+	.anim-sync-volt::after,
+	.anim-prism-sweep::after,
+	.excl-uranium-halo::after,
+	.fx-aurora-drift,
+	.fx-ember-sparks,
+	.fx-starlight-mist,
+	.excl-punk-grid-fx,
+	.name-cyan-wave,
+	.name-solar-flare {
+		animation: none;
+	}
+}

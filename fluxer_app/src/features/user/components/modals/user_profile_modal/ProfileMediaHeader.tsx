@@ -2,6 +2,9 @@
 
 import {useAnimatedImageUrl} from '@app/features/app/hooks/useAnimatedImageUrl';
 import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
+import decStyles from '@app/features/rewards/styles/SyncDecorations.module.css';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
+import {clsx} from 'clsx';
 import {GifIndicator} from '@app/features/channel/components/embeds/media/GifIndicator';
 import {
 	getUserMenuAvatarUrl,
@@ -63,6 +66,9 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 	}) => {
 		const {i18n} = useLingui();
 		const direction = useDirection();
+		const equipped = useEquippedDecorations(user.id);
+		const effectClass = equipped?.effect ? decStyles[equipped.effect.css_key] : undefined;
+		const frameClass = equipped?.frame ? decStyles[equipped.frame.css_key] : undefined;
 		const {
 			hoverRef: bannerHoverRef,
 			imageUrl: activeBannerUrl,
@@ -273,6 +279,13 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 						data-flx="user.user-profile-modal.profile-media-header.button.image-key-down"
 					>
 						{bannerContent}
+						{effectClass && (
+							<div
+								aria-hidden="true"
+								className={effectClass}
+								style={{position: 'absolute', inset: 0, pointerEvents: 'none'}}
+							/>
+						)}
 						{showGifIndicator && <GifIndicator data-flx="user.user-profile-modal.profile-media-header.gif-indicator" />}
 					</div>
 				</FocusRing>
@@ -288,7 +301,11 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 						{/* biome-ignore lint/a11y/noStaticElementInteractions: the avatar frame only takes role="button"/tabIndex when an image menu exists, and the element stays mounted either way so the avatar is never refetched. */}
 						{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only alongside role="button". */}
 						<div
-							className={userProfileModalStyles.avatarContainer}
+							className={clsx(
+								userProfileModalStyles.avatarContainer,
+								frameClass && decStyles.frame,
+								frameClass,
+							)}
 							style={avatarContainerStyle}
 							onContextMenu={
 								hasAvatarMenu ? (event) => handleImageContextMenu(event, hasAvatarMenu, renderAvatarMenu) : undefined

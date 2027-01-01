@@ -74,7 +74,8 @@ export type AdminPermission =
 	| 'connections:view'
 	| 'audit:view'
 	| 'staff:manage'
-	| 'broadcast:send';
+	| 'broadcast:send'
+	| 'rewards:manage';
 
 export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>> = {
 	owner: [
@@ -96,6 +97,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>>
 		'audit:view',
 		'staff:manage',
 		'broadcast:send',
+		'rewards:manage',
 	],
 	admin: [
 		'dashboard:view',
@@ -114,6 +116,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>>
 		'reports:resolve',
 		'connections:view',
 		'audit:view',
+		'rewards:manage',
 	],
 	moderator: [
 		'dashboard:view',
@@ -2206,6 +2209,32 @@ export async function recordSynciaBroadcast(
 		});
 		return record;
 	});
+}
+
+export async function recordRewardsAuditEvent(
+	params: {
+		actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
+		action: string;
+		targetType: AdminAuditLogEntry['targetType'];
+		targetId: string;
+		reason: string;
+		metadata?: Record<string, string | number | boolean | null>;
+	},
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<AdminAuditLogEntry> {
+	return mutateTable('governance', adapter, (doc) =>
+		pushAudit(doc, {
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			action: params.action,
+			targetType: params.targetType,
+			targetId: params.targetId,
+			reason: params.reason,
+			metadata: params.metadata ?? {},
+			ipHash: params.actor.ipHash,
+		}),
+	);
 }
 
 export function resetPlatformTestState(): void {

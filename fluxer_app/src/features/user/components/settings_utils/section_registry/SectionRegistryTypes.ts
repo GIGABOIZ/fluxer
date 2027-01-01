@@ -25,6 +25,7 @@ export type UserSettingsTabType =
 	| 'appearance'
 	| 'themes'
 	| 'dynamic_island'
+	| 'rewards_shop'
 	| 'accessibility'
 	| 'chat_settings'
 	| 'voice_video'

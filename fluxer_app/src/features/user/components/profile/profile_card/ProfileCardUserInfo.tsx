@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {UserTag} from '@app/features/channel/components/ChannelUserTag';
+import decStyles from '@app/features/rewards/styles/SyncDecorations.module.css';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {useTextOverflow} from '@app/features/ui/hooks/useTextOverflow';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
@@ -60,6 +62,8 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbNameplateUser(user);
 		const isVerified = isSyncVerifiedUser(user);
+		const equipped = useEquippedDecorations(isWebhook ? null : user.id);
+		const nameDecClass = equipped?.name ? decStyles[equipped.name.css_key] : undefined;
 		const displayNameButton = (
 			<button
 				ref={displayNameRef}
@@ -73,6 +77,8 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 					<span className="syncFounderUsername">{displayName}</span>
 				) : isRgbDecorated ? (
 					<span className="syncRgbUsername">{displayName}</span>
+				) : nameDecClass ? (
+					<span className={nameDecClass}>{displayName}</span>
 				) : (
 					displayName
 				)}

@@ -18,6 +18,7 @@ import {
 import {handleSyncAccountFeaturesRequest} from './SyncAccountFeaturesRouter';
 import {handleSyncIntegrationsRequest} from './SyncIntegrationsRouter';
 import {handleSyncPlatformRequest} from './SyncPlatformRouter';
+import {handleSyncRewardsRequest} from './SyncRewardsRouter';
 import {
 	auditExternalAdminEvent,
 	isOwnerAccount,
@@ -702,6 +703,36 @@ export class SyncRuntime {
 				}),
 				reqOrigin,
 			);
+		}
+
+		if (
+			reqUrl.pathname.startsWith('/api/v1/sync/rewards/') ||
+			reqUrl.pathname.startsWith('/api/v1/sync/admin/v2/rewards')
+		) {
+			try {
+				const rewardsRes = await handleSyncRewardsRequest(request, reqUrl, this.app);
+				if (rewardsRes) {
+					if (MUTATION_METHODS.has(request.method.toUpperCase())) {
+						await this.flushPersistence();
+					}
+					return withCorsHeaders(rewardsRes, reqOrigin);
+				}
+			} catch (error) {
+				Logger.error({error, path: reqUrl.pathname}, '[SYNC Rewards] Request handler failed');
+				return withCorsHeaders(
+					new Response(
+						JSON.stringify({
+							code: 'SYNC_REWARDS_UNAVAILABLE',
+							message: 'SYNC Rewards service is temporarily unavailable. Please try again.',
+						}),
+						{
+							status: 503,
+							headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'},
+						},
+					),
+					reqOrigin,
+				);
+			}
 		}
 
 		if (

@@ -37,6 +37,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.gms.ads.MobileAds;
 
 /**
  * SYNC Android entry activity.
@@ -68,6 +69,11 @@ public class MainActivity extends BridgeActivity {
         configureWebViewPerformance();
         attachNativeSplashOverlay();
         handleIncomingIntent(getIntent());
+        try {
+            MobileAds.initialize(this, initializationStatus -> {});
+        } catch (Throwable ignored) {
+            // Keep app operational even if Google Play Services is unavailable on a device.
+        }
     }
 
     @Override

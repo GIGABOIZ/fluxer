@@ -19,9 +19,17 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions;
 import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Capacitor 7 bridge exposing SYNC Android native capabilities:
@@ -285,6 +293,96 @@ public class SyncNativePlugin extends Plugin {
 
         nm.notify(id.isEmpty() ? (int) (now & 0x7fffffff) : Math.abs(id.hashCode()), builder.build());
         call.resolve();
+    }
+
+    @PluginMethod
+    public void showRewardedAd(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing()) {
+            JSObject fail = new JSObject();
+            fail.put("completed", false);
+            fail.put("error", "Activity is not ready to display an advertisement.");
+            call.resolve(fail);
+            return;
+        }
+
+        final String sessionId = call.getString("sessionId", "");
+        final String userId = call.getString("userId", "");
+        final String defaultUnitId = "ca-app-pub-5963967211552941/4220703490";
+        String requestedUnit = call.getString("adUnitId", defaultUnitId);
+        final String adUnitId = (requestedUnit != null && !requestedUnit.trim().isEmpty())
+            ? requestedUnit.trim()
+            : defaultUnitId;
+
+        if (sessionId.isEmpty() || userId.isEmpty()) {
+            JSObject fail = new JSObject();
+            fail.put("completed", false);
+            fail.put("error", "Missing verified reward session information.");
+            call.resolve(fail);
+            return;
+        }
+
+        final AtomicBoolean resolved = new AtomicBoolean(false);
+        final AtomicBoolean earned = new AtomicBoolean(false);
+
+        activity.runOnUiThread(() -> {
+            AdRequest adRequest = new AdRequest.Builder().build();
+            RewardedAd.load(
+                activity,
+                adUnitId,
+                adRequest,
+                new RewardedAdLoadCallback() {
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError loadAdError) {
+                        if (resolved.compareAndSet(false, true)) {
+                            JSObject res = new JSObject();
+                            res.put("completed", false);
+                            res.put("error", "No advertisements are available right now. Please try again later.");
+                            call.resolve(res);
+                        }
+                    }
+
+                    @Override
+                    public void onAdLoaded(RewardedAd rewardedAd) {
+                        ServerSideVerificationOptions ssv = new ServerSideVerificationOptions.Builder()
+                            .setUserId(userId)
+                            .setCustomData(sessionId)
+                            .build();
+                        rewardedAd.setServerSideVerificationOptions(ssv);
+                        rewardedAd.setFullScreenContentCallback(new FullScreenContentCallback() {
+                            @Override
+                            public void onAdDismissedFullScreenContent() {
+                                if (resolved.compareAndSet(false, true)) {
+                                    JSObject res = new JSObject();
+                                    if (earned.get()) {
+                                        res.put("completed", true);
+                                    } else {
+                                        res.put("completed", false);
+                                        res.put("cancelled", true);
+                                    }
+                                    call.resolve(res);
+                                }
+                            }
+
+                            @Override
+                            public void onAdFailedToShowFullScreenContent(AdError adError) {
+                                if (resolved.compareAndSet(false, true)) {
+                                    JSObject res = new JSObject();
+                                    res.put("completed", false);
+                                    res.put("error", "Unable to show advertisement right now. Please try again.");
+                                    call.resolve(res);
+                                }
+                            }
+                        });
+
+                        rewardedAd.show(activity, rewardItem -> {
+                            // Never credit client-side: AdMob SSV callback credits Uranium on the backend.
+                            earned.set(true);
+                        });
+                    }
+                }
+            );
+        });
     }
 }
 

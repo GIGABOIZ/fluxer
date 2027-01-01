@@ -64,6 +64,9 @@ export const IconX = ({ size, ...p }: P) => (
 export const IconMegaphone = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="m3 11 18-5v12L3 13v-2z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg>
 );
+export const IconCoins = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="9" cy="9" r="6" /><path d="M18.09 10.37A6 6 0 1 1 10.34 18" /><path d="M9 6v6" /><path d="M7 9h4" /></svg>
+);
 export const SyncBoltMark = ({ size = 20 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />

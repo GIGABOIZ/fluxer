@@ -12,6 +12,7 @@ import {
 } from './api';
 import {
   IconAward,
+  IconCoins,
   IconFileText,
   IconGift,
   IconGlobe,
@@ -38,6 +39,7 @@ import { ConnectionsView } from './views/ConnectionsView';
 import { GiftsView } from './views/GiftsView';
 import { OverviewView } from './views/OverviewView';
 import { ReportsView } from './views/ReportsView';
+import { RewardsView } from './views/RewardsView';
 
 type TabKey =
   | 'overview'
@@ -47,6 +49,7 @@ type TabKey =
   | 'account_detail'
   | 'badges'
   | 'gifts'
+  | 'rewards'
   | 'broadcast'
   | 'reports'
   | 'connections'
@@ -61,6 +64,7 @@ const NAV_ITEMS: Array<{ id: TabKey; label: string; icon: typeof IconLayout; per
   { id: 'account_detail', label: 'Account Details', icon: IconUser, perm: 'accounts:view_full' },
   { id: 'badges', label: 'Badge Management', icon: IconAward, perm: 'badges:manage' },
   { id: 'gifts', label: 'Gifts & Entitlements', icon: IconGift, perm: 'gifts:grant' },
+  { id: 'rewards', label: 'Uranium & Rewards', icon: IconCoins, perm: 'rewards:manage' },
   { id: 'broadcast', label: 'Syncia Broadcast', icon: IconMegaphone, perm: 'broadcast:send' },
   { id: 'reports', label: 'Reports & Moderation', icon: IconShield, perm: 'reports:view' },
   { id: 'connections', label: 'Connections Status', icon: IconLink, perm: 'connections:view' },
@@ -302,6 +306,7 @@ export default function App() {
           )}
           {tab === 'badges' && <BadgesView session={session} initialUserId={badgeTargetUserId} />}
           {tab === 'gifts' && <GiftsView initialRecipient={giftTarget} session={session} />}
+          {tab === 'rewards' && <RewardsView />}
           {tab === 'broadcast' && <BroadcastView session={session} />}
           {tab === 'reports' && <ReportsView session={session} />}
           {tab === 'connections' && <ConnectionsView />}
