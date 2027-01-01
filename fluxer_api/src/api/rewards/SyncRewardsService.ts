@@ -603,7 +603,14 @@ export async function processVerifiedAdCallback(
 	adapter: RewardsStoreAdapter = firebaseRewardsAdapter,
 	adapters?: ReadonlyArray<RewardedAdProviderAdapter>,
 ): Promise<
-	| {ok: true; duplicate: boolean; session: AdRewardSession; wallet: UraniumWalletState; transaction: UraniumTransaction | null}
+	| {
+			ok: true;
+			duplicate: boolean;
+			verificationOnly?: boolean;
+			session: AdRewardSession | null;
+			wallet: UraniumWalletState | null;
+			transaction: UraniumTransaction | null;
+	  }
 	| {ok: false; status: number; code: string; message: string}
 > {
 	const provider = getAdProviderById(params.providerId, adapters);
@@ -638,6 +645,21 @@ export async function processVerifiedAdCallback(
 			status: 403,
 			code: sigCheck.reason ?? 'INVALID_SIGNATURE',
 			message: 'Reward callback signature verification failed.',
+		};
+	}
+
+	// Google AdMob Console "Verify URL" pings send a valid Google-signed GET request
+	// without custom_data/user_id (or with no active session). Acknowledge 200 OK without crediting anything.
+	const preSessionId = params.payload.sessionId.trim();
+	const preUserId = params.payload.userId.trim();
+	if (provider.id === 'google_admob_ssv' && (!preSessionId || !preUserId)) {
+		return {
+			ok: true,
+			duplicate: false,
+			verificationOnly: true,
+			session: null,
+			wallet: null,
+			transaction: null,
 		};
 	}
 

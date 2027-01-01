@@ -335,5 +335,39 @@ describe('SYNC Rewards, Uranium Wallet & Decoration Shop', () => {
 		);
 		expect(tamperedRes.valid).toBe(false);
 		expect(tamperedRes.reason).toBe('ADMOB_SIGNATURE_MISMATCH');
+
+		// AdMob Console "Verify URL" ping (valid Google signature, empty custom_data/user_id) returns 200 OK with 0 Uranium credited
+		const admobVerifyAdapter: RewardedAdProviderAdapter = {
+			id: 'google_admob_ssv',
+			displayName: 'Google AdMob Rewarded (Android SSV)',
+			supportedPlatforms: ['android_apk'],
+			isConfigured: () => true,
+			getClientLaunchConfig: () => ({}),
+			verifyCallback: (payload) =>
+				verifyAdMobSsvSignature(payload, async (keyId) => (keyId === '1' ? pemPub : null)),
+		};
+		const pingRes = await processVerifiedAdCallback(
+			{
+				providerId: 'google_admob_ssv',
+				payload: {
+					sessionId: '',
+					userId: '',
+					providerTransactionId: 'verify-ping-1',
+					timestamp: ts,
+					signature: sig,
+					keyId: '1',
+					signedMessage: signedMsg!,
+				},
+				ipHash: 'google-ip',
+			},
+			undefined,
+			[admobVerifyAdapter],
+		);
+		expect(pingRes.ok).toBe(true);
+		if (pingRes.ok) {
+			expect(pingRes.verificationOnly).toBe(true);
+			expect(pingRes.transaction).toBeNull();
+			expect(pingRes.wallet).toBeNull();
+		}
 	});
 });

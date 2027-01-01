@@ -156,7 +156,8 @@ export async function handleSyncRewardsRequest(
 			return json({
 				ok: true,
 				duplicate: res.duplicate,
-				balance: res.wallet.balance,
+				verification_only: res.verificationOnly === true,
+				balance: res.wallet?.balance ?? null,
 				transaction_id: res.transaction?.id ?? null,
 			});
 		}
@@ -190,7 +191,8 @@ export async function handleSyncRewardsRequest(
 		return json({
 			ok: true,
 			duplicate: res.duplicate,
-			balance: res.wallet.balance,
+			verification_only: res.verificationOnly === true,
+			balance: res.wallet?.balance ?? null,
 			transaction_id: res.transaction?.id ?? null,
 		});
 	}
