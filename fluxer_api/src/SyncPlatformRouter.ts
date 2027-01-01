@@ -3,10 +3,12 @@
 import {SYNC_BADGE_CATALOG} from '@app/SyncBadgeCatalog';
 import {
 	accessSyncReportCase,
+	checkPlatformRateLimit,
 	type CommunitySubmissionStatus,
 	dismissUserNotification,
 	editCommunitySubmissionByOwner,
 	fileSyncReport,
+	findSynciaBroadcastByIdempotencyKey,
 	getAccountModerationState,
 	getBadgeHistory,
 	getBadgeManagementCatalog,
@@ -23,9 +25,11 @@ import {
 	isOwnerOnlyBadgeId,
 	listCommunitySubmissionsAdmin,
 	listStaffRoles,
+	listSynciaBroadcasts,
 	listSyncReports,
 	markUserNotificationsRead,
 	recordAccountModeration,
+	recordSynciaBroadcast,
 	removeBadgeFromUser,
 	resetDynamicIslandPreferences,
 	resolveStaffRole,
@@ -39,6 +43,12 @@ import {
 	updateSyncReportCase,
 	withdrawCommunitySubmission,
 } from '@app/api/admin/SyncPlatformService';
+import {
+	isSynciaBroadcastEligible,
+	sendSynciaBroadcastDms,
+	SYNCIA_BROADCAST_MAX_LENGTH,
+} from '@app/api/admin/SynciaBroadcastService';
+import {systemDmsHidden} from '@app/api/user/services/SystemDmMessage';
 import {revokeAllAuthSessions} from '@app/api/auth/AuthSessionRevocation';
 import {getAccountLikesSummary, isValidSnowflakeId} from '@app/api/auth/SyncAccountLikesService';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
@@ -1083,6 +1093,117 @@ export async function handleSyncPlatformRequest(
 				linked_accounts_count: linkedCounts[p.id] ?? 0,
 			})),
 		});
+	}
+
+	// GET /broadcast/preview (Owner only — real eligible recipient count)
+	if (pathname === '/api/v1/sync/admin/v2/broadcast/preview' && method === 'GET') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const userRepo = getUserRepository();
+		const [userIds, dmsDisabled] = await Promise.all([collectTableIds('users', 'user_id'), systemDmsHidden()]);
+		const nowMs = Date.now();
+		let eligibleCount = 0;
+		let skippedCount = 0;
+		for (const uid of userIds) {
+			const u = await userRepo.findUnique(createUserID(BigInt(uid)));
+			if (u && isSynciaBroadcastEligible(u, nowMs)) {
+				eligibleCount += 1;
+			} else {
+				skippedCount += 1;
+			}
+		}
+		return json({
+			eligible_count: eligibleCount,
+			skipped_count: skippedCount,
+			direct_messages_disabled: dmsDisabled,
+			max_length: SYNCIA_BROADCAST_MAX_LENGTH,
+		});
+	}
+
+	// GET /broadcast/history (Owner only)
+	if (pathname === '/api/v1/sync/admin/v2/broadcast/history' && method === 'GET') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		return json({broadcasts: await listSynciaBroadcasts()});
+	}
+
+	// POST /broadcast (Owner only — sends real DM via Syncia SYSTEM_USER_ID)
+	if (pathname === '/api/v1/sync/admin/v2/broadcast' && method === 'POST') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		if (!checkPlatformRateLimit(`broadcast:${actor.userId}`, 5)) {
+			return json(
+				{code: 'RATE_LIMITED', message: 'Too many Syncia broadcasts sent recently. Wait a minute and try again.'},
+				429,
+			);
+		}
+		const body = await readJson(request);
+		const content = typeof body.content === 'string' ? body.content.trim() : '';
+		if (!content) {
+			return json({code: 'EMPTY_MESSAGE', message: 'Enter a message for Syncia to send.'}, 400);
+		}
+		if (content.length > SYNCIA_BROADCAST_MAX_LENGTH) {
+			return json(
+				{code: 'MESSAGE_TOO_LONG', message: `Message must be ${SYNCIA_BROADCAST_MAX_LENGTH} characters or fewer.`},
+				400,
+			);
+		}
+		const mode: 'all' | 'test' = body.mode === 'test' ? 'test' : 'all';
+		if (mode === 'all' && body.confirm_all !== true) {
+			return json(
+				{code: 'CONFIRMATION_REQUIRED', message: 'Explicit confirmation is required to DM every SYNC user.'},
+				400,
+			);
+		}
+		const idempotencyKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';
+		if (idempotencyKey) {
+			const existing = await findSynciaBroadcastByIdempotencyKey(idempotencyKey);
+			if (existing) {
+				return json({ok: true, broadcast: existing, duplicate: true});
+			}
+		}
+
+		const userRepo = getUserRepository();
+		const recipientIds: Array<ReturnType<typeof createUserID>> = [];
+		let skippedCount = 0;
+		if (mode === 'test') {
+			recipientIds.push(session.user.id);
+		} else {
+			const userIds = await collectTableIds('users', 'user_id');
+			const nowMs = Date.now();
+			for (const uid of userIds) {
+				const u = await userRepo.findUnique(createUserID(BigInt(uid)));
+				if (u && isSynciaBroadcastEligible(u, nowMs)) {
+					recipientIds.push(u.id);
+				} else {
+					skippedCount += 1;
+				}
+			}
+		}
+
+		const delivery = await sendSynciaBroadcastDms({content, recipientIds});
+		if (!delivery.ok) {
+			return json({code: delivery.code, message: delivery.message}, delivery.status);
+		}
+
+		const record = await recordSynciaBroadcast({
+			actor,
+			mode,
+			content,
+			idempotencyKey: idempotencyKey || null,
+			totalEligible: recipientIds.length,
+			sentCount: delivery.sentCount,
+			skippedCount,
+			failedCount: delivery.failedCount,
+		});
+		return json(
+			{
+				ok: true,
+				broadcast: record,
+				failed_user_ids: delivery.failedUserIds,
+			},
+			201,
+		);
 	}
 
 	// GET /audit

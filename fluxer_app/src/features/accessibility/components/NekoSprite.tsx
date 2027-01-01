@@ -3,7 +3,44 @@
 
 import styles from '@app/features/accessibility/components/NekoSprite.module.css';
 import Accessibility from '@app/features/accessibility/state/Accessibility';
-import nekoSpriteUrl from '@app/media/images/neko.png';
+import synciaMusicUrl from '@app/media/images/syncia/syncia-music.png';
+import synciaPingUrl from '@app/media/images/syncia/syncia-ping.png';
+import synciaSadUrl from '@app/media/images/syncia/syncia-sad.png';
+import synciaShockUrl from '@app/media/images/syncia/syncia-shock.png';
+import synciaSleepUrl from '@app/media/images/syncia/syncia-sleep.png';
+import synciaWaveUrl from '@app/media/images/syncia/syncia-wave.png';
+import synciaYayUrl from '@app/media/images/syncia/syncia-yay.png';
+
+const SYNCIA_POSE_URLS: Record<string, string> = {
+	idle: synciaWaveUrl,
+	alert: synciaPingUrl,
+	tired: synciaSleepUrl,
+	sleeping: synciaSleepUrl,
+	scratchSelf: synciaMusicUrl,
+	scratchWallN: synciaMusicUrl,
+	scratchWallS: synciaMusicUrl,
+	scratchWallE: synciaMusicUrl,
+	scratchWallW: synciaMusicUrl,
+	sulk: synciaSadUrl,
+	N: synciaYayUrl,
+	NE: synciaYayUrl,
+	E: synciaYayUrl,
+	SE: synciaYayUrl,
+	S: synciaYayUrl,
+	SW: synciaYayUrl,
+	W: synciaYayUrl,
+	NW: synciaYayUrl,
+	lookN: synciaShockUrl,
+	lookE: synciaShockUrl,
+	lookS: synciaShockUrl,
+	lookW: synciaShockUrl,
+	squishWallSmall: synciaShockUrl,
+	squishWallLarge: synciaShockUrl,
+	squishFloorSmall: synciaShockUrl,
+	squishFloorLarge: synciaShockUrl,
+	squishCeilingSmall: synciaShockUrl,
+	squishCeilingLarge: synciaShockUrl,
+};
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useEffect, useRef} from 'react';
@@ -119,8 +156,8 @@ const SPRITE_SETS: Record<string, ReadonlyArray<SpriteFrame>> = {
 	],
 };
 
-const NEKO_CELL = 32;
-const NEKO_HALF = 16;
+const NEKO_CELL = 56;
+const NEKO_HALF = 28;
 const NEKO_SPEED = 10;
 const FRAME_INTERVAL = 100;
 const IDLE_DISTANCE = 48;
@@ -251,10 +288,18 @@ const NekoEngine = observer((): React.ReactElement => {
 		let didBounce = false;
 		const animationQueue: Array<QueuedAnimation> = [];
 
-		const setSprite = (name: string, frame: number): void => {
-			const set = SPRITE_SETS[name] ?? SPRITE_SETS.idle;
-			const sprite = set[frame % set.length];
-			neko.style.backgroundPosition = `${sprite[0] * NEKO_CELL}px ${sprite[1] * NEKO_CELL}px`;
+		// Preload Syncia pose PNGs so pose transitions never flicker
+		for (const url of new Set(Object.values(SYNCIA_POSE_URLS))) {
+			const img = new Image();
+			img.src = url;
+		}
+		let currentSpriteUrl = '';
+		const setSprite = (name: string, _frame: number): void => {
+			const nextUrl = SYNCIA_POSE_URLS[name] ?? synciaWaveUrl;
+			if (nextUrl !== currentSpriteUrl) {
+				currentSpriteUrl = nextUrl;
+				neko.style.backgroundImage = `url(${nextUrl})`;
+			}
 		};
 
 		const setPosition = (): void => {
@@ -393,6 +438,7 @@ const NekoEngine = observer((): React.ReactElement => {
 			direction += diffX / distance > 0.5 ? 'W' : '';
 			direction += diffX / distance < -0.5 ? 'E' : '';
 			setSprite(direction, frameCount);
+			setMirrored(diffX > 0);
 			nekoPosX -= (diffX / distance) * NEKO_SPEED;
 			nekoPosY -= (diffY / distance) * NEKO_SPEED;
 			nekoPosX = clamp(nekoPosX, NEKO_HALF, window.innerWidth - NEKO_HALF);
@@ -656,9 +702,9 @@ const NekoEngine = observer((): React.ReactElement => {
 		<div
 			ref={nekoRef}
 			className={styles.neko}
-			style={{backgroundImage: `url(${nekoSpriteUrl})`}}
+			style={{backgroundImage: `url(${synciaWaveUrl})`}}
 			aria-hidden="true"
-			data-flx="accessibility.neko-sprite.neko"
+			data-flx="accessibility.neko-sprite.syncia"
 		/>
 	);
 });

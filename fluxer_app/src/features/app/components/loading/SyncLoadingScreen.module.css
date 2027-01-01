@@ -104,13 +104,21 @@
 }
 
 .mascotSprite {
-	width: 32px;
-	height: 32px;
-	background-repeat: no-repeat;
-	image-rendering: pixelated;
-	transform: scale(1.1);
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	padding: 2px;
 	transform-origin: center;
-	animation: syncNekoRun 0.36s steps(1) infinite;
+	animation: syncSynciaBob 1.4s ease-in-out infinite;
+}
+
+@keyframes syncSynciaBob {
+	0%, 100% {
+		transform: translateY(0) rotate(-2deg);
+	}
+	50% {
+		transform: translateY(-2px) rotate(2deg);
+	}
 }
 
 .stageText {

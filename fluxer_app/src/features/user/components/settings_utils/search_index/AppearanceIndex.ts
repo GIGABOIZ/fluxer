@@ -50,19 +50,19 @@ const CHOOSE_WHETHER_TOOLTIPS_SHOW_KEYBOARD_SHORTCUT_HINTS_DESCRIPTOR = msg({
 	comment: 'Settings search entry description. One-line summary of what the setting controls.',
 });
 const SHOW_OR_HIDE_NEKO_THAT_CHASES_THE_CURSOR_DESCRIPTOR = msg({
-	message: 'Neko cat that chases your cursor',
+	message: 'Syncia companion that follows your cursor',
 	comment: 'Settings search entry description. One-line summary of what the setting controls.',
 });
 const KEEP_NEKO_FROM_CHASING_THE_CURSOR_DESCRIPTOR = msg({
-	message: 'Stop Neko from chasing your cursor while keeping it draggable and interactive.',
+	message: 'Stop Syncia from following your cursor while keeping her draggable and interactive.',
 	comment: 'Settings search entry description. One-line summary of what the setting controls.',
 });
 const STILL_NEKO_DESCRIPTOR = msg({
-	message: 'Still Neko',
+	message: 'Still Syncia',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 const STATIC_NEKO_DESCRIPTOR = msg({
-	message: 'Static Neko',
+	message: 'Static Syncia',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 const FAVORITE_CHANNELS_DESCRIPTOR = msg({

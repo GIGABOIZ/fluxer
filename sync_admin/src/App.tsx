@@ -19,6 +19,7 @@ import {
   IconLayout,
   IconLink,
   IconLogOut,
+  IconMegaphone,
   IconMenu,
   IconSettings,
   IconShield,
@@ -31,6 +32,7 @@ import { AccountDetailView } from './views/AccountDetailView';
 import { AccountsView } from './views/AccountsView';
 import { AdminSettingsView, AuditLogsView } from './views/AuditAndSettingsView';
 import { BadgesView } from './views/BadgesView';
+import { BroadcastView } from './views/BroadcastView';
 import { CommunitiesView } from './views/CommunitiesView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { GiftsView } from './views/GiftsView';
@@ -45,6 +47,7 @@ type TabKey =
   | 'account_detail'
   | 'badges'
   | 'gifts'
+  | 'broadcast'
   | 'reports'
   | 'connections'
   | 'audit'
@@ -58,6 +61,7 @@ const NAV_ITEMS: Array<{ id: TabKey; label: string; icon: typeof IconLayout; per
   { id: 'account_detail', label: 'Account Details', icon: IconUser, perm: 'accounts:view_full' },
   { id: 'badges', label: 'Badge Management', icon: IconAward, perm: 'badges:manage' },
   { id: 'gifts', label: 'Gifts & Entitlements', icon: IconGift, perm: 'gifts:grant' },
+  { id: 'broadcast', label: 'Syncia Broadcast', icon: IconMegaphone, perm: 'broadcast:send' },
   { id: 'reports', label: 'Reports & Moderation', icon: IconShield, perm: 'reports:view' },
   { id: 'connections', label: 'Connections Status', icon: IconLink, perm: 'connections:view' },
   { id: 'audit', label: 'Audit Logs', icon: IconFileText, perm: 'audit:view' },
@@ -298,6 +302,7 @@ export default function App() {
           )}
           {tab === 'badges' && <BadgesView session={session} initialUserId={badgeTargetUserId} />}
           {tab === 'gifts' && <GiftsView initialRecipient={giftTarget} session={session} />}
+          {tab === 'broadcast' && <BroadcastView session={session} />}
           {tab === 'reports' && <ReportsView session={session} />}
           {tab === 'connections' && <ConnectionsView />}
           {tab === 'audit' && <AuditLogsView />}

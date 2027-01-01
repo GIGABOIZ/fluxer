@@ -32,8 +32,8 @@ export const KEYBOARD_HINTS_DESCRIPTOR = msg({
 	comment: 'Toggle label and settings search entry for controlling tooltip keyboard shortcut hints.',
 });
 export const SHOW_NEKO_DESCRIPTOR = msg({
-	message: 'Show Neko',
-	comment: 'Toggle label and settings search entry for showing the Neko sprite that chases the cursor.',
+	message: 'Show Syncia',
+	comment: 'Toggle label and settings search entry for showing the Syncia companion that follows the cursor.',
 });
 export const USE_FLUXER_SANS_ON_WINDOWS_DESCRIPTOR = msg({
 	message: 'Use SYNC Sans on Windows',
@@ -41,8 +41,8 @@ export const USE_FLUXER_SANS_ON_WINDOWS_DESCRIPTOR = msg({
 		'Toggle label and settings search entry for showing app text in the Fluxer Sans font instead of the Windows system font. Fluxer Sans is a font name and must not be translated.',
 });
 export const KEEP_NEKO_STILL_DESCRIPTOR = msg({
-	message: 'Keep Neko still',
-	comment: 'Toggle label and settings search entry for stopping the Neko sprite from chasing the cursor.',
+	message: 'Keep Syncia still',
+	comment: 'Toggle label and settings search entry for stopping the Syncia companion from following the cursor.',
 });
 export const ENABLE_FAVORITES_DESCRIPTOR = msg({
 	message: 'Enable favorites',
@@ -53,8 +53,8 @@ export const SHOW_HELP_CENTER_BUTTON_DESCRIPTOR = msg({
 	comment: 'Toggle label and settings search entry for showing the help center button in the sidebar.',
 });
 export const NEKO_DESCRIPTOR = msg({
-	message: 'Neko',
-	comment: 'Settings search synonym. Proper name of the optional cat sprite that chases the cursor.',
+	message: 'Syncia',
+	comment: 'Settings search synonym. Proper name of the optional Syncia companion that follows the cursor.',
 });
 export const CHAT_INPUT_DESCRIPTOR = msg({
 	message: 'chat input',

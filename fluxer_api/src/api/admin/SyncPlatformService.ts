@@ -73,7 +73,8 @@ export type AdminPermission =
 	| 'reports:resolve'
 	| 'connections:view'
 	| 'audit:view'
-	| 'staff:manage';
+	| 'staff:manage'
+	| 'broadcast:send';
 
 export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>> = {
 	owner: [
@@ -94,6 +95,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlyArray<AdminPermission>>
 		'connections:view',
 		'audit:view',
 		'staff:manage',
+		'broadcast:send',
 	],
 	admin: [
 		'dashboard:view',
@@ -200,7 +202,7 @@ export interface AdminAuditLogEntry {
 	actorUsername: string;
 	actorRole: StaffRole;
 	action: string;
-	targetType: 'user' | 'guild' | 'submission' | 'gift' | 'report' | 'staff' | 'session' | 'system';
+	targetType: 'user' | 'guild' | 'submission' | 'gift' | 'report' | 'staff' | 'session' | 'system' | 'broadcast';
 	targetId: string;
 	reason: string | null;
 	metadata: Record<string, string | number | boolean | null>;
@@ -290,6 +292,20 @@ interface CommunitySubmissionsDoc {
 	activeSubmissionByGuildId: Record<string, string>;
 }
 
+export interface SynciaBroadcastRecord {
+	broadcastId: string;
+	idempotencyKey: string | null;
+	mode: 'all' | 'test';
+	content: string;
+	actorUserId: string;
+	actorUsername: string;
+	totalEligible: number;
+	sentCount: number;
+	skippedCount: number;
+	failedCount: number;
+	createdAt: string;
+}
+
 interface AdminGovernanceDoc {
 	version: 1;
 	staffRoles: Record<string, StaffRoleAssignment>;
@@ -299,6 +315,7 @@ interface AdminGovernanceDoc {
 	restrictedUsers: Record<string, {reason: string; byUserId: string; byUsername: string; at: string}>;
 	gifts: Array<GiftRecord>;
 	badgeHistory: Array<BadgeActionRecord>;
+	broadcasts: Array<SynciaBroadcastRecord>;
 	notificationsByUser: Record<string, Array<UserNotificationItem>>;
 	reportsById: Record<string, SyncModerationReport>;
 }
@@ -315,6 +332,7 @@ const MAX_AUDIT_ENTRIES = 1500;
 const MAX_NOTIFICATIONS_PER_USER = 50;
 const MAX_GIFTS_STORED = 1000;
 const MAX_BADGE_HISTORY_STORED = 1000;
+const MAX_BROADCAST_HISTORY_STORED = 100;
 const RATE_WINDOW_MS = 60_000;
 const MAX_ADMIN_MUTATIONS_PER_MIN = 60;
 const MAX_SUBMISSIONS_PER_MIN = 10;
@@ -391,6 +409,7 @@ function emptyGovernanceDoc(): AdminGovernanceDoc {
 		restrictedUsers: {},
 		gifts: [],
 		badgeHistory: [],
+		broadcasts: [],
 		notificationsByUser: {},
 		reportsById: {},
 	};
@@ -427,6 +446,7 @@ function parseGovernanceDoc(rawJson: string | null): AdminGovernanceDoc {
 			restrictedUsers: p.restrictedUsers && typeof p.restrictedUsers === 'object' ? p.restrictedUsers : {},
 			gifts: Array.isArray(p.gifts) ? p.gifts.slice(-MAX_GIFTS_STORED) : [],
 			badgeHistory: Array.isArray(p.badgeHistory) ? p.badgeHistory.slice(0, MAX_BADGE_HISTORY_STORED) : [],
+			broadcasts: Array.isArray(p.broadcasts) ? p.broadcasts.slice(0, MAX_BROADCAST_HISTORY_STORED) : [],
 			notificationsByUser:
 				p.notificationsByUser && typeof p.notificationsByUser === 'object' ? p.notificationsByUser : {},
 			reportsById: p.reportsById && typeof p.reportsById === 'object' ? p.reportsById : {},
@@ -2116,6 +2136,75 @@ export async function resetDynamicIslandPreferences(
 	return mutateTable('user-prefs', adapter, (doc) => {
 		delete doc.dynamicIslandByUser[userId];
 		return defaultDynamicIslandPreferences();
+	});
+}
+
+export async function listSynciaBroadcasts(
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<Array<SynciaBroadcastRecord>> {
+	const {doc} = await adapter.read();
+	return [...doc.broadcasts];
+}
+
+export async function findSynciaBroadcastByIdempotencyKey(
+	idempotencyKey: string,
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<SynciaBroadcastRecord | null> {
+	const trimmed = idempotencyKey.trim();
+	if (!trimmed) return null;
+	const {doc} = await adapter.read();
+	return doc.broadcasts.find((b) => b.idempotencyKey === trimmed) ?? null;
+}
+
+export async function recordSynciaBroadcast(
+	params: {
+		actor: {userId: string; username: string; role: StaffRole; ipHash: string | null};
+		mode: 'all' | 'test';
+		content: string;
+		idempotencyKey?: string | null;
+		totalEligible: number;
+		sentCount: number;
+		skippedCount: number;
+		failedCount: number;
+	},
+	adapter: PlatformStoreAdapter<AdminGovernanceDoc> = firebaseGovernanceAdapter,
+): Promise<SynciaBroadcastRecord> {
+	return mutateTable('governance', adapter, (doc) => {
+		const record: SynciaBroadcastRecord = {
+			broadcastId: crypto.randomUUID(),
+			idempotencyKey: params.idempotencyKey?.trim() || null,
+			mode: params.mode,
+			content: params.content,
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			totalEligible: params.totalEligible,
+			sentCount: params.sentCount,
+			skippedCount: params.skippedCount,
+			failedCount: params.failedCount,
+			createdAt: new Date().toISOString(),
+		};
+		doc.broadcasts.unshift(record);
+		if (doc.broadcasts.length > MAX_BROADCAST_HISTORY_STORED) {
+			doc.broadcasts = doc.broadcasts.slice(0, MAX_BROADCAST_HISTORY_STORED);
+		}
+		pushAudit(doc, {
+			actorUserId: params.actor.userId,
+			actorUsername: params.actor.username,
+			actorRole: params.actor.role,
+			action: params.mode === 'test' ? 'syncia_broadcast_test' : 'syncia_broadcast_sent',
+			targetType: 'broadcast',
+			targetId: record.broadcastId,
+			reason: params.content.length > 140 ? `${params.content.slice(0, 140)}…` : params.content,
+			metadata: {
+				mode: params.mode,
+				total_eligible: params.totalEligible,
+				sent_count: params.sentCount,
+				skipped_count: params.skippedCount,
+				failed_count: params.failedCount,
+			},
+			ipHash: params.actor.ipHash,
+		});
+		return record;
 	});
 }
 

@@ -2,7 +2,7 @@
 
 import styles from '@app/features/app/components/loading/SyncLoadingScreen.module.css';
 import {pickRandomSyncFact, type SyncFact} from '@app/features/app/config/SyncFacts';
-import nekoSpriteUrl from '@app/media/images/neko.png';
+import synciaWaveUrl from '@app/media/images/syncia/syncia-wave.png';
 import syncLogoUrl from '@app/media/images/sync-logo.png';
 import {useCallback, useEffect, useState} from 'react';
 import ReactDOM from 'react-dom/client';
@@ -67,7 +67,13 @@ export function SyncLoadingScreen({
 
 				<div className={styles.mascotRow}>
 					<div className={styles.mascotBadge} aria-hidden="true">
-						<div className={styles.mascotSprite} style={{backgroundImage: `url(${nekoSpriteUrl})`}} />
+						<img
+							src={synciaWaveUrl}
+							alt=""
+							className={styles.mascotSprite}
+							draggable={false}
+							decoding="async"
+						/>
 					</div>
 					<div className={styles.stageText}>
 						<span className={styles.stageLabel}>{state.label}</span>
