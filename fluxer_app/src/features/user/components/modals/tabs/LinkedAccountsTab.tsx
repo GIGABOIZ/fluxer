@@ -43,7 +43,6 @@ import {
 	CheckIcon,
 	CopyIcon,
 	DownloadSimpleIcon,
-	InfoIcon,
 	MagnifyingGlassIcon,
 	PencilSimpleIcon,
 	TrashIcon,
@@ -99,7 +98,6 @@ const LinkedAccountsTab: React.FC = observer(() => {
 	const [searchQuery, setSearchQuery] = useState('');
 	const [category, setCategory] = useState<CategoryFilter>('all');
 	const [connectingProvider, setConnectingProvider] = useState<IntegrationProviderId | null>(null);
-	const [expandedSetupId, setExpandedSetupId] = useState<IntegrationProviderId | null>(null);
 	const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
 	// Domain verification flow state (inline SYNC DNS / .well-known panel)
@@ -196,20 +194,13 @@ const LinkedAccountsTab: React.FC = observer(() => {
 			setDomainError(null);
 			return;
 		}
-		if (entry.availability === 'unsupported_no_public_api') return;
-		if (entry.availability === 'awaiting_credentials') {
-			setExpandedSetupId((cur) => (cur === entry.id ? null : entry.id));
-			return;
-		}
+		if (entry.availability !== 'available') return;
 		setConnectingProvider(entry.id);
 		setNotice(null);
 		const res = await startIntegrationConnect(entry.id);
 		if (!res.ok) {
 			setConnectingProvider(null);
 			setNotice({kind: 'error', text: res.message});
-			if (res.missing_env?.length) {
-				setExpandedSetupId(entry.id);
-			}
 			return;
 		}
 		window.location.assign(res.data.auth_url);
@@ -650,9 +641,7 @@ const LinkedAccountsTab: React.FC = observer(() => {
 								{filteredProviders.map((entry) => {
 									const colors = INTEGRATION_BRAND_COLORS[entry.id];
 									const existing = connectedByProvider.get(entry.id);
-									const isUnsupported = entry.availability === 'unsupported_no_public_api';
-									const isAwaitingCreds = entry.availability === 'awaiting_credentials';
-									const isExpanded = expandedSetupId === entry.id;
+									const isComingSoon = entry.availability !== 'available';
 
 									return (
 										<article
@@ -681,63 +670,19 @@ const LinkedAccountsTab: React.FC = observer(() => {
 													>
 														{existing.status === 'expired' ? 'Expired' : 'Connected'}
 													</span>
-												) : isUnsupported ? (
-													<span className={clsx(styles.statusBadge, styles.statusUnsupported)}>No public API</span>
-												) : isAwaitingCreds ? (
-													<span className={clsx(styles.statusBadge, styles.statusSetup)}>
-														{entry.requires_approval ? 'Approval req.' : 'Setup needed'}
-													</span>
+												) : isComingSoon ? (
+													<span className={clsx(styles.statusBadge, styles.statusSetup)}>Coming soon</span>
 												) : (
 													<span className={clsx(styles.statusBadge, styles.statusReady)}>Ready</span>
 												)}
 											</div>
 
-											<p className={styles.providerDesc}>
-												{isUnsupported ? entry.unsupported_reason : entry.description}
-											</p>
-
-											{isExpanded && isAwaitingCreds && (
-												<div className={styles.setupDetails}>
-													<span>{entry.docs_note}</span>
-													{entry.missing_env.length > 0 && (
-														<>
-															<strong>Missing server credentials:</strong>
-															<div className={styles.monoBox}>{entry.missing_env.join(', ')}</div>
-														</>
-													)}
-													{entry.callback_url && (
-														<>
-															<div className={styles.recordLabelRow}>
-																<span>Callback URL</span>
-																<button
-																	type="button"
-																	className={styles.noticeClose}
-																	onClick={() => void handleCopy(`cb-${entry.id}`, entry.callback_url!)}
-																	aria-label={`Copy ${entry.name} callback URL`}
-																>
-																	{copiedKey === `cb-${entry.id}` ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
-																</button>
-															</div>
-															<div className={styles.monoBox}>{entry.callback_url}</div>
-														</>
-													)}
-												</div>
-											)}
+											<p className={styles.providerDesc}>{entry.description}</p>
 
 											<div className={styles.providerFooter}>
-												{isUnsupported ? (
+												{isComingSoon ? (
 													<button type="button" className={styles.connectBtn} disabled>
-														Unavailable
-													</button>
-												) : isAwaitingCreds ? (
-													<button
-														type="button"
-														className={styles.secondaryBtn}
-														style={{flex: 1}}
-														onClick={() => setExpandedSetupId((cur) => (cur === entry.id ? null : entry.id))}
-													>
-														<InfoIcon size={14} weight="bold" />
-														{isExpanded ? 'Hide setup info' : 'OAuth setup info'}
+														Coming soon
 													</button>
 												) : (
 													<button
