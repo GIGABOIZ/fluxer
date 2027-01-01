@@ -226,6 +226,12 @@ class SyncNotificationsStore {
 		this.activeUserId = userId;
 		void this.refreshNotifications();
 		void this.fetchPreferences();
+		if (SessionManager.token) {
+			void fetch('/api/v1/sync/welcome/check', {
+				method: 'POST',
+				headers: {Authorization: SessionManager.token},
+			}).catch(() => {});
+		}
 
 		if (typeof window !== 'undefined') {
 			if (this.pollTimer === null) {

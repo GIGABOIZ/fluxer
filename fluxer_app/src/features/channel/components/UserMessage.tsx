@@ -26,6 +26,10 @@ import {TRY_AGAIN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescri
 import {dropTrailingEmptyBlockquoteLines} from '@app/features/lexical/composer/blockquoteLines';
 import GuildMembers from '@app/features/member/state/GuildMembers';
 import * as MessageCommands from '@app/features/messaging/commands/MessageCommands';
+import {
+	parseSynciaRichContent,
+	SynciaRichAttachments,
+} from '@app/features/channel/components/syncia/SynciaRichContent';
 import {SafeMarkdown} from '@app/features/messaging/components/markdown';
 import {parse} from '@app/features/messaging/components/markdown/renderers';
 import {MarkdownContext} from '@app/features/messaging/components/markdown/renderers/RendererTypes';
@@ -311,6 +315,8 @@ export const UserMessage = observer(() => {
 			);
 		}
 		if (shouldHideContent) return null;
+		const rawContent = getDisplayedContent(message, i18n);
+		const synciaRich = isSynciaUserId(message.author.id) ? parseSynciaRichContent(rawContent) : null;
 		return (
 			<div
 				className={clsx(markupStyles.markup)}
@@ -319,11 +325,14 @@ export const UserMessage = observer(() => {
 				data-flx="channel.user-message.render-message-content.div"
 				{...messageContentCopyBlockProps(contentCopyText)}
 			>
-				<SafeMarkdown
-					content={getDisplayedContent(message, i18n)}
-					options={markdownOptions}
-					data-flx="channel.user-message.render-message-content.safe-markdown"
-				/>
+				{(!synciaRich || synciaRich.cleanText.length > 0) && (
+					<SafeMarkdown
+						content={synciaRich ? synciaRich.cleanText : rawContent}
+						options={markdownOptions}
+						data-flx="channel.user-message.render-message-content.safe-markdown"
+					/>
+				)}
+				{synciaRich && <SynciaRichAttachments parsed={synciaRich} />}
 				{(message.editedTimestamp || message.isEditing) &&
 					(message.isEditing ? (
 						<span className={styles.editedLabel} data-flx="channel.user-message.render-message-content.edited-label">

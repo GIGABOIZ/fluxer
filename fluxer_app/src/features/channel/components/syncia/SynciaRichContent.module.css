@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	margin-top: 0.45rem;
+	max-width: 440px;
+}
+
+.gifCard {
+	overflow: hidden;
+	border-radius: 0.7rem;
+	border: 1px solid var(--background-header-secondary);
+	background: var(--background-secondary);
+	max-width: 360px;
+}
+
+.gifImg {
+	display: block;
+	width: 100%;
+	max-height: 280px;
+	object-fit: cover;
+}
+
+.fileCard {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
+	padding: 0.55rem 0.8rem;
+	border-radius: 0.65rem;
+	border: 1px solid var(--background-header-secondary);
+	background: var(--background-secondary);
+	color: var(--text-primary);
+	text-decoration: none;
+	font-size: 0.82rem;
+	font-weight: 600;
+	width: fit-content;
+}
+
+.fileCard:hover {
+	border-color: #b8ff00;
+}
+
+.pollCard {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+	padding: 0.85rem 0.95rem;
+	border-radius: 0.8rem;
+	border: 1px solid var(--background-header-secondary);
+	background: var(--background-secondary);
+}
+
+.pollHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.pollBadge {
+	font-size: 0.65rem;
+	font-weight: 800;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: #b8ff00;
+}
+
+:global([data-theme-mode='light']) .pollBadge {
+	color: #3f6212;
+}
+
+.pollQuestion {
+	margin: 0;
+	font-size: 0.9rem;
+	font-weight: 800;
+	color: var(--text-primary);
+	line-height: 1.35;
+}
+
+.pollOption {
+	appearance: none;
+	position: relative;
+	overflow: hidden;
+	width: 100%;
+	border: 1px solid var(--background-header-secondary);
+	background: rgba(0, 0, 0, 0.22);
+	color: var(--text-primary);
+	border-radius: 0.55rem;
+	padding: 0.5rem 0.7rem;
+	cursor: pointer;
+	text-align: left;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	font-size: 0.82rem;
+	font-weight: 600;
+	transition: border-color 120ms ease;
+}
+
+.pollOption:hover:not(:disabled) {
+	border-color: #b8ff00;
+}
+
+.pollOptionSelected {
+	border-color: #b8ff00;
+}
+
+.pollOption:disabled {
+	cursor: default;
+}
+
+.pollFill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	background: rgba(184, 255, 0, 0.2);
+	transition: width 260ms ease;
+	pointer-events: none;
+}
+
+.pollOptionLabel {
+	position: relative;
+	z-index: 1;
+}
+
+.pollOptionStat {
+	position: relative;
+	z-index: 1;
+	font-size: 0.75rem;
+	font-weight: 800;
+	color: var(--text-primary-muted);
+	white-space: nowrap;
+}
+
+.pollFooter {
+	font-size: 0.72rem;
+	color: var(--text-primary-muted);
+}
+
+.pollError {
+	font-size: 0.74rem;
+	color: #ef4444;
+}

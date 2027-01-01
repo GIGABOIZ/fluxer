@@ -739,6 +739,8 @@ export class SyncRuntime {
 			reqUrl.pathname.startsWith('/api/v1/sync/communities') ||
 			reqUrl.pathname.startsWith('/api/v1/sync/notifications') ||
 			reqUrl.pathname.startsWith('/api/v1/sync/dynamic-island') ||
+			reqUrl.pathname.startsWith('/api/v1/sync/polls') ||
+			reqUrl.pathname === '/api/v1/sync/welcome/check' ||
 			reqUrl.pathname === '/api/v1/sync/reports' ||
 			reqUrl.pathname.startsWith('/api/v1/sync/admin/v2')
 		) {

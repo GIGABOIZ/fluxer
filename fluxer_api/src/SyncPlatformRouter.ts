@@ -45,9 +45,33 @@ import {
 } from '@app/api/admin/SyncPlatformService';
 import {
 	isSynciaBroadcastEligible,
+	recallSynciaMessages,
 	sendSynciaBroadcastDms,
 	SYNCIA_BROADCAST_MAX_LENGTH,
 } from '@app/api/admin/SynciaBroadcastService';
+import {
+	appendWelcomeDelivery,
+	applySynciaShortcuts,
+	cancelScheduledBroadcast,
+	claimPendingWelcomeBroadcastsForUser,
+	composeSynciaRichMessage,
+	createAutomationBroadcast,
+	createPollInputFromRaw,
+	findAutomationBroadcastByIdempotencyKey,
+	getAutomationBroadcast,
+	getDueScheduledBroadcasts,
+	getSynciaPollView,
+	isSafeMediaUrl,
+	listAllSynciaPolls,
+	listAutomationBroadcasts,
+	markBroadcastDeleted,
+	markBroadcastSent,
+	sanitizeAttachments,
+	setSynciaPollClosed,
+	SYNCIA_SHORTCUTS,
+	toggleWelcomeForBroadcast,
+	voteSynciaPoll,
+} from '@app/api/admin/SynciaAutomationService';
 import {systemDmsHidden} from '@app/api/user/services/SystemDmMessage';
 import {revokeAllAuthSessions} from '@app/api/auth/AuthSessionRevocation';
 import {getAccountLikesSummary, isValidSnowflakeId} from '@app/api/auth/SyncAccountLikesService';
@@ -458,6 +482,69 @@ export async function handleSyncPlatformRequest(
 		});
 		if (!res.ok) return json({message: res.message}, res.status);
 		return json({ok: true, report_id: res.report.reportId}, 201);
+	}
+
+	// ===== 3b. SYNCIA FIRST-LOGIN WELCOME REPLAY =====
+	if (pathname === '/api/v1/sync/welcome/check' && method === 'POST') {
+		const session = await resolveSession(app, request);
+		if (!session) return json({code: 'UNAUTHORIZED', message: 'Unauthorized'}, 401);
+		const userId = session.user.id.toString();
+		const createdIso = snowflakeToDate(BigInt(userId)).toISOString();
+		const pending = await claimPendingWelcomeBroadcastsForUser({userId, userCreatedAtIso: createdIso});
+		if (pending.length === 0) return json({ok: true, delivered: 0});
+		const [userIds, guildIds] = await Promise.all([
+			collectTableIds('users', 'user_id'),
+			collectTableIds('guilds', 'guild_id'),
+		]);
+		let delivered = 0;
+		for (const item of pending) {
+			const renderedText = applySynciaShortcuts(item.content, {
+				username: session.user.username,
+				displayName: session.user.globalName,
+				userId,
+				userCount: userIds.length,
+				serverCount: guildIds.length,
+			});
+			const fullContent = composeSynciaRichMessage({
+				renderedText,
+				gifUrl: item.gifUrl,
+				attachments: item.attachments,
+				pollId: item.pollId,
+			});
+			if (!fullContent) continue;
+			const res = await sendSynciaBroadcastDms({
+				content: fullContent,
+				recipientIds: [session.user.id],
+			});
+			if (res.ok && res.deliveries[0]) {
+				await appendWelcomeDelivery(item.broadcastId, res.deliveries[0]);
+				delivered += 1;
+			}
+		}
+		return json({ok: true, delivered});
+	}
+
+	// ===== 3c. SYNCIA INTERACTIVE POLLS =====
+	const pollMatch = /^\/api\/v1\/sync\/polls\/([a-zA-Z0-9_-]{4,40})(\/vote)?$/.exec(pathname);
+	if (pollMatch) {
+		const pollId = pollMatch[1]!;
+		const isVote = Boolean(pollMatch[2]);
+		const session = await resolveSession(app, request);
+		if (!session) return json({code: 'UNAUTHORIZED', message: 'Sign in to vote in Syncia polls.'}, 401);
+		const viewerId = session.user.id.toString();
+		if (!isVote && method === 'GET') {
+			const poll = await getSynciaPollView(pollId, viewerId);
+			if (!poll) return json({code: 'UNKNOWN_POLL', message: 'Poll not found.'}, 404);
+			return json({poll});
+		}
+		if (isVote && method === 'POST') {
+			const body = await readJson(request);
+			const rawIds = Array.isArray(body.option_ids) ? body.option_ids : [];
+			const optionIds = rawIds.filter((v): v is string => typeof v === 'string');
+			const res = await voteSynciaPoll({pollId, userId: viewerId, optionIds});
+			if (!res.ok) return json({code: res.code, message: res.message}, res.status);
+			return json({ok: true, poll: res.poll});
+		}
 	}
 
 	// ===== 4. SEPARATE ADMIN PORTAL API (/api/v1/sync/admin/v2/*) =====
@@ -1095,43 +1182,253 @@ export async function handleSyncPlatformRequest(
 		});
 	}
 
-	// GET /broadcast/preview (Owner only — real eligible recipient count)
+	const dispatchDueSchedules = async () => {
+		const due = await getDueScheduledBroadcasts();
+		if (due.length === 0) return 0;
+		const [userIds, guildIds] = await Promise.all([
+			collectTableIds('users', 'user_id'),
+			collectTableIds('guilds', 'guild_id'),
+		]);
+		const userRepo = getUserRepository();
+		const nowMs = Date.now();
+		const eligibleIds: Array<ReturnType<typeof createUserID>> = [];
+		let skippedCount = 0;
+		for (const uid of userIds) {
+			const u = await userRepo.findUnique(createUserID(BigInt(uid)));
+			if (u && isSynciaBroadcastEligible(u, nowMs)) eligibleIds.push(u.id);
+			else skippedCount += 1;
+		}
+		let executed = 0;
+		for (const sched of due) {
+			const delivery = await sendSynciaBroadcastDms({
+				recipientIds: eligibleIds,
+				renderForRecipient: (recipient) =>
+					composeSynciaRichMessage({
+						renderedText: applySynciaShortcuts(sched.content, {
+							username: recipient.username,
+							displayName: recipient.globalName,
+							userId: recipient.id.toString(),
+							userCount: userIds.length,
+							serverCount: guildIds.length,
+						}),
+						gifUrl: sched.gifUrl,
+						attachments: sched.attachments,
+						pollId: sched.pollId,
+					}),
+			});
+			if (delivery.ok) {
+				await markBroadcastSent(sched.broadcastId, {
+					totalEligible: eligibleIds.length,
+					sentCount: delivery.sentCount,
+					skippedCount,
+					failedCount: delivery.failedCount,
+					deliveries: delivery.deliveries,
+				});
+				executed += 1;
+			}
+		}
+		return executed;
+	};
+
+	// GET /broadcast/preview (Owner only — real eligible recipient count + shortcuts)
 	if (pathname === '/api/v1/sync/admin/v2/broadcast/preview' && method === 'GET') {
 		const denied = requirePerm('broadcast:send');
 		if (denied) return denied;
 		const userRepo = getUserRepository();
-		const [userIds, dmsDisabled] = await Promise.all([collectTableIds('users', 'user_id'), systemDmsHidden()]);
+		const [userIds, guildIds, dmsDisabled] = await Promise.all([
+			collectTableIds('users', 'user_id'),
+			collectTableIds('guilds', 'guild_id'),
+			systemDmsHidden(),
+		]);
 		const nowMs = Date.now();
 		let eligibleCount = 0;
 		let skippedCount = 0;
 		for (const uid of userIds) {
 			const u = await userRepo.findUnique(createUserID(BigInt(uid)));
-			if (u && isSynciaBroadcastEligible(u, nowMs)) {
-				eligibleCount += 1;
-			} else {
-				skippedCount += 1;
-			}
+			if (u && isSynciaBroadcastEligible(u, nowMs)) eligibleCount += 1;
+			else skippedCount += 1;
 		}
 		return json({
 			eligible_count: eligibleCount,
 			skipped_count: skippedCount,
+			total_users: userIds.length,
+			total_servers: guildIds.length,
 			direct_messages_disabled: dmsDisabled,
 			max_length: SYNCIA_BROADCAST_MAX_LENGTH,
+			shortcuts: SYNCIA_SHORTCUTS,
 		});
 	}
 
-	// GET /broadcast/history (Owner only)
+	// GET /broadcast/history (Owner only — also runs any due scheduled messages)
 	if (pathname === '/api/v1/sync/admin/v2/broadcast/history' && method === 'GET') {
 		const denied = requirePerm('broadcast:send');
 		if (denied) return denied;
-		return json({broadcasts: await listSynciaBroadcasts()});
+		await dispatchDueSchedules().catch(() => 0);
+		const [autoList, legacyList, polls] = await Promise.all([
+			listAutomationBroadcasts(),
+			listSynciaBroadcasts(),
+			listAllSynciaPolls(),
+		]);
+		const pollMap = new Map(polls.map((p) => [p.poll_id, p]));
+		const merged = autoList.map((b) => ({
+			...b,
+			poll: b.pollId ? (pollMap.get(b.pollId) ?? null) : null,
+			can_recall: b.deliveries.length > 0,
+		}));
+		// Keep legacy pre-automation entries visible cleanly
+		for (const leg of legacyList) {
+			if (merged.some((m) => m.broadcastId === leg.broadcastId)) continue;
+			merged.push({
+				broadcastId: leg.broadcastId,
+				idempotencyKey: leg.idempotencyKey,
+				status: 'sent',
+				mode: leg.mode,
+				content: leg.content,
+				gifUrl: null,
+				attachments: [],
+				pollId: null,
+				actorUserId: leg.actorUserId,
+				actorUsername: leg.actorUsername,
+				scheduledAt: null,
+				sendToNewUsers: false,
+				welcomeActivatedAt: null,
+				totalEligible: leg.totalEligible,
+				sentCount: leg.sentCount,
+				skippedCount: leg.skippedCount,
+				failedCount: leg.failedCount,
+				deliveries: [],
+				deletedAt: null,
+				createdAt: leg.createdAt,
+				sentAt: leg.createdAt,
+				poll: null,
+				can_recall: false,
+			});
+		}
+		merged.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+		return json({broadcasts: merged, polls});
 	}
 
-	// POST /broadcast (Owner only — sends real DM via Syncia SYSTEM_USER_ID)
+	// GET /broadcast/polls (Owner only — live poll graphs)
+	if (pathname === '/api/v1/sync/admin/v2/broadcast/polls' && method === 'GET') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		return json({polls: await listAllSynciaPolls()});
+	}
+
+	// POST /broadcast/polls/:pollId/close (Owner only)
+	const pollCloseMatch = /^\/api\/v1\/sync\/admin\/v2\/broadcast\/polls\/([^/]+)\/close$/.exec(pathname);
+	if (pollCloseMatch && method === 'POST') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const pollId = decodeURIComponent(pollCloseMatch[1] ?? '');
+		const body = await readJson(request);
+		const res = await setSynciaPollClosed(pollId, body.closed !== false);
+		if (!res.ok) return json({message: res.message}, res.status);
+		return json({ok: true, poll: res.poll});
+	}
+
+	// POST /broadcast/process-scheduled (Owner only)
+	if (pathname === '/api/v1/sync/admin/v2/broadcast/process-scheduled' && method === 'POST') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const executed = await dispatchDueSchedules();
+		return json({ok: true, executed});
+	}
+
+	// PATCH /broadcast/:broadcastId/welcome (Owner only — toggle sending past message to new users)
+	const bWelcomeMatch = /^\/api\/v1\/sync\/admin\/v2\/broadcast\/([^/]+)\/welcome$/.exec(pathname);
+	if (bWelcomeMatch && method === 'PATCH') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const broadcastId = decodeURIComponent(bWelcomeMatch[1] ?? '');
+		const body = await readJson(request);
+		const updated = await toggleWelcomeForBroadcast(broadcastId, body.enabled === true);
+		if (!updated) return json({message: 'Broadcast not found or cannot be toggled.'}, 404);
+		return json({ok: true, broadcast: updated});
+	}
+
+	// POST /broadcast/:broadcastId/send-now (Owner only — execute scheduled broadcast immediately)
+	const bSendNowMatch = /^\/api\/v1\/sync\/admin\/v2\/broadcast\/([^/]+)\/send-now$/.exec(pathname);
+	if (bSendNowMatch && method === 'POST') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const broadcastId = decodeURIComponent(bSendNowMatch[1] ?? '');
+		const sched = await getAutomationBroadcast(broadcastId);
+		if (!sched || sched.status !== 'scheduled') {
+			return json({message: 'Scheduled broadcast not found.'}, 404);
+		}
+		const [userIds, guildIds] = await Promise.all([
+			collectTableIds('users', 'user_id'),
+			collectTableIds('guilds', 'guild_id'),
+		]);
+		const userRepo = getUserRepository();
+		const nowMs = Date.now();
+		const eligibleIds: Array<ReturnType<typeof createUserID>> = [];
+		let skippedCount = 0;
+		for (const uid of userIds) {
+			const u = await userRepo.findUnique(createUserID(BigInt(uid)));
+			if (u && isSynciaBroadcastEligible(u, nowMs)) eligibleIds.push(u.id);
+			else skippedCount += 1;
+		}
+		const delivery = await sendSynciaBroadcastDms({
+			recipientIds: eligibleIds,
+			renderForRecipient: (recipient) =>
+				composeSynciaRichMessage({
+					renderedText: applySynciaShortcuts(sched.content, {
+						username: recipient.username,
+						displayName: recipient.globalName,
+						userId: recipient.id.toString(),
+						userCount: userIds.length,
+						serverCount: guildIds.length,
+					}),
+					gifUrl: sched.gifUrl,
+					attachments: sched.attachments,
+					pollId: sched.pollId,
+				}),
+		});
+		if (!delivery.ok) return json({code: delivery.code, message: delivery.message}, delivery.status);
+		const updated = await markBroadcastSent(sched.broadcastId, {
+			totalEligible: eligibleIds.length,
+			sentCount: delivery.sentCount,
+			skippedCount,
+			failedCount: delivery.failedCount,
+			deliveries: delivery.deliveries,
+		});
+		return json({ok: true, broadcast: updated});
+	}
+
+	// DELETE /broadcast/:broadcastId (Owner only — cancel scheduled OR recall/delete sent DMs!)
+	const bDeleteMatch = /^\/api\/v1\/sync\/admin\/v2\/broadcast\/([^/]+)$/.exec(pathname);
+	if (bDeleteMatch && method === 'DELETE') {
+		const denied = requirePerm('broadcast:send');
+		if (denied) return denied;
+		const broadcastId = decodeURIComponent(bDeleteMatch[1] ?? '');
+		const existing = await getAutomationBroadcast(broadcastId);
+		if (!existing) return json({message: 'Broadcast not found.'}, 404);
+		if (existing.status === 'scheduled') {
+			const cancelled = await cancelScheduledBroadcast(broadcastId);
+			return json({ok: true, broadcast: cancelled, deleted_messages_count: 0, failed_deletes_count: 0});
+		}
+		const marked = await markBroadcastDeleted(broadcastId);
+		if (!marked) return json({message: 'Broadcast not found.'}, 404);
+		const shouldRecall = reqUrl.searchParams.get('recall') !== 'false';
+		const recallRes =
+			shouldRecall && marked.deliveries.length > 0
+				? await recallSynciaMessages(marked.deliveries)
+				: {deletedCount: 0, failedCount: 0};
+		return json({
+			ok: true,
+			broadcast: marked.broadcast,
+			deleted_messages_count: recallRes.deletedCount,
+			failed_deletes_count: recallRes.failedCount,
+		});
+	}
+
+	// POST /broadcast (Owner only — immediate, test, scheduled, or welcome-only with rich media & polls)
 	if (pathname === '/api/v1/sync/admin/v2/broadcast' && method === 'POST') {
 		const denied = requirePerm('broadcast:send');
 		if (denied) return denied;
-		if (!checkPlatformRateLimit(`broadcast:${actor.userId}`, 5)) {
+		if (!checkPlatformRateLimit(`broadcast:${actor.userId}`, 10)) {
 			return json(
 				{code: 'RATE_LIMITED', message: 'Too many Syncia broadcasts sent recently. Wait a minute and try again.'},
 				429,
@@ -1139,8 +1436,16 @@ export async function handleSyncPlatformRequest(
 		}
 		const body = await readJson(request);
 		const content = typeof body.content === 'string' ? body.content.trim() : '';
-		if (!content) {
-			return json({code: 'EMPTY_MESSAGE', message: 'Enter a message for Syncia to send.'}, 400);
+		const gifUrlRaw = typeof body.gif_url === 'string' ? body.gif_url.trim() : '';
+		const gifUrl = gifUrlRaw && isSafeMediaUrl(gifUrlRaw) ? gifUrlRaw : null;
+		if (gifUrlRaw && !gifUrl) {
+			return json({code: 'INVALID_GIF_URL', message: 'GIF URL must start with https://, http://, or /api/media/.'}, 400);
+		}
+		const attachments = sanitizeAttachments(body.attachments);
+		const pollInput = createPollInputFromRaw(body.poll);
+
+		if (!content && !gifUrl && attachments.length === 0 && !pollInput) {
+			return json({code: 'EMPTY_MESSAGE', message: 'Add text, a GIF, an attachment, or a poll.'}, 400);
 		}
 		if (content.length > SYNCIA_BROADCAST_MAX_LENGTH) {
 			return json(
@@ -1148,48 +1453,119 @@ export async function handleSyncPlatformRequest(
 				400,
 			);
 		}
-		const mode: 'all' | 'test' = body.mode === 'test' ? 'test' : 'all';
+
+		const rawMode = String(body.mode ?? 'all');
+		const mode: 'all' | 'test' | 'scheduled' | 'welcome' =
+			rawMode === 'test' || rawMode === 'scheduled' || rawMode === 'welcome' ? rawMode : 'all';
+		const sendToNewUsers = body.send_to_new_users === true || mode === 'welcome';
+
 		if (mode === 'all' && body.confirm_all !== true) {
 			return json(
 				{code: 'CONFIRMATION_REQUIRED', message: 'Explicit confirmation is required to DM every SYNC user.'},
 				400,
 			);
 		}
-		const idempotencyKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';
-		if (idempotencyKey) {
-			const existing = await findSynciaBroadcastByIdempotencyKey(idempotencyKey);
-			if (existing) {
-				return json({ok: true, broadcast: existing, duplicate: true});
+
+		let scheduledAt: string | null = null;
+		if (mode === 'scheduled') {
+			const ms = typeof body.scheduled_at === 'string' ? Date.parse(body.scheduled_at) : Number.NaN;
+			if (!Number.isFinite(ms) || ms <= Date.now() + 10_000) {
+				return json({code: 'INVALID_SCHEDULE_TIME', message: 'Schedule time must be in the future.'}, 400);
 			}
+			scheduledAt = new Date(ms).toISOString();
 		}
 
+		const idempotencyKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';
+		if (idempotencyKey) {
+			const existing = await findAutomationBroadcastByIdempotencyKey(idempotencyKey);
+			if (existing) return json({ok: true, broadcast: existing, duplicate: true});
+		}
+
+		// Scheduled or Welcome-only: persist now without sending immediately
+		if (mode === 'scheduled' || mode === 'welcome') {
+			const created = await createAutomationBroadcast({
+				idempotencyKey: idempotencyKey || null,
+				status: mode === 'scheduled' ? 'scheduled' : 'welcome_only',
+				mode,
+				content,
+				gifUrl,
+				attachments,
+				pollInput,
+				actorUserId: actor.userId,
+				actorUsername: actor.username,
+				scheduledAt,
+				sendToNewUsers,
+			});
+			return json({ok: true, broadcast: created.broadcast, poll: created.poll}, 201);
+		}
+
+		// Immediate send (all or test)
 		const userRepo = getUserRepository();
+		const [userIds, guildIds] = await Promise.all([
+			collectTableIds('users', 'user_id'),
+			collectTableIds('guilds', 'guild_id'),
+		]);
 		const recipientIds: Array<ReturnType<typeof createUserID>> = [];
 		let skippedCount = 0;
 		if (mode === 'test') {
 			recipientIds.push(session.user.id);
 		} else {
-			const userIds = await collectTableIds('users', 'user_id');
 			const nowMs = Date.now();
 			for (const uid of userIds) {
 				const u = await userRepo.findUnique(createUserID(BigInt(uid)));
-				if (u && isSynciaBroadcastEligible(u, nowMs)) {
-					recipientIds.push(u.id);
-				} else {
-					skippedCount += 1;
-				}
+				if (u && isSynciaBroadcastEligible(u, nowMs)) recipientIds.push(u.id);
+				else skippedCount += 1;
 			}
 		}
 
-		const delivery = await sendSynciaBroadcastDms({content, recipientIds});
+		// Pre-create record & poll so pollId is embedded inside every delivered DM!
+		const pre = await createAutomationBroadcast({
+			idempotencyKey: idempotencyKey || null,
+			status: 'sent',
+			mode,
+			content,
+			gifUrl,
+			attachments,
+			pollInput,
+			actorUserId: actor.userId,
+			actorUsername: actor.username,
+			sendToNewUsers: mode === 'all' ? sendToNewUsers : false,
+			totalEligible: recipientIds.length,
+			skippedCount,
+		});
+
+		const delivery = await sendSynciaBroadcastDms({
+			recipientIds,
+			renderForRecipient: (recipient) =>
+				composeSynciaRichMessage({
+					renderedText: applySynciaShortcuts(content, {
+						username: recipient.username,
+						displayName: recipient.globalName,
+						userId: recipient.id.toString(),
+						userCount: userIds.length,
+						serverCount: guildIds.length,
+					}),
+					gifUrl,
+					attachments,
+					pollId: pre.poll?.pollId ?? null,
+				}),
+		});
 		if (!delivery.ok) {
+			await markBroadcastDeleted(pre.broadcast.broadcastId);
 			return json({code: delivery.code, message: delivery.message}, delivery.status);
 		}
 
-		const record = await recordSynciaBroadcast({
+		const finalized = await markBroadcastSent(pre.broadcast.broadcastId, {
+			totalEligible: recipientIds.length,
+			sentCount: delivery.sentCount,
+			skippedCount,
+			failedCount: delivery.failedCount,
+			deliveries: delivery.deliveries,
+		});
+		await recordSynciaBroadcast({
 			actor,
 			mode,
-			content,
+			content: content || (pollInput ? `[Poll] ${pollInput.question}` : '[Media]'),
 			idempotencyKey: idempotencyKey || null,
 			totalEligible: recipientIds.length,
 			sentCount: delivery.sentCount,
@@ -1199,7 +1575,8 @@ export async function handleSyncPlatformRequest(
 		return json(
 			{
 				ok: true,
-				broadcast: record,
+				broadcast: finalized,
+				poll: pre.poll,
 				failed_user_ids: delivery.failedUserIds,
 			},
 			201,
