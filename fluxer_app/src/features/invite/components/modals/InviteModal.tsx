@@ -211,7 +211,7 @@ const InviteModalContent = observer(function InviteModalContent({
 	const [loading, setLoading] = useState(!isUsingVanityUrl);
 	const [showAdvanced, setShowAdvanced] = useState(false);
 
-	const [maxAge, setMaxAge] = useState('604800');
+	const [maxAge, setMaxAge] = useState('0');
 	const [maxUses, setMaxUses] = useState('0');
 	const [temporary, setTemporary] = useState(false);
 	const [isMaxAgeCustom, setIsMaxAgeCustom] = useState(false);
@@ -277,7 +277,7 @@ const InviteModalContent = observer(function InviteModalContent({
 	);
 	useEffect(() => {
 		if (!isUsingVanityUrl) {
-			loadInvite({maxAge: 604800, maxUses: 0, temporary: false});
+			loadInvite({maxAge: 0, maxUses: 0, temporary: false});
 		}
 	}, [loadInvite, isUsingVanityUrl]);
 	const title = i18n._(INVITE_FRIENDS_TO_DESCRIPTOR, {guildName: guild.name});

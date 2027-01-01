@@ -125,14 +125,15 @@ export class InviteService {
 
 	async getChannelInvites({userId, viewer, channelId}: GetChannelInvitesParams): Promise<Array<Invite>> {
 		const channel = await this.channelService.channelData.operations.getChannel({userId, viewer, channelId});
+		const nowMs = Date.now();
 		if (!channel.guildId) {
 			if (channel.type !== ChannelTypes.GROUP_DM) throw new UnknownChannelError();
 			if (channel.ownerId !== userId) {
 				throw new MissingPermissionsError();
 			}
-			return (await this.inviteRepository.listChannelInvites(channelId)).sort(
-				(a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-			);
+			return (await this.inviteRepository.listChannelInvites(channelId))
+				.filter((invite) => !this.isInviteExpired(invite, nowMs) && !this.isInviteExhausted(invite))
+				.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 		}
 		const {checkPermission, guildData} = await this.guildService.getGuildAuthenticated({
 			userId,
@@ -141,7 +142,12 @@ export class InviteService {
 		await checkPermission(Permissions.MANAGE_CHANNELS);
 		const invites = await this.inviteRepository.listChannelInvites(channelId);
 		return invites
-			.filter((invite) => invite.code !== guildData.vanity_url_code)
+			.filter(
+				(invite) =>
+					invite.code !== guildData.vanity_url_code &&
+					!this.isInviteExpired(invite, nowMs) &&
+					!this.isInviteExhausted(invite),
+			)
 			.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 	}
 
@@ -151,9 +157,15 @@ export class InviteService {
 			guildId,
 		});
 		await checkPermission(Permissions.MANAGE_GUILD);
+		const nowMs = Date.now();
 		const invites = await this.inviteRepository.listGuildInvites(guildId);
 		return invites
-			.filter((invite) => invite.code !== guildData.vanity_url_code)
+			.filter(
+				(invite) =>
+					invite.code !== guildData.vanity_url_code &&
+					!this.isInviteExpired(invite, nowMs) &&
+					!this.isInviteExhausted(invite),
+			)
 			.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 	}
 
@@ -219,8 +231,12 @@ export class InviteService {
 			throw new MissingPermissionsError();
 		}
 		const existingInvites = await this.inviteRepository.listGuildInvites(channel.guildId);
+		const nowMs = Date.now();
+		const activeInvites = existingInvites.filter(
+			(invite) => !this.isInviteExpired(invite, nowMs) && !this.isInviteExhausted(invite),
+		);
 		if (!unique) {
-			const existingInvite = this.findReusableInvite(existingInvites, {
+			const existingInvite = this.findReusableInvite(activeInvites, {
 				channelId,
 				inviterId,
 				maxUses,
@@ -232,7 +248,7 @@ export class InviteService {
 			}
 		}
 		const inviteLimit = this.resolveInviteLimit(guildData.features);
-		if (existingInvites.length >= inviteLimit) {
+		if (activeInvites.length >= inviteLimit) {
 			throw new MaxGuildInvitesError(inviteLimit);
 		}
 		const newInvite = await this.inviteRepository.create({
@@ -348,8 +364,18 @@ export class InviteService {
 		return createInviteCode(RandomUtils.randomString(8));
 	}
 
+	private isInviteExpired(invite: Invite, nowMs = Date.now()): boolean {
+		return invite.maxAge > 0 && invite.createdAt.getTime() + invite.maxAge * 1000 <= nowMs;
+	}
+
+	private isInviteExhausted(invite: Invite): boolean {
+		return invite.maxUses > 0 && invite.uses >= invite.maxUses;
+	}
+
 	private findReusableInvite(invites: Array<Invite>, criteria: ReusableInviteCriteria): Invite | undefined {
+		const nowMs = Date.now();
 		return invites.find((invite) => {
+			if (this.isInviteExpired(invite, nowMs) || this.isInviteExhausted(invite)) return false;
 			if (criteria.channelId !== undefined && invite.channelId !== criteria.channelId) return false;
 			if (invite.inviterId !== criteria.inviterId) return false;
 			if (invite.maxUses !== criteria.maxUses) return false;
@@ -410,7 +436,7 @@ export class InviteService {
 		return invite;
 	}
 
-	private async findInviteWithLowercaseFallback(inviteCode: InviteCode): Promise<Invite | null> {
+	private async findRawInviteWithLowercaseFallback(inviteCode: InviteCode): Promise<Invite | null> {
 		const invite = await this.inviteRepository.findUnique(inviteCode);
 		if (invite) {
 			return invite;
@@ -420,6 +446,14 @@ export class InviteService {
 			return null;
 		}
 		return this.inviteRepository.findUnique(lowercaseInviteCode);
+	}
+
+	private async findInviteWithLowercaseFallback(inviteCode: InviteCode): Promise<Invite | null> {
+		const invite = await this.findRawInviteWithLowercaseFallback(inviteCode);
+		if (!invite || this.isInviteExpired(invite)) {
+			return null;
+		}
+		return invite;
 	}
 
 	private cloneInviteWithUses(invite: Invite, uses: number): Invite {
@@ -437,7 +471,7 @@ export class InviteService {
 	}
 
 	async deleteInvite({userId, viewer, inviteCode}: DeleteInviteParams, auditLogReason?: string | null): Promise<void> {
-		const invite = await this.findInviteWithLowercaseFallback(inviteCode);
+		const invite = await this.findRawInviteWithLowercaseFallback(inviteCode);
 		if (!invite) throw new UnknownInviteError();
 		if (invite.type === InviteTypes.GROUP_DM) {
 			if (!invite.channelId) throw new UnknownInviteError();
