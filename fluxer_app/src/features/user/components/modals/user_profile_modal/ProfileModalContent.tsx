@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+	getDecorationCardBgClass,
+	resolveDecorationClass,
+} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {getUserAccentColor} from '@app/features/theme/utils/AccentColorUtils';
 import {ProfileBody} from '@app/features/user/components/modals/user_profile_modal/ProfileBody';
 import {ProfileMediaHeader} from '@app/features/user/components/modals/user_profile_modal/ProfileMediaHeader';
@@ -11,6 +16,7 @@ import {
 	MEDIA_PROXY_AVATAR_SIZE_PROFILE,
 	MEDIA_PROXY_PROFILE_BANNER_SIZE_MODAL,
 } from '@fluxer/constants/src/MediaProxyAssetSizes';
+import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useMemo} from 'react';
@@ -28,6 +34,8 @@ export const ProfileModalContent: React.FC<ProfileModalContentProps> = observer(
 	}) => {
 		const effectiveProfile = profile?.getEffectiveProfile() ?? null;
 		const isSystemUser = user.id === FLUXERBOT_ID;
+		const equipped = useEquippedDecorations(isSystemUser ? null : user.id);
+		const bgClass = equipped?.background ? resolveDecorationClass(equipped.background.css_key) : '';
 		const bannerColor = getUserAccentColor(user, effectiveProfile?.accent_color);
 		const membership = resolveProfileGuildMembership(profile);
 		const profileContext = useMemo<ProfileDisplayUtils.ProfileDisplayContext>(
@@ -54,30 +62,39 @@ export const ProfileModalContent: React.FC<ProfileModalContentProps> = observer(
 			[profileContext, previewOverrides],
 		);
 		return (
-			<>
-				<ProfileMediaHeader
-					user={user}
-					profile={profile}
-					profileContext={profileContext}
-					previewOverrides={previewOverrides}
-					bannerColor={bannerColor}
-					bannerUrl={isSystemUser ? null : bannerUrl}
-					hoverBannerUrl={isSystemUser ? null : hoverBannerUrl}
-					avatarUrl={avatarUrl}
-					hoverAvatarUrl={hoverAvatarUrl}
-					renderActionButtons={renderActionButtons}
-					data-flx="user.user-profile-modal.profile-modal-content.profile-media-header"
-				/>
-				<ProfileBody
-					profile={profile}
-					user={user}
-					userNote={userNote}
-					autoFocusNote={autoFocusNote}
-					noteRef={noteRef}
-					showProfileDataWarning={showProfileDataWarning}
-					data-flx="user.user-profile-modal.profile-modal-content.profile-body"
-				/>
-			</>
+			<div style={{position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0}}>
+				{bgClass && (
+					<div
+						aria-hidden="true"
+						data-sync-deco="true"
+						className={clsx(getDecorationCardBgClass(), bgClass)}
+					/>
+				)}
+				<div style={{position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0}}>
+					<ProfileMediaHeader
+						user={user}
+						profile={profile}
+						profileContext={profileContext}
+						previewOverrides={previewOverrides}
+						bannerColor={bannerColor}
+						bannerUrl={isSystemUser ? null : bannerUrl}
+						hoverBannerUrl={isSystemUser ? null : hoverBannerUrl}
+						avatarUrl={avatarUrl}
+						hoverAvatarUrl={hoverAvatarUrl}
+						renderActionButtons={renderActionButtons}
+						data-flx="user.user-profile-modal.profile-modal-content.profile-media-header"
+					/>
+					<ProfileBody
+						profile={profile}
+						user={user}
+						userNote={userNote}
+						autoFocusNote={autoFocusNote}
+						noteRef={noteRef}
+						showProfileDataWarning={showProfileDataWarning}
+						data-flx="user.user-profile-modal.profile-modal-content.profile-body"
+					/>
+				</div>
+			</div>
 		);
 	},
 );

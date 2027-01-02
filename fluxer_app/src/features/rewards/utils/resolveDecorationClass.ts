@@ -22,3 +22,7 @@ export function getDecorationFrameBaseClass(): string {
 export function getDecorationProfileFrameClass(): string {
 	return decStyles.frameOnProfile ?? '';
 }
+
+export function getDecorationCardBgClass(): string {
+	return decStyles.cardBgLayer ?? '';
+}

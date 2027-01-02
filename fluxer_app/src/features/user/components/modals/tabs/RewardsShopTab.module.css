@@ -339,7 +339,7 @@
 }
 
 .demoBackdrop {
-	padding: 1rem;
+	padding: 1.25rem;
 	border-radius: 0.9rem;
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	display: flex;
@@ -448,6 +448,117 @@
 	overflow: hidden;
 	color: var(--demo-text);
 	position: relative;
+}
+
+.demoCardContent {
+	position: relative;
+	z-index: 1;
+}
+
+.saveBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	padding: 0.75rem 1rem;
+	border-radius: 0.85rem;
+	border: 1px solid rgba(184, 255, 0, 0.55);
+	background: rgba(184, 255, 0, 0.1);
+}
+
+.saveBarText {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	font-size: 0.82rem;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+
+.saveBarSub {
+	font-size: 0.72rem;
+	font-weight: 500;
+	color: var(--text-primary-muted);
+}
+
+.saveBarBtns {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.searchBarRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem;
+	flex-wrap: wrap;
+}
+
+.searchInput {
+	flex: 1 1 220px;
+	max-width: 340px;
+	padding: 0.42rem 0.75rem;
+	border-radius: 0.6rem;
+	border: 1px solid var(--background-header-secondary);
+	background: var(--background-primary, #0b0b10);
+	color: var(--text-primary);
+	font-size: 0.8rem;
+	outline: none;
+}
+
+.searchInput:focus {
+	border-color: #b8ff00;
+}
+
+.previewBgThumb {
+	width: 100%;
+	height: 100%;
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	padding: 0.5rem 0.65rem;
+	overflow: hidden;
+}
+
+.previewBgLabel {
+	position: relative;
+	z-index: 2;
+	font-size: 0.68rem;
+	font-weight: 800;
+	color: #fff;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.statePill {
+	font-size: 0.6rem;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	padding: 0.14rem 0.42rem;
+	border-radius: 999px;
+	background: rgba(34, 197, 94, 0.16);
+	color: #4ade80;
+	border: 1px solid rgba(34, 197, 94, 0.45);
+}
+
+.statePillEquipped {
+	background: rgba(184, 255, 0, 0.2);
+	color: #b8ff00;
+	border-color: rgba(184, 255, 0, 0.55);
+}
+
+:global(.theme-light) .statePillEquipped,
+:global(.theme-punk) .statePillEquipped,
+:global(.liquid-glass-light) .statePillEquipped {
+	color: #3f6212;
+}
+
+.statePillUnavailable {
+	background: rgba(239, 68, 68, 0.14);
+	color: #f87171;
+	border-color: rgba(239, 68, 68, 0.4);
 }
 
 .demoBanner {

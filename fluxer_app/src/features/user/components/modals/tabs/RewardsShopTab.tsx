@@ -7,18 +7,22 @@ import {
 	getSyncPlatformLabel,
 } from '@app/features/rewards/adapters/RewardedAdAdapters';
 import {
+	getDecorationCardBgClass,
 	getDecorationFrameBaseClass,
 	resolveDecorationClass,
 } from '@app/features/rewards/utils/resolveDecorationClass';
 import {
 	type AdSessionHistoryItem,
-	equipShopDecoration,
+	applyShopDecorations,
+	type DecorationSlot,
+	type EquippedDecorationIds,
+	type EquippedDecorationsPublic,
 	fetchAdHistory,
 	fetchShopCatalog,
 	fetchTransactions,
 	fetchWalletSnapshot,
-	invalidateEquippedCache,
 	purchaseShopDecoration,
+	setEquippedCacheEntry,
 	type ShopDecorationItem,
 	startAdSession,
 	type UraniumTransaction,
@@ -33,17 +37,21 @@ import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 
-type SubTab = 'wallet' | 'shop' | 'history';
+type SubTab = 'studio' | 'wallet' | 'history';
 type CategoryFilter =
 	| 'all'
 	| 'owned'
-	| 'profile_frame'
-	| 'animated_frame'
+	| 'equipped'
+	| 'avatar_decorations'
 	| 'profile_effect'
+	| 'profile_background'
 	| 'name_decoration'
 	| 'exclusive';
 
 type DemoThemeId = 'dark' | 'light' | 'glass_dark' | 'glass_light' | 'punk';
+
+const ALL_SLOTS: DecorationSlot[] = ['frame', 'effect', 'background', 'name'];
+const EMPTY_IDS: EquippedDecorationIds = {frame: null, effect: null, name: null, background: null};
 
 const DEMO_THEMES: Array<{id: DemoThemeId; label: string; className: string}> = [
 	{id: 'dark', label: 'Dark', className: styles.demoThemeDark},
@@ -65,17 +73,50 @@ const TX_LABELS: Record<string, string> = {
 const CATEGORY_FILTERS: Array<{id: CategoryFilter; label: string}> = [
 	{id: 'all', label: 'All'},
 	{id: 'owned', label: 'Owned'},
-	{id: 'profile_frame', label: 'Profile Frames'},
-	{id: 'animated_frame', label: 'Animated Frames'},
+	{id: 'equipped', label: 'Equipped'},
+	{id: 'avatar_decorations', label: 'Avatar Frames'},
 	{id: 'profile_effect', label: 'Profile Effects'},
-	{id: 'name_decoration', label: 'Name Decorations'},
+	{id: 'profile_background', label: 'Backgrounds'},
+	{id: 'name_decoration', label: 'Name Styles'},
 	{id: 'exclusive', label: 'Exclusive'},
 ];
+
+const SLOT_LABELS: Record<DecorationSlot, string> = {
+	frame: 'Avatar Frame',
+	effect: 'Profile Effect',
+	background: 'Profile Background',
+	name: 'Name Decoration',
+};
 
 function formatDate(iso: string): string {
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return '—';
 	return d.toLocaleString();
+}
+
+function toPublicMap(
+	ids: EquippedDecorationIds,
+	itemById: ReadonlyMap<string, ShopDecorationItem>,
+): EquippedDecorationsPublic {
+	const pick = (id: string | null) => {
+		if (!id) return null;
+		const it = itemById.get(id);
+		if (!it) return null;
+		return {
+			id: it.id,
+			name: it.name,
+			css_key: it.css_key,
+			accent_color: it.accent_color,
+			secondary_color: it.secondary_color,
+			animated: it.animated,
+		};
+	};
+	return {
+		frame: pick(ids.frame),
+		effect: pick(ids.effect),
+		name: pick(ids.name),
+		background: pick(ids.background),
+	};
 }
 
 function DecorationPreview({
@@ -106,6 +147,16 @@ function DecorationPreview({
 				<span className={styles.animBadge}>Live</span>
 				<div data-sync-deco="true" className={clsx(getDecorationFrameBaseClass(), cssClass)}>
 					{avatarNode}
+				</div>
+			</div>
+		);
+	}
+	if (item.slot === 'background') {
+		return (
+			<div className={styles.previewStage}>
+				<span className={styles.animBadge}>Live</span>
+				<div data-sync-deco="true" className={clsx(styles.previewBgThumb, cssClass)}>
+					<span className={styles.previewBgLabel}>{item.name}</span>
 				</div>
 			</div>
 		);
@@ -151,9 +202,12 @@ function DemoProfileShowcase({
 	displayName,
 	handle,
 	avatarUrl,
+	bannerUrl,
 	previewFrame,
 	previewEffect,
+	previewBackground,
 	previewName,
+	savedIds,
 	demoTheme,
 	onThemeChange,
 	onShuffle,
@@ -164,25 +218,35 @@ function DemoProfileShowcase({
 	displayName: string;
 	handle: string;
 	avatarUrl?: string | null;
+	bannerUrl?: string | null;
 	previewFrame: ShopDecorationItem | null;
 	previewEffect: ShopDecorationItem | null;
+	previewBackground: ShopDecorationItem | null;
 	previewName: ShopDecorationItem | null;
+	savedIds: EquippedDecorationIds;
 	demoTheme: DemoThemeId;
 	onThemeChange: (t: DemoThemeId) => void;
 	onShuffle: () => void;
 	onReset: () => void;
-	onClearSlot: (slot: 'frame' | 'effect' | 'name') => void;
+	onClearSlot: (slot: DecorationSlot) => void;
 }) {
 	const themeObj = DEMO_THEMES.find((t) => t.id === demoTheme) ?? DEMO_THEMES[0];
 	const initial = (displayName.trim().slice(0, 1) || 'S').toUpperCase();
 	const frameClass = previewFrame ? resolveDecorationClass(previewFrame.css_key) : '';
 	const effectClass = previewEffect ? resolveDecorationClass(previewEffect.css_key) : '';
+	const bgClass = previewBackground ? resolveDecorationClass(previewBackground.css_key) : '';
 	const nameClass = previewName ? resolveDecorationClass(previewName.css_key) : '';
 	const avatarNode = avatarUrl ? (
 		<img src={avatarUrl} alt="" className={styles.demoAvatarImg} />
 	) : (
 		<div className={styles.demoAvatarImg}>{initial}</div>
 	);
+	const slotPreviewMap: Record<DecorationSlot, ShopDecorationItem | null> = {
+		frame: previewFrame,
+		effect: previewEffect,
+		background: previewBackground,
+		name: previewName,
+	};
 
 	return (
 		<section className={styles.demoSection} data-flx="rewards.demo-profile-showcase">
@@ -190,10 +254,10 @@ function DemoProfileShowcase({
 				<div className={styles.demoTitleWrap}>
 					<div className={styles.demoTitleRow}>
 						<span className={styles.liveDot} data-sync-deco="true" aria-hidden="true" />
-						<h3 className={styles.cardTitle}>Live Demo Profile Preview</h3>
+						<h3 className={styles.cardTitle}>Live Profile Preview</h3>
 					</div>
 					<p className={styles.cardDesc}>
-						Test animated frames, banner effects, and name styles across every SYNC theme before you buy.
+						Preview animated frames, banner effects, full-card backgrounds, and name styles across every SYNC theme before saving.
 					</p>
 				</div>
 				<div className={styles.demoControls}>
@@ -222,86 +286,88 @@ function DemoProfileShowcase({
 			<div className={styles.demoLayout}>
 				<div className={clsx(styles.demoBackdrop, themeObj.className)}>
 					<div className={styles.demoCard}>
-						<div className={styles.demoBanner}>
-							{effectClass && (
-								<div
-									aria-hidden="true"
-									data-sync-deco="true"
-									className={clsx(styles.demoBannerFx, effectClass)}
-								/>
-							)}
-							<span className={styles.demoBannerBadge}>{themeObj.label}</span>
-						</div>
-						<div className={styles.demoBody}>
-							<div className={styles.demoAvatarRow}>
-								<div className={styles.demoAvatarCutout}>
+						{bgClass && (
+							<div
+								aria-hidden="true"
+								data-sync-deco="true"
+								className={clsx(getDecorationCardBgClass(), bgClass)}
+							/>
+						)}
+						<div className={styles.demoCardContent}>
+							<div className={styles.demoBanner}>
+								{bannerUrl && (
+									<img
+										src={bannerUrl}
+										alt=""
+										aria-hidden="true"
+										style={{position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover'}}
+									/>
+								)}
+								{effectClass && (
 									<div
+										aria-hidden="true"
 										data-sync-deco="true"
-										className={clsx(frameClass && getDecorationFrameBaseClass(), frameClass)}
-									>
-										{avatarNode}
+										className={clsx(styles.demoBannerFx, effectClass)}
+									/>
+								)}
+								<span className={styles.demoBannerBadge}>{themeObj.label}</span>
+							</div>
+							<div className={styles.demoBody}>
+								<div className={styles.demoAvatarRow}>
+									<div className={styles.demoAvatarCutout}>
+										<div
+											data-sync-deco="true"
+											className={clsx(frameClass && getDecorationFrameBaseClass(), frameClass)}
+										>
+											{avatarNode}
+										</div>
+										<span className={styles.demoStatusDot} aria-hidden="true" />
 									</div>
-									<span className={styles.demoStatusDot} aria-hidden="true" />
+									<span className={styles.demoActionPill}>Message</span>
 								</div>
-								<span className={styles.demoActionPill}>Message</span>
-							</div>
-							<div className={styles.demoNameRow}>
-								<span
-									data-sync-deco={nameClass ? 'true' : undefined}
-									className={clsx(styles.demoDisplayName, nameClass)}
-								>
-									{displayName || 'SYNC User'}
-								</span>
-							</div>
-							<div className={styles.demoHandle}>@{handle} · Online</div>
-							<p className={styles.demoBio}>
-								Previewing live SYNC cosmetics — animated rings, flowing banners, and shimmering nameplates at 60fps.
-							</p>
-							<div className={styles.demoMetaRow}>
-								<span className={styles.demoRoleChip}>Live Preview</span>
-								<span className={styles.demoRoleChip}>Uranium Cosmetics</span>
-								<span className={styles.demoRoleChip}>Member since 2027</span>
+								<div className={styles.demoNameRow}>
+									<span
+										data-sync-deco={nameClass ? 'true' : undefined}
+										className={clsx(styles.demoDisplayName, nameClass)}
+									>
+										{displayName || 'SYNC User'}
+									</span>
+								</div>
+								<div className={styles.demoHandle}>@{handle} · Online</div>
+								<p className={styles.demoBio}>
+									This live preview mirrors your public profile popout and modal across desktop, web, and mobile.
+								</p>
+								<div className={styles.demoMetaRow}>
+									<span className={styles.demoRoleChip}>Live Sync</span>
+									<span className={styles.demoRoleChip}>Uranium Cosmetics</span>
+								</div>
 							</div>
 						</div>
 					</div>
 				</div>
 
 				<div className={styles.demoSlotPanel}>
-					<div className={styles.demoSlotCard}>
-						<div className={styles.demoSlotMeta}>
-							<span className={styles.demoSlotLabel}>Avatar Frame</span>
-							<span className={styles.demoSlotName}>{previewFrame?.name ?? 'None selected'}</span>
-						</div>
-						{previewFrame && (
-							<Button size="sm" variant="secondary" onClick={() => onClearSlot('frame')}>
-								Clear
-							</Button>
-						)}
-					</div>
-					<div className={styles.demoSlotCard}>
-						<div className={styles.demoSlotMeta}>
-							<span className={styles.demoSlotLabel}>Profile Effect</span>
-							<span className={styles.demoSlotName}>{previewEffect?.name ?? 'None selected'}</span>
-						</div>
-						{previewEffect && (
-							<Button size="sm" variant="secondary" onClick={() => onClearSlot('effect')}>
-								Clear
-							</Button>
-						)}
-					</div>
-					<div className={styles.demoSlotCard}>
-						<div className={styles.demoSlotMeta}>
-							<span className={styles.demoSlotLabel}>Name Decoration</span>
-							<span className={styles.demoSlotName}>{previewName?.name ?? 'None selected'}</span>
-						</div>
-						{previewName && (
-							<Button size="sm" variant="secondary" onClick={() => onClearSlot('name')}>
-								Clear
-							</Button>
-						)}
-					</div>
+					{ALL_SLOTS.map((slot) => {
+						const item = slotPreviewMap[slot];
+						const isSaved = item ? savedIds[slot] === item.id : savedIds[slot] === null;
+						return (
+							<div key={slot} className={styles.demoSlotCard}>
+								<div className={styles.demoSlotMeta}>
+									<span className={styles.demoSlotLabel}>
+										{SLOT_LABELS[slot]} {item && !item.owned ? '· Previewing (not owned)' : item && !isSaved ? '· Unsaved' : ''}
+									</span>
+									<span className={styles.demoSlotName}>{item?.name ?? 'None selected'}</span>
+								</div>
+								{item && (
+									<Button size="sm" variant="secondary" onClick={() => onClearSlot(slot)}>
+										Clear
+									</Button>
+								)}
+							</div>
+						);
+					})}
 					<p className={styles.demoTip}>
-						Hover or click <strong>Try</strong> on any item below to stack it live onto the demo profile. Every decoration stays animated even when OS reduced motion is active.
+						Hover any card to preview live. For <strong>owned</strong> items, click <strong>Select</strong> and hit <strong>Save Changes</strong> to publish globally to your public profile.
 					</p>
 				</div>
 			</div>
@@ -317,28 +383,28 @@ export const RewardsShopTab: React.FC = observer(() => {
 	const handle = currentUser?.username || 'sync_member';
 	const avatarUrl = currentUser ? getUserAvatarURL({id: currentUser.id, avatar: currentUser.avatar}, true) : null;
 
-	const [subTab, setSubTab] = useState<SubTab>('shop');
+	const [subTab, setSubTab] = useState<SubTab>('studio');
 	const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
 	const [shopItems, setShopItems] = useState<Array<ShopDecorationItem>>([]);
 	const [transactions, setTransactions] = useState<Array<UraniumTransaction>>([]);
 	const [adHistory, setAdHistory] = useState<Array<AdSessionHistoryItem>>([]);
 	const [catFilter, setCatFilter] = useState<CategoryFilter>('all');
+	const [searchQuery, setSearchQuery] = useState('');
 	const [txFilter, setTxFilter] = useState<string>('all');
 	const [loading, setLoading] = useState(true);
 	const [busyAd, setBusyAd] = useState(false);
 	const [busyItemId, setBusyItemId] = useState<string | null>(null);
+	const [savingLoadout, setSavingLoadout] = useState(false);
 	const [confirmItem, setConfirmItem] = useState<ShopDecorationItem | null>(null);
 	const [notice, setNotice] = useState<{kind: 'info' | 'success' | 'error'; text: string} | null>(null);
 
-	// Interactive Demo Profile Preview state
+	// Server-authoritative saved loadout + editable draft + non-persistent hover/try preview
+	const [savedLoadout, setSavedLoadout] = useState<EquippedDecorationIds>(EMPTY_IDS);
+	const [draftLoadout, setDraftLoadout] = useState<EquippedDecorationIds>(EMPTY_IDS);
 	const [demoTheme, setDemoTheme] = useState<DemoThemeId>('dark');
-	const [pinnedPreview, setPinnedPreview] = useState<{
-		frame: string | null;
-		effect: string | null;
-		name: string | null;
-	}>({frame: null, effect: null, name: null});
+	const [tryOverlay, setTryOverlay] = useState<Partial<EquippedDecorationIds>>({});
 	const [hoveredItem, setHoveredItem] = useState<ShopDecorationItem | null>(null);
-	const [demoSeeded, setDemoSeeded] = useState(false);
+	const [initializedLoadout, setInitializedLoadout] = useState(false);
 
 	const loadAll = useCallback(async () => {
 		setLoading(true);
@@ -350,93 +416,143 @@ export const RewardsShopTab: React.FC = observer(() => {
 		]);
 		if (wRes.ok) setWallet(wRes.data);
 		else setNotice({kind: 'error', text: wRes.message});
-		if (sRes.ok) setShopItems(sRes.data.items);
+		if (sRes.ok) {
+			const items = sRes.data.items;
+			setShopItems(items);
+			const nextSaved: EquippedDecorationIds = {
+				frame: sRes.data.equipped.frame ?? null,
+				effect: sRes.data.equipped.effect ?? null,
+				name: sRes.data.equipped.name ?? null,
+				background: sRes.data.equipped.background ?? null,
+			};
+			setSavedLoadout(nextSaved);
+			if (!initializedLoadout) {
+				setDraftLoadout(nextSaved);
+				// If user has nothing equipped yet, showcase a vibrant non-saved demo overlay
+				const hasAny = ALL_SLOTS.some((s) => Boolean(nextSaved[s]));
+				if (!hasAny && items.length > 0) {
+					setTryOverlay({
+						frame: items.find((i) => i.id === 'excl_uranium_halo')?.id ?? null,
+						effect: items.find((i) => i.id === 'fx_aurora_drift')?.id ?? null,
+						background: items.find((i) => i.id === 'bg_aurora_glass')?.id ?? null,
+						name: items.find((i) => i.id === 'name_solar_flare')?.id ?? null,
+					});
+				}
+				setInitializedLoadout(true);
+			}
+			// Keep public profile cache immediately aligned with backend source of truth
+			if (userId) {
+				const map = new Map(items.map((i) => [i.id, i]));
+				setEquippedCacheEntry(userId, toPublicMap(nextSaved, map));
+			}
+		}
 		if (tRes.ok) setTransactions(tRes.data.transactions);
 		if (aRes.ok) setAdHistory(aRes.data.sessions);
 		setLoading(false);
-	}, [platform, txFilter]);
+	}, [platform, txFilter, userId, initializedLoadout]);
 
 	useEffect(() => {
 		if (!userId) return;
 		void loadAll();
 	}, [userId, loadAll]);
 
-	// Pre-populate the Demo Profile Preview with a vibrant animated trio on first load
-	useEffect(() => {
-		if (demoSeeded || shopItems.length === 0) return;
-		const equippedFrame = shopItems.find((i) => i.slot === 'frame' && i.equipped)?.id ?? null;
-		const equippedEffect = shopItems.find((i) => i.slot === 'effect' && i.equipped)?.id ?? null;
-		const equippedName = shopItems.find((i) => i.slot === 'name' && i.equipped)?.id ?? null;
-		const fallbackFrame =
-			equippedFrame ??
-			shopItems.find((i) => i.id === 'excl_uranium_halo')?.id ??
-			shopItems.find((i) => i.slot === 'frame')?.id ??
-			null;
-		const fallbackEffect =
-			equippedEffect ??
-			shopItems.find((i) => i.id === 'fx_aurora_drift')?.id ??
-			shopItems.find((i) => i.slot === 'effect')?.id ??
-			null;
-		const fallbackName =
-			equippedName ??
-			shopItems.find((i) => i.id === 'name_solar_flare')?.id ??
-			shopItems.find((i) => i.slot === 'name')?.id ??
-			null;
-		setPinnedPreview({frame: fallbackFrame, effect: fallbackEffect, name: fallbackName});
-		setDemoSeeded(true);
-	}, [shopItems, demoSeeded]);
-
 	const itemById = useMemo(() => new Map(shopItems.map((i) => [i.id, i])), [shopItems]);
 
-	const activePreviewFrame =
-		hoveredItem?.slot === 'frame'
-			? hoveredItem
-			: pinnedPreview.frame
-				? (itemById.get(pinnedPreview.frame) ?? null)
-				: null;
-	const activePreviewEffect =
-		hoveredItem?.slot === 'effect'
-			? hoveredItem
-			: pinnedPreview.effect
-				? (itemById.get(pinnedPreview.effect) ?? null)
-				: null;
-	const activePreviewName =
-		hoveredItem?.slot === 'name'
-			? hoveredItem
-			: pinnedPreview.name
-				? (itemById.get(pinnedPreview.name) ?? null)
-				: null;
+	const dirtySlots = useMemo(
+		() => ALL_SLOTS.filter((slot) => draftLoadout[slot] !== savedLoadout[slot]),
+		[draftLoadout, savedLoadout],
+	);
+	const hasUnsavedChanges = dirtySlots.length > 0;
 
-	const handleTryItem = (item: ShopDecorationItem) => {
-		setPinnedPreview((prev) => ({
-			...prev,
-			[item.slot]: prev[item.slot] === item.id ? null : item.id,
-		}));
+	const resolvePreviewItem = (slot: DecorationSlot): ShopDecorationItem | null => {
+		if (hoveredItem?.slot === slot) return hoveredItem;
+		const tryId = tryOverlay[slot];
+		if (tryId !== undefined) return tryId ? (itemById.get(tryId) ?? null) : null;
+		const draftId = draftLoadout[slot];
+		return draftId ? (itemById.get(draftId) ?? null) : null;
+	};
+
+	const handleSelectOrTry = (item: ShopDecorationItem) => {
+		if (item.owned) {
+			// Owned item edits the real draft loadout (saved via Save Changes)
+			setTryOverlay((prev) => {
+				const next = {...prev};
+				delete next[item.slot];
+				return next;
+			});
+			setDraftLoadout((prev) => ({
+				...prev,
+				[item.slot]: prev[item.slot] === item.id ? null : item.id,
+			}));
+		} else {
+			// Unowned item only previews on the demo card (never saved/equipped server-side)
+			setTryOverlay((prev) => ({
+				...prev,
+				[item.slot]: prev[item.slot] === item.id ? undefined : item.id,
+			}));
+		}
+	};
+
+	const handleClearSlot = (slot: DecorationSlot) => {
+		if (tryOverlay[slot] !== undefined) {
+			setTryOverlay((prev) => {
+				const next = {...prev};
+				delete next[slot];
+				return next;
+			});
+		} else {
+			setDraftLoadout((prev) => ({...prev, [slot]: null}));
+		}
 	};
 
 	const handleShuffleLook = () => {
-		const frames = shopItems.filter((i) => i.slot === 'frame');
-		const effects = shopItems.filter((i) => i.slot === 'effect');
-		const names = shopItems.filter((i) => i.slot === 'name');
-		const pick = (arr: Array<ShopDecorationItem>, current: string | null) => {
-			if (arr.length === 0) return null;
-			const others = arr.filter((i) => i.id !== current);
-			const pool = others.length > 0 ? others : arr;
-			return pool[Math.floor(Math.random() * pool.length)].id;
-		};
-		setPinnedPreview((prev) => ({
-			frame: pick(frames, prev.frame),
-			effect: pick(effects, prev.effect),
-			name: pick(names, prev.name),
-		}));
+		const next: Partial<EquippedDecorationIds> = {};
+		for (const slot of ALL_SLOTS) {
+			const pool = shopItems.filter((i) => i.slot === slot);
+			if (pool.length === 0) continue;
+			const cur = tryOverlay[slot] ?? draftLoadout[slot];
+			const others = pool.filter((i) => i.id !== cur);
+			const choice = (others.length > 0 ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
+			next[slot] = choice.id;
+		}
+		setTryOverlay(next);
 	};
 
 	const handleResetPreview = () => {
-		setPinnedPreview({
-			frame: shopItems.find((i) => i.slot === 'frame' && i.equipped)?.id ?? null,
-			effect: shopItems.find((i) => i.slot === 'effect' && i.equipped)?.id ?? null,
-			name: shopItems.find((i) => i.slot === 'name' && i.equipped)?.id ?? null,
-		});
+		setTryOverlay({});
+		setDraftLoadout(savedLoadout);
+	};
+
+	const handleSaveLoadout = async () => {
+		if (!userId || !hasUnsavedChanges) return;
+		setSavingLoadout(true);
+		setNotice(null);
+		try {
+			const payload: Partial<EquippedDecorationIds> = {};
+			for (const slot of dirtySlots) payload[slot] = draftLoadout[slot];
+			const res = await applyShopDecorations(payload);
+			if (!res.ok) {
+				setNotice({kind: 'error', text: res.message});
+				return;
+			}
+			const nextSaved: EquippedDecorationIds = {
+				frame: res.data.equipped.frame ?? null,
+				effect: res.data.equipped.effect ?? null,
+				name: res.data.equipped.name ?? null,
+				background: res.data.equipped.background ?? null,
+			};
+			setSavedLoadout(nextSaved);
+			setDraftLoadout(nextSaved);
+			setTryOverlay({});
+			setEquippedCacheEntry(userId, toPublicMap(nextSaved, itemById));
+			setNotice({
+				kind: 'success',
+				text: 'Profile customization saved! Your public profile and cards are now updated everywhere.',
+			});
+			await loadAll();
+		} finally {
+			setSavingLoadout(false);
+		}
 	};
 
 	const handleWatchAd = async () => {
@@ -444,16 +560,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 		setNotice(null);
 		try {
 			const adapter = getClientRewardedAdAdapter(platform);
-			if (!wallet?.ad_availability.available) {
-				setNotice({
-					kind: 'info',
-					text:
-						wallet?.ad_availability.message ||
-						'No advertisements are available right now. Please try again later.',
-				});
-				return;
-			}
-			if (!adapter.isSupported()) {
+			if (!wallet?.ad_availability.available || !adapter.isSupported()) {
 				setNotice({
 					kind: 'info',
 					text: 'No advertisements are available right now. Please try again later.',
@@ -490,30 +597,15 @@ export const RewardsShopTab: React.FC = observer(() => {
 				return;
 			}
 			setConfirmItem(null);
-			setNotice({
-				kind: 'success',
-				text: `Purchased ${item.name}! New Uranium balance: ${res.data.balance}.`,
+			setTryOverlay((prev) => {
+				const next = {...prev};
+				delete next[item.slot];
+				return next;
 			});
-			await loadAll();
-		} finally {
-			setBusyItemId(null);
-		}
-	};
-
-	const handleEquip = async (item: ShopDecorationItem) => {
-		setBusyItemId(item.id);
-		setNotice(null);
-		try {
-			const nextId = item.equipped ? null : item.id;
-			const res = await equipShopDecoration(item.slot, nextId);
-			if (!res.ok) {
-				setNotice({kind: 'error', text: res.message});
-				return;
-			}
-			if (userId) invalidateEquippedCache(userId);
+			setDraftLoadout((prev) => ({...prev, [item.slot]: item.id}));
 			setNotice({
 				kind: 'success',
-				text: nextId ? `Equipped ${item.name} on your profile!` : `Unequipped ${item.name}.`,
+				text: `Purchased ${item.name}! Click "Save Changes" to apply it to your public profile.`,
 			});
 			await loadAll();
 		} finally {
@@ -522,36 +614,54 @@ export const RewardsShopTab: React.FC = observer(() => {
 	};
 
 	const filteredShop = useMemo(() => {
-		if (catFilter === 'all') return shopItems;
-		if (catFilter === 'owned') return shopItems.filter((i) => i.owned);
-		return shopItems.filter((i) => i.category === catFilter);
-	}, [shopItems, catFilter]);
+		const q = searchQuery.trim().toLowerCase();
+		return shopItems.filter((item) => {
+			if (catFilter === 'owned' && !item.owned) return false;
+			if (catFilter === 'equipped' && savedLoadout[item.slot] !== item.id) return false;
+			if (catFilter === 'avatar_decorations' && item.slot !== 'frame') return false;
+			if (catFilter === 'profile_effect' && item.category !== 'profile_effect') return false;
+			if (catFilter === 'profile_background' && item.category !== 'profile_background') return false;
+			if (catFilter === 'name_decoration' && item.category !== 'name_decoration') return false;
+			if (catFilter === 'exclusive' && item.category !== 'exclusive') return false;
+			if (!q) return true;
+			return (
+				item.name.toLowerCase().includes(q) ||
+				item.description.toLowerCase().includes(q) ||
+				item.rarity.toLowerCase().includes(q) ||
+				SLOT_LABELS[item.slot].toLowerCase().includes(q)
+			);
+		});
+	}, [shopItems, catFilter, savedLoadout, searchQuery]);
 
 	const adAvail = wallet?.ad_availability;
 	const clientSdkReady = getClientRewardedAdAdapter(platform).isSupported();
 	const canWatchAd = Boolean(adAvail?.available && clientSdkReady && !busyAd);
+	const ownedCount = shopItems.filter((i) => i.owned).length;
+	const equippedCount = ALL_SLOTS.filter((s) => Boolean(savedLoadout[s])).length;
 
 	return (
 		<div className={styles.root} data-flx="user.rewards-shop-tab">
 			<div className={styles.headerRow}>
 				<div>
-					<h2 className={styles.title}>SYNC Rewards &amp; Decoration Shop</h2>
+					<h2 className={styles.title}>Profile Customization Studio &amp; Rewards</h2>
 					<p className={styles.subtitle}>
-						Manage your Uranium wallet, watch optional rewarded ads when available, and preview animated profile decorations across every theme.
+						Customize animated frames, banner effects, profile backgrounds, and name styles with a real-time preview synced to your public profile.
 					</p>
 				</div>
-				<span className={styles.platformPill}>{getSyncPlatformLabel(platform)}</span>
+				<span className={styles.platformPill}>
+					{ownedCount} Owned · {equippedCount}/4 Equipped · {getSyncPlatformLabel(platform)}
+				</span>
 			</div>
 
-			<div className={styles.subTabs} role="tablist" aria-label="Rewards sections">
+			<div className={styles.subTabs} role="tablist" aria-label="Customization Studio sections">
 				<button
 					type="button"
 					role="tab"
-					aria-selected={subTab === 'shop'}
-					className={clsx(styles.subTab, subTab === 'shop' && styles.subTabActive)}
-					onClick={() => setSubTab('shop')}
+					aria-selected={subTab === 'studio'}
+					className={clsx(styles.subTab, subTab === 'studio' && styles.subTabActive)}
+					onClick={() => setSubTab('studio')}
 				>
-					Decoration Shop ({shopItems.length})
+					Customization Studio ({shopItems.length})
 				</button>
 				<button
 					type="button"
@@ -560,7 +670,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 					className={clsx(styles.subTab, subTab === 'wallet' && styles.subTabActive)}
 					onClick={() => setSubTab('wallet')}
 				>
-					Rewards &amp; Wallet
+					Uranium Wallet &amp; Ads
 				</button>
 				<button
 					type="button"
@@ -586,9 +696,28 @@ export const RewardsShopTab: React.FC = observer(() => {
 				</div>
 			)}
 
+			{hasUnsavedChanges && (
+				<div className={styles.saveBar} role="region" aria-label="Unsaved customization changes">
+					<div className={styles.saveBarText}>
+						<span>You have unsaved customization changes ({dirtySlots.length} {dirtySlots.length === 1 ? 'slot' : 'slots'})</span>
+						<span className={styles.saveBarSub}>
+							Modified: {dirtySlots.map((s) => SLOT_LABELS[s]).join(', ')}
+						</span>
+					</div>
+					<div className={styles.saveBarBtns}>
+						<Button size="sm" variant="secondary" disabled={savingLoadout} onClick={handleResetPreview}>
+							Revert
+						</Button>
+						<Button size="sm" variant="primary" disabled={savingLoadout} onClick={() => void handleSaveLoadout()}>
+							{savingLoadout ? 'Saving…' : 'Save Changes'}
+						</Button>
+					</div>
+				</div>
+			)}
+
 			{loading && !wallet ? (
 				<div className={styles.card}>
-					<p className={styles.cardDesc}>Loading your Uranium wallet &amp; decoration previews…</p>
+					<p className={styles.cardDesc}>Loading your Profile Customization Studio…</p>
 				</div>
 			) : subTab === 'wallet' ? (
 				<>
@@ -620,11 +749,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 									Daily rewards remaining: {adAvail?.daily_remaining ?? 0} / {adAvail?.daily_limit ?? 0}
 								</span>
 							</div>
-							<Button
-								variant="primary"
-								disabled={!canWatchAd}
-								onClick={() => void handleWatchAd()}
-							>
+							<Button variant="primary" disabled={!canWatchAd} onClick={() => void handleWatchAd()}>
 								{busyAd ? 'Starting…' : 'Watch an Ad'}
 							</Button>
 						</div>
@@ -635,20 +760,6 @@ export const RewardsShopTab: React.FC = observer(() => {
 									: 'No advertisements are available right now. Please try again later.'}
 							</div>
 						)}
-					</section>
-
-					<section className={styles.card}>
-						<div className={styles.adRow}>
-							<div>
-								<h3 className={styles.cardTitle}>Decoration Shop</h3>
-								<p className={styles.cardDesc}>
-									Spend Uranium on animated profile frames, orbiting rings, banner effects, and flowing name styles. You own {wallet?.owned_count ?? 0} items.
-								</p>
-							</div>
-							<Button variant="secondary" onClick={() => setSubTab('shop')}>
-								Open Shop &amp; Demo
-							</Button>
-						</div>
 					</section>
 
 					<section className={styles.card}>
@@ -674,42 +785,53 @@ export const RewardsShopTab: React.FC = observer(() => {
 						)}
 					</section>
 				</>
-			) : subTab === 'shop' ? (
+			) : subTab === 'studio' ? (
 				<>
 					<DemoProfileShowcase
 						shopItems={shopItems}
 						displayName={displayName}
 						handle={handle}
 						avatarUrl={avatarUrl}
-						previewFrame={activePreviewFrame}
-						previewEffect={activePreviewEffect}
-						previewName={activePreviewName}
+						previewFrame={resolvePreviewItem('frame')}
+						previewEffect={resolvePreviewItem('effect')}
+						previewBackground={resolvePreviewItem('background')}
+						previewName={resolvePreviewItem('name')}
+						savedIds={savedLoadout}
 						demoTheme={demoTheme}
 						onThemeChange={setDemoTheme}
 						onShuffle={handleShuffleLook}
 						onReset={handleResetPreview}
-						onClearSlot={(slot) => setPinnedPreview((prev) => ({...prev, [slot]: null}))}
+						onClearSlot={handleClearSlot}
 					/>
 
-					<div className={styles.adRow}>
-						<div className={styles.categoryRow}>
-							{CATEGORY_FILTERS.map((cat) => (
-								<button
-									key={cat.id}
-									type="button"
-									className={clsx(styles.chip, catFilter === cat.id && styles.chipActive)}
-									onClick={() => setCatFilter(cat.id)}
-								>
-									{cat.label}
-								</button>
-							))}
-						</div>
+					<div className={styles.searchBarRow}>
+						<input
+							type="search"
+							value={searchQuery}
+							onChange={(e) => setSearchQuery(e.target.value)}
+							placeholder="Search frames, effects, backgrounds, names…"
+							aria-label="Search decorations"
+							className={styles.searchInput}
+						/>
 						<span className={styles.platformPill}>Balance: {(wallet?.balance ?? 0).toLocaleString()} U</span>
+					</div>
+
+					<div className={styles.categoryRow}>
+						{CATEGORY_FILTERS.map((cat) => (
+							<button
+								key={cat.id}
+								type="button"
+								className={clsx(styles.chip, catFilter === cat.id && styles.chipActive)}
+								onClick={() => setCatFilter(cat.id)}
+							>
+								{cat.label}
+							</button>
+						))}
 					</div>
 
 					{filteredShop.length === 0 ? (
 						<div className={styles.card}>
-							<p className={styles.cardDesc}>No decorations match this filter yet.</p>
+							<p className={styles.cardDesc}>No decorations match your current search or filter.</p>
 						</div>
 					) : (
 						<div className={styles.shopGrid}>
@@ -717,14 +839,16 @@ export const RewardsShopTab: React.FC = observer(() => {
 								const busy = busyItemId === item.id;
 								const canAfford = (wallet?.balance ?? 0) >= item.price_uranium;
 								const unavailable = !item.available || item.locked;
-								const isPinned = pinnedPreview[item.slot] === item.id;
+								const isSavedEquipped = savedLoadout[item.slot] === item.id;
+								const isDraftSelected = draftLoadout[item.slot] === item.id;
+								const isTryPreview = tryOverlay[item.slot] === item.id;
 								return (
 									<article
 										key={item.id}
 										className={clsx(
 											styles.shopCard,
 											item.owned && styles.shopCardOwned,
-											isPinned && styles.shopCardPreviewing,
+											(isDraftSelected || isTryPreview) && styles.shopCardPreviewing,
 										)}
 										onMouseEnter={() => setHoveredItem(item)}
 										onMouseLeave={() => setHoveredItem((cur) => (cur?.id === item.id ? null : cur))}
@@ -733,45 +857,57 @@ export const RewardsShopTab: React.FC = observer(() => {
 										<div className={styles.shopMeta}>
 											<div className={styles.badgeRow}>
 												<span className={styles.rarityPill}>{item.rarity}</span>
-												<span className={styles.rarityPill}>{item.slot}</span>
+												<span className={styles.rarityPill}>{SLOT_LABELS[item.slot]}</span>
+												{isSavedEquipped ? (
+													<span className={clsx(styles.statePill, styles.statePillEquipped)}>Equipped</span>
+												) : item.owned ? (
+													<span className={styles.statePill}>Owned</span>
+												) : unavailable ? (
+													<span className={clsx(styles.statePill, styles.statePillUnavailable)}>
+														{item.locked ? 'Locked' : 'Unavailable'}
+													</span>
+												) : null}
 											</div>
 											<div className={styles.shopName}>{item.name}</div>
 											<div className={styles.shopDesc}>{item.description}</div>
 										</div>
 										<div className={styles.shopFooter}>
 											<span className={styles.priceTag}>
-												{item.owned ? (item.equipped ? 'Equipped' : 'Owned') : `${item.price_uranium} U`}
+												{item.owned ? (isSavedEquipped ? 'Active' : 'In Inventory') : `${item.price_uranium} U`}
 											</span>
 											<div className={styles.shopFooterBtns}>
-												<Button
-													size="sm"
-													variant="secondary"
-													onClick={() => handleTryItem(item)}
-												>
-													{isPinned ? 'Pinned' : 'Try'}
-												</Button>
 												{item.owned ? (
 													<Button
 														size="sm"
-														variant={item.equipped ? 'secondary' : 'primary'}
-														disabled={busy}
-														onClick={() => void handleEquip(item)}
+														variant={isDraftSelected ? 'secondary' : 'primary'}
+														onClick={() => handleSelectOrTry(item)}
 													>
-														{busy ? 'Saving…' : item.equipped ? 'Unequip' : 'Equip'}
-													</Button>
-												) : unavailable ? (
-													<Button size="sm" variant="secondary" disabled>
-														{item.locked ? 'Locked' : 'Unavailable'}
+														{isDraftSelected ? 'Remove' : 'Select'}
 													</Button>
 												) : (
-													<Button
-														size="sm"
-														variant="primary"
-														disabled={busy || !canAfford}
-														onClick={() => setConfirmItem(item)}
-													>
-														{canAfford ? 'Buy' : 'Need U'}
-													</Button>
+													<>
+														<Button
+															size="sm"
+															variant="secondary"
+															onClick={() => handleSelectOrTry(item)}
+														>
+															{isTryPreview ? 'Stop' : 'Preview'}
+														</Button>
+														{unavailable ? (
+															<Button size="sm" variant="secondary" disabled>
+																{item.locked ? 'Locked' : 'N/A'}
+															</Button>
+														) : (
+															<Button
+																size="sm"
+																variant="primary"
+																disabled={busy || !canAfford}
+																onClick={() => setConfirmItem(item)}
+															>
+																{canAfford ? 'Buy' : 'Need U'}
+															</Button>
+														)}
+													</>
 												)}
 											</div>
 										</div>

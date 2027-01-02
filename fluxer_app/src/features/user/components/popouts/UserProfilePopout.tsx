@@ -415,6 +415,7 @@ export const UserProfilePopout: React.FC<UserProfilePopoutProps> = observer(
 				<div ref={popoutContainerRef} data-flx="user.user-profile-popout.div">
 					<ProfileCardLayout
 						borderColor={borderColor}
+						userId={isWebhook ? null : user.id}
 						hoverRef={hoverRef}
 						className={cardClassName}
 						style={PROFILE_POPOUT_GEOMETRY_STYLE}

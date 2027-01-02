@@ -20,6 +20,7 @@ import {
 import type {DecorationSlot} from '@app/api/rewards/DecorationCatalog';
 import {
 	adjustUserUraniumByAdmin,
+	applyEquippedDecorations,
 	checkAdStartRateLimit,
 	equipOrUnequipDecoration,
 	getAdAvailability,
@@ -282,7 +283,7 @@ export async function handleSyncRewardsRequest(
 		if (pathname === '/api/v1/sync/rewards/shop/equip' && method === 'POST') {
 			const body = await readJson(request);
 			const slot = String(body.slot ?? '') as DecorationSlot;
-			if (slot !== 'frame' && slot !== 'effect' && slot !== 'name') {
+			if (slot !== 'frame' && slot !== 'effect' && slot !== 'name' && slot !== 'background') {
 				return json({code: 'INVALID_SLOT', message: 'Invalid decoration slot.'}, 400);
 			}
 			const decorationId =
@@ -292,6 +293,20 @@ export async function handleSyncRewardsRequest(
 						? body.decoration_id.trim()
 						: null;
 			const res = await equipOrUnequipDecoration({userId, decorationId, slot});
+			if (!res.ok) return json({code: res.code, message: res.message}, res.status);
+			return json({ok: true, equipped: res.equipped});
+		}
+
+		if (pathname === '/api/v1/sync/rewards/shop/apply' && method === 'POST') {
+			const body = await readJson(request);
+			const loadout: Partial<Record<DecorationSlot, string | null>> = {};
+			for (const slot of ['frame', 'effect', 'name', 'background'] as const) {
+				if (Object.prototype.hasOwnProperty.call(body, slot)) {
+					const val = body[slot];
+					loadout[slot] = val === null || val === '' ? null : typeof val === 'string' ? val.trim() : null;
+				}
+			}
+			const res = await applyEquippedDecorations({userId, loadout});
 			if (!res.ok) return json({code: res.code, message: res.message}, res.status);
 			return json({ok: true, equipped: res.equipped});
 		}

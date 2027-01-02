@@ -113,6 +113,7 @@ export interface EquippedDecorations {
 	frame: string | null;
 	effect: string | null;
 	name: string | null;
+	background: string | null;
 }
 
 export interface SuspiciousRewardEvent {
@@ -412,7 +413,7 @@ export async function getWalletSnapshot(
 		daily_remaining: dailyRemaining,
 		reward_per_ad: doc.config.uraniumPerAd,
 		owned_count: Object.keys(doc.ownedDecorationsByUser[userId] ?? {}).length,
-		equipped: doc.equippedByUser[userId] ?? {frame: null, effect: null, name: null},
+		equipped: normalizeEquipped(doc.equippedByUser[userId]),
 		ad_availability: availability,
 		recent_transactions: recentTransactions,
 	};
@@ -797,7 +798,7 @@ export async function getShopCatalogForUser(
 	const {doc} = await adapter.read();
 	const wallet = doc.walletsByUser[userId];
 	const owned = doc.ownedDecorationsByUser[userId] ?? {};
-	const equipped = doc.equippedByUser[userId] ?? {frame: null, effect: null, name: null};
+	const equipped = normalizeEquipped(doc.equippedByUser[userId]);
 
 	const items = DEFAULT_DECORATION_CATALOG.map((def) => {
 		const eff = resolveEffectiveDecoration(def, doc.decorationsById[def.id]);
@@ -967,12 +968,22 @@ export async function purchaseDecoration(
 	});
 }
 
+function normalizeEquipped(raw: Partial<EquippedDecorations> | null | undefined): EquippedDecorations {
+	return {
+		frame: typeof raw?.frame === 'string' && raw.frame.trim() ? raw.frame.trim() : null,
+		effect: typeof raw?.effect === 'string' && raw.effect.trim() ? raw.effect.trim() : null,
+		name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : null,
+		background: typeof raw?.background === 'string' && raw.background.trim() ? raw.background.trim() : null,
+	};
+}
+
 export async function equipOrUnequipDecoration(
 	params: {userId: string; decorationId: string | null; slot: DecorationSlot},
 	adapter: RewardsStoreAdapter = firebaseRewardsAdapter,
 ): Promise<{ok: true; equipped: EquippedDecorations} | {ok: false; status: number; code: string; message: string}> {
 	return mutateRewards(adapter, (doc) => {
-		const equipped = (doc.equippedByUser[params.userId] ??= {frame: null, effect: null, name: null});
+		const equipped = normalizeEquipped(doc.equippedByUser[params.userId]);
+		doc.equippedByUser[params.userId] = equipped;
 		if (params.decorationId === null || params.decorationId === '') {
 			equipped[params.slot] = null;
 			return {ok: true as const, equipped: {...equipped}};
@@ -993,10 +1004,54 @@ export async function equipOrUnequipDecoration(
 	});
 }
 
+/**
+ * Atomically saves/applies a full profile customization loadout across all 4 slots.
+ * Rejects any unowned, unknown, or mismatched decoration WITHOUT overwriting the saved state.
+ */
+export async function applyEquippedDecorations(
+	params: {
+		userId: string;
+		loadout: Partial<Record<DecorationSlot, string | null>>;
+	},
+	adapter: RewardsStoreAdapter = firebaseRewardsAdapter,
+): Promise<{ok: true; equipped: EquippedDecorations} | {ok: false; status: number; code: string; message: string}> {
+	return mutateRewards(adapter, (doc) => {
+		const current = normalizeEquipped(doc.equippedByUser[params.userId]);
+		const next: EquippedDecorations = {...current};
+		const ownedMap = doc.ownedDecorationsByUser[params.userId] ?? {};
+		const slots: DecorationSlot[] = ['frame', 'effect', 'name', 'background'];
+
+		for (const slot of slots) {
+			if (!(slot in params.loadout)) continue;
+			const rawId = params.loadout[slot];
+			if (rawId === null || rawId === '' || rawId === undefined) {
+				next[slot] = null;
+				continue;
+			}
+			const id = String(rawId).trim();
+			const def = DECORATION_BY_ID.get(id);
+			if (!def) {
+				return {ok: false as const, status: 404, code: 'UNKNOWN_DECORATION', message: `Decoration "${id}" not found.`};
+			}
+			if (def.slot !== slot) {
+				return {ok: false as const, status: 400, code: 'SLOT_MISMATCH', message: `${def.name} cannot be equipped in the ${slot} slot.`};
+			}
+			if (!ownedMap[def.id]) {
+				return {ok: false as const, status: 403, code: 'NOT_OWNED', message: `You do not own "${def.name}".`};
+			}
+			next[slot] = def.id;
+		}
+
+		doc.equippedByUser[params.userId] = next;
+		return {ok: true as const, equipped: {...next}};
+	});
+}
+
 export interface EquippedDecorationPublic {
 	frame: {id: string; name: string; css_key: string; accent_color: string; secondary_color: string; animated: boolean} | null;
 	effect: {id: string; name: string; css_key: string; accent_color: string; secondary_color: string; animated: boolean} | null;
 	name: {id: string; name: string; css_key: string; accent_color: string; secondary_color: string; animated: boolean} | null;
+	background: {id: string; name: string; css_key: string; accent_color: string; secondary_color: string; animated: boolean} | null;
 }
 
 function mapPublicDecoration(id: string | null) {
@@ -1025,6 +1080,7 @@ export async function getEquippedDecorationsMap(
 			frame: mapPublicDecoration(eq?.frame ?? null),
 			effect: mapPublicDecoration(eq?.effect ?? null),
 			name: mapPublicDecoration(eq?.name ?? null),
+			background: mapPublicDecoration(eq?.background ?? null),
 		};
 	}
 	return out;

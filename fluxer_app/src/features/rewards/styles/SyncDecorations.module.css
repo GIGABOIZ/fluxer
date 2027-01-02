@@ -359,7 +359,58 @@
 	display: inline-block;
 }
 
+/* ===== Profile Backgrounds (animated full-card surface layers) ===== */
+.cardBgLayer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 0;
+	border-radius: inherit;
+	overflow: hidden;
+}
+
+.bg-midnight-grid {
+	background-color: #090c14;
+	background-image:
+		linear-gradient(rgba(0, 240, 255, 0.14) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(0, 240, 255, 0.14) 1px, transparent 1px),
+		radial-gradient(ellipse at 50% 0%, rgba(0, 240, 255, 0.22), transparent 65%);
+	background-size: 26px 26px, 26px 26px, 100% 100%;
+	animation: syncBgGridPan 8s linear infinite;
+}
+
+.bg-aurora-glass {
+	background-color: #0b111c;
+	background-image:
+		radial-gradient(circle at 18% 22%, rgba(34, 211, 238, 0.34), transparent 52%),
+		radial-gradient(circle at 82% 72%, rgba(168, 85, 247, 0.34), transparent 56%),
+		radial-gradient(circle at 52% 48%, rgba(52, 211, 153, 0.2), transparent 58%);
+	background-size: 160% 160%;
+	animation: syncBgAuroraPan 9s ease-in-out infinite alternate;
+}
+
+.bg-solar-synth {
+	background-color: #160c14;
+	background-image:
+		linear-gradient(145deg, rgba(255, 230, 0, 0.22) 0%, rgba(249, 115, 22, 0.26) 42%, rgba(244, 63, 94, 0.28) 78%, rgba(24, 12, 24, 0.92) 100%);
+	background-size: 220% 220%;
+	animation: syncBgSolarPan 7s ease-in-out infinite alternate;
+}
+
+.bg-punk-paper {
+	background-color: #0b0d09;
+	background-image:
+		radial-gradient(rgba(184, 255, 0, 0.32) 1.4px, transparent 0),
+		linear-gradient(160deg, rgba(184, 255, 0, 0.14), rgba(0, 240, 255, 0.08) 55%, rgba(11, 13, 9, 0.95));
+	background-size: 16px 16px, 100% 100%;
+	animation: syncBgPunkPan 5.5s linear infinite;
+}
+
 /* Pause cosmetic animations only when browser tab is hidden to save CPU/battery */
+:global(html.sync-tab-hidden) .bg-midnight-grid,
+:global(html.sync-tab-hidden) .bg-aurora-glass,
+:global(html.sync-tab-hidden) .bg-solar-synth,
+:global(html.sync-tab-hidden) .bg-punk-paper,
 :global(html.sync-tab-hidden) .frame-neon-ring::before,
 :global(html.sync-tab-hidden) .frame-neon-ring::after,
 :global(html.sync-tab-hidden) .frame-amber-orbit::before,
@@ -517,5 +568,41 @@
 @keyframes syncNameShift {
 	to {
 		background-position: 260% center;
+	}
+}
+
+@keyframes syncBgGridPan {
+	from {
+		background-position: 0 0, 0 0, 50% 0%;
+	}
+	to {
+		background-position: 26px 26px, 26px 26px, 50% 0%;
+	}
+}
+
+@keyframes syncBgAuroraPan {
+	0% {
+		background-position: 0% 20%;
+	}
+	100% {
+		background-position: 100% 80%;
+	}
+}
+
+@keyframes syncBgSolarPan {
+	0% {
+		background-position: 0% 50%;
+	}
+	100% {
+		background-position: 100% 50%;
+	}
+}
+
+@keyframes syncBgPunkPan {
+	from {
+		background-position: 0 0, 0 0;
+	}
+	to {
+		background-position: 16px 16px, 0 0;
 	}
 }

@@ -281,6 +281,7 @@ export const ProfilePreview: React.FC<ProfilePreviewProps> = observer(
 				>
 					<ProfileCardLayout
 						borderColor={accentColor}
+						userId={user.id}
 						showPreviewLabel={showPreviewLabel}
 						className={styles.previewCard}
 						data-flx="user.profile.profile-preview.profile-card-layout"

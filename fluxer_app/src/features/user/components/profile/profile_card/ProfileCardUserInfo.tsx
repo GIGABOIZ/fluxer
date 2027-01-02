@@ -28,6 +28,8 @@ interface ProfileCardUserInfoProps {
 	displayNameClassName?: string;
 	user: User;
 	pronouns?: string | null;
+	/** Optional live preview override (`undefined` = use equipped from backend, `null` = preview none). */
+	previewNameCssKey?: string | null;
 	showUsername?: boolean;
 	isClickable?: boolean;
 	isWebhook?: boolean;
@@ -43,6 +45,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 		displayNameClassName,
 		user,
 		pronouns,
+		previewNameCssKey,
 		showUsername = true,
 		isClickable = true,
 		isWebhook = false,
@@ -62,8 +65,10 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbNameplateUser(user);
 		const isVerified = isSyncVerifiedUser(user);
-		const equipped = useEquippedDecorations(isWebhook ? null : user.id);
-		const nameDecClass = equipped?.name ? resolveDecorationClass(equipped.name.css_key) : undefined;
+		const equipped = useEquippedDecorations(!isWebhook && previewNameCssKey === undefined ? user.id : null);
+		const effectiveNameCssKey =
+			previewNameCssKey !== undefined ? previewNameCssKey : (equipped?.name?.css_key ?? null);
+		const nameDecClass = effectiveNameCssKey ? resolveDecorationClass(effectiveNameCssKey) : undefined;
 		const displayNameButton = (
 			<button
 				ref={displayNameRef}
@@ -73,12 +78,12 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 				style={displayNameStyle}
 				data-flx="user.profile.profile-card.profile-card-user-info.name-button.display-name-click"
 			>
-				{isFounder ? (
+				{nameDecClass ? (
+					<span data-sync-deco="true" className={nameDecClass}>{displayName}</span>
+				) : isFounder ? (
 					<span className="syncFounderUsername">{displayName}</span>
 				) : isRgbDecorated ? (
 					<span className="syncRgbUsername">{displayName}</span>
-				) : nameDecClass ? (
-					<span data-sync-deco="true" className={nameDecClass}>{displayName}</span>
 				) : (
 					displayName
 				)}

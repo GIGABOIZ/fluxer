@@ -4,10 +4,11 @@ export type DecorationCategory =
 	| 'profile_frame'
 	| 'animated_frame'
 	| 'profile_effect'
+	| 'profile_background'
 	| 'name_decoration'
 	| 'exclusive';
 
-export type DecorationSlot = 'frame' | 'effect' | 'name';
+export type DecorationSlot = 'frame' | 'effect' | 'name' | 'background';
 
 export interface DecorationDefinition {
 	id: string;
@@ -27,6 +28,7 @@ export const DECORATION_CATEGORY_LABELS: Record<DecorationCategory, string> = {
 	profile_frame: 'Profile Frames',
 	animated_frame: 'Animated Frames',
 	profile_effect: 'Profile Effects',
+	profile_background: 'Profile Backgrounds',
 	name_decoration: 'Name Decorations',
 	exclusive: 'Exclusive Cosmetics',
 };
@@ -194,6 +196,60 @@ export const DEFAULT_DECORATION_CATALOG: ReadonlyArray<DecorationDefinition> = [
 		secondaryColor: '#fb7185',
 		animated: true,
 		rarity: 'epic',
+	},
+
+	// Profile Backgrounds (200–350 Uranium)
+	{
+		id: 'bg_midnight_grid',
+		name: 'Midnight Pulse Grid',
+		description: 'Animated dark cyber grid softly drifting behind your profile card.',
+		category: 'profile_background',
+		slot: 'background',
+		defaultPriceUranium: 200,
+		cssKey: 'bg-midnight-grid',
+		accentColor: '#00f0ff',
+		secondaryColor: '#0b0b14',
+		animated: true,
+		rarity: 'rare',
+	},
+	{
+		id: 'bg_aurora_glass',
+		name: 'Aurora Silk Wash',
+		description: 'Flowing cyan, violet, and emerald aurora gradient behind your profile.',
+		category: 'profile_background',
+		slot: 'background',
+		defaultPriceUranium: 250,
+		cssKey: 'bg-aurora-glass',
+		accentColor: '#22d3ee',
+		secondaryColor: '#a855f7',
+		animated: true,
+		rarity: 'epic',
+	},
+	{
+		id: 'bg_solar_synth',
+		name: 'Solar Horizon Flow',
+		description: 'Warm sunset amber and rose synthwave sheen sliding softly across your card.',
+		category: 'profile_background',
+		slot: 'background',
+		defaultPriceUranium: 250,
+		cssKey: 'bg-solar-synth',
+		accentColor: '#ffe600',
+		secondaryColor: '#f43f5e',
+		animated: true,
+		rarity: 'epic',
+	},
+	{
+		id: 'bg_punk_paper',
+		name: 'SYNC Lime Blueprint',
+		description: 'Editorial acid-lime halftone pattern drifting smoothly on deep obsidian.',
+		category: 'profile_background',
+		slot: 'background',
+		defaultPriceUranium: 350,
+		cssKey: 'bg-punk-paper',
+		accentColor: '#b8ff00',
+		secondaryColor: '#00f0ff',
+		animated: true,
+		rarity: 'exclusive',
 	},
 
 	// Exclusive Cosmetics (500 Uranium)

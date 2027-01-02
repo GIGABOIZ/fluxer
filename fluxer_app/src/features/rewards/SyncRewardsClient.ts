@@ -51,7 +51,17 @@ export interface EquippedDecorationsPublic {
 	frame: EquippedDecorationEntry | null;
 	effect: EquippedDecorationEntry | null;
 	name: EquippedDecorationEntry | null;
+	background: EquippedDecorationEntry | null;
 }
+
+export interface EquippedDecorationIds {
+	frame: string | null;
+	effect: string | null;
+	name: string | null;
+	background: string | null;
+}
+
+export type DecorationSlot = 'frame' | 'effect' | 'name' | 'background';
 
 export interface WalletSnapshot {
 	user_id: string;
@@ -63,7 +73,7 @@ export interface WalletSnapshot {
 	daily_remaining: number;
 	reward_per_ad: number;
 	owned_count: number;
-	equipped: {frame: string | null; effect: string | null; name: string | null};
+	equipped: EquippedDecorationIds;
 	ad_availability: AdAvailability;
 	recent_transactions: Array<UraniumTransaction>;
 }
@@ -72,9 +82,15 @@ export interface ShopDecorationItem {
 	id: string;
 	name: string;
 	description: string;
-	category: 'profile_frame' | 'animated_frame' | 'profile_effect' | 'name_decoration' | 'exclusive';
+	category:
+		| 'profile_frame'
+		| 'animated_frame'
+		| 'profile_effect'
+		| 'profile_background'
+		| 'name_decoration'
+		| 'exclusive';
 	category_label: string;
-	slot: 'frame' | 'effect' | 'name';
+	slot: DecorationSlot;
 	price_uranium: number;
 	css_key: string;
 	accent_color: string;
@@ -90,7 +106,7 @@ export interface ShopDecorationItem {
 
 export interface ShopCatalogResponse {
 	balance: number;
-	equipped: {frame: string | null; effect: string | null; name: string | null};
+	equipped: EquippedDecorationIds;
 	categories: Record<string, string>;
 	items: Array<ShopDecorationItem>;
 }
@@ -216,12 +232,22 @@ export function purchaseShopDecoration(
 	);
 }
 
-export function equipShopDecoration(slot: 'frame' | 'effect' | 'name', decorationId: string | null) {
-	return apiRequest<{ok: boolean; equipped: {frame: string | null; effect: string | null; name: string | null}}>(
+export function equipShopDecoration(slot: DecorationSlot, decorationId: string | null) {
+	return apiRequest<{ok: boolean; equipped: EquippedDecorationIds}>(
 		'/api/v1/sync/rewards/shop/equip',
 		{
 			method: 'POST',
 			body: JSON.stringify({slot, decoration_id: decorationId}),
+		},
+	);
+}
+
+export function applyShopDecorations(loadout: Partial<EquippedDecorationIds>) {
+	return apiRequest<{ok: boolean; equipped: EquippedDecorationIds}>(
+		'/api/v1/sync/rewards/shop/apply',
+		{
+			method: 'POST',
+			body: JSON.stringify(loadout),
 		},
 	);
 }
@@ -232,27 +258,72 @@ const equippedCache = new Map<string, {value: EquippedDecorationsPublic; fetched
 const equippedInFlight = new Map<string, Promise<EquippedDecorationsPublic | null>>();
 const listeners = new Set<() => void>();
 const CACHE_TTL_MS = 60_000;
+const EMPTY_EQUIPPED: EquippedDecorationsPublic = {frame: null, effect: null, name: null, background: null};
+
+let syncChannel: BroadcastChannel | null = null;
+function getSyncChannel(): BroadcastChannel | null {
+	if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+	if (!syncChannel) {
+		try {
+			syncChannel = new BroadcastChannel('sync-decorations');
+			syncChannel.onmessage = (ev) => {
+				const data = ev.data as {type?: string; userId?: string; value?: EquippedDecorationsPublic} | null;
+				if (!data?.userId) return;
+				if (data.type === 'set' && data.value) {
+					equippedCache.set(data.userId, {value: data.value, fetchedAt: Date.now()});
+				} else {
+					equippedCache.delete(data.userId);
+					void loadEquippedDecorations(data.userId, true);
+				}
+				for (const cb of listeners) cb();
+			};
+		} catch {
+			return null;
+		}
+	}
+	return syncChannel;
+}
+
+export function setEquippedCacheEntry(userId: string, value: EquippedDecorationsPublic): void {
+	if (!userId || userId === '0') return;
+	equippedCache.set(userId, {value, fetchedAt: Date.now()});
+	for (const cb of listeners) cb();
+	getSyncChannel()?.postMessage({type: 'set', userId, value});
+}
 
 export function invalidateEquippedCache(userId: string): void {
 	equippedCache.delete(userId);
+	void loadEquippedDecorations(userId, true);
 	for (const cb of listeners) cb();
+	getSyncChannel()?.postMessage({type: 'invalidate', userId});
 }
 
-export async function loadEquippedDecorations(userId: string): Promise<EquippedDecorationsPublic | null> {
+export async function loadEquippedDecorations(
+	userId: string,
+	force = false,
+): Promise<EquippedDecorationsPublic | null> {
 	if (!userId || userId === '0') return null;
 	const cached = equippedCache.get(userId);
-	if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+	if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
 		return cached.value;
 	}
 	const pending = equippedInFlight.get(userId);
-	if (pending) return pending;
+	if (!force && pending) return pending;
 	const req = (async () => {
 		const res = await apiRequest<{equipped: Record<string, EquippedDecorationsPublic>}>(
 			`/api/v1/sync/rewards/equipped?user_ids=${encodeURIComponent(userId)}`,
 			{auth: false},
 		);
 		if (!res.ok) return null;
-		const val = res.data.equipped[userId] ?? {frame: null, effect: null, name: null};
+		const raw = res.data.equipped[userId];
+		const val: EquippedDecorationsPublic = raw
+			? {
+					frame: raw.frame ?? null,
+					effect: raw.effect ?? null,
+					name: raw.name ?? null,
+					background: raw.background ?? null,
+				}
+			: EMPTY_EQUIPPED;
 		equippedCache.set(userId, {value: val, fetchedAt: Date.now()});
 		for (const cb of listeners) cb();
 		return val;
@@ -267,6 +338,7 @@ export function useEquippedDecorations(userId: string | null | undefined): Equip
 	const [tick, setTick] = useState(0);
 	useEffect(() => {
 		if (!userId || userId === '0') return;
+		getSyncChannel();
 		const onChange = () => setTick((n) => n + 1);
 		listeners.add(onChange);
 		void loadEquippedDecorations(userId);

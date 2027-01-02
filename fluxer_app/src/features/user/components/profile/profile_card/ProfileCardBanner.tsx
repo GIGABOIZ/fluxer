@@ -2,6 +2,11 @@
 
 import {useAnimatedImageUrl} from '@app/features/app/hooks/useAnimatedImageUrl';
 import {GifIndicator} from '@app/features/channel/components/embeds/media/GifIndicator';
+import {
+	getDecorationProfileFrameClass,
+	resolveDecorationClass,
+} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {StatusAwareAvatar} from '@app/features/ui/components/StatusAwareAvatar';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
@@ -13,6 +18,7 @@ import {
 } from '@app/features/user/constants/UserProfileSurfaceGeometry';
 import type {User} from '@app/features/user/models/User';
 import {useDirection} from '@base-ui/react/direction-provider';
+import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 
@@ -23,6 +29,9 @@ interface ProfileCardBannerProps {
 	user: User;
 	avatarUrl: string | null;
 	hoverAvatarUrl: string | null;
+	/** Optional live preview overrides (`undefined` = use equipped from backend, `null` = preview none). */
+	previewFrameCssKey?: string | null;
+	previewEffectCssKey?: string | null;
 	disablePresence?: boolean;
 	isClickable?: boolean;
 	onAvatarClick?: () => void;
@@ -38,12 +47,22 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 		user,
 		avatarUrl,
 		hoverAvatarUrl,
+		previewFrameCssKey,
+		previewEffectCssKey,
 		disablePresence = false,
 		isClickable = true,
 		onAvatarClick,
 		onAvatarContextMenu,
 		onBannerContextMenu,
 	}) => {
+		const needBackendDecorations = previewFrameCssKey === undefined || previewEffectCssKey === undefined;
+		const equipped = useEquippedDecorations(needBackendDecorations ? user.id : null);
+		const frameCssKey =
+			previewFrameCssKey !== undefined ? previewFrameCssKey : (equipped?.frame?.css_key ?? null);
+		const effectCssKey =
+			previewEffectCssKey !== undefined ? previewEffectCssKey : (equipped?.effect?.css_key ?? null);
+		const frameClass = frameCssKey ? resolveDecorationClass(frameCssKey) : '';
+		const effectClass = effectCssKey ? resolveDecorationClass(effectCssKey) : '';
 		const bannerHeight = PROFILE_POPOUT_GEOMETRY.bannerHeightPx;
 		const direction = useDirection();
 		const headerStyle = useMemo<React.CSSProperties>(
@@ -154,6 +173,23 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 							/>
 						)}
 					</div>
+					{effectClass && (
+						<div
+							aria-hidden="true"
+							data-sync-deco="true"
+							className={effectClass}
+							style={{
+								position: 'absolute',
+								inset: 0,
+								pointerEvents: 'none',
+								zIndex: 1,
+								maskImage: bannerMaskImage,
+								WebkitMaskImage: bannerMaskImage,
+								maskRepeat: 'no-repeat',
+								WebkitMaskRepeat: 'no-repeat',
+							}}
+						/>
+					)}
 					{showGifIndicator && <GifIndicator data-flx="user.profile.profile-card.profile-card-banner.gif-indicator" />}
 				</div>
 				<FocusRing offset={-2} data-flx="user.profile.profile-card.profile-card-banner.focus-ring">
@@ -161,7 +197,12 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 						type="button"
 						onClick={onAvatarClick}
 						onContextMenu={onAvatarContextMenu}
-						className={styles.avatarButton}
+						data-sync-deco={frameClass ? 'true' : undefined}
+						className={clsx(
+							styles.avatarButton,
+							frameClass && getDecorationProfileFrameClass(),
+							frameClass,
+						)}
 						data-flx="user.profile.profile-card.profile-card-banner.avatar-button.avatar-click"
 					>
 						<StatusAwareAvatar

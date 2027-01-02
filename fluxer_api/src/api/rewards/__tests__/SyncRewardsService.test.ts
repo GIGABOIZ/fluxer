@@ -13,6 +13,7 @@ import {
 } from '@app/api/rewards/AdProviders';
 import {
 	adjustUserUraniumByAdmin,
+	applyEquippedDecorations,
 	equipOrUnequipDecoration,
 	getAdAvailability,
 	getEquippedDecorationsMap,
@@ -369,5 +370,52 @@ describe('SYNC Rewards, Uranium Wallet & Decoration Shop', () => {
 			expect(pingRes.transaction).toBeNull();
 			expect(pingRes.wallet).toBeNull();
 		}
+	});
+
+	it('atomically saves full 4-slot loadout including profile background and rejects unowned items without mutating saved state', async () => {
+		await adjustUserUraniumByAdmin({
+			targetUserId: 'u-studio',
+			amount: 500,
+			type: 'admin_grant',
+			reason: 'Studio test grant',
+			actorUserId: 'owner',
+			actorUsername: 'gigaboiz',
+		});
+
+		const buyFrame = await purchaseDecoration({userId: 'u-studio', decorationId: 'frame_neon_ring'});
+		const buyBg = await purchaseDecoration({userId: 'u-studio', decorationId: 'bg_midnight_grid'});
+		expect(buyFrame.ok && buyBg.ok).toBe(true);
+
+		// Atomic apply succeeds for owned frame + background
+		const applyOk = await applyEquippedDecorations({
+			userId: 'u-studio',
+			loadout: {frame: 'frame_neon_ring', background: 'bg_midnight_grid'},
+		});
+		expect(applyOk.ok).toBe(true);
+		if (applyOk.ok) {
+			expect(applyOk.equipped.frame).toBe('frame_neon_ring');
+			expect(applyOk.equipped.background).toBe('bg_midnight_grid');
+		}
+
+		// Attempting to sneak in an unowned effect rejects atomically and preserves previous saved loadout
+		const applyFail = await applyEquippedDecorations({
+			userId: 'u-studio',
+			loadout: {frame: null, effect: 'fx_aurora_drift'},
+		});
+		expect(applyFail.ok).toBe(false);
+		if (!applyFail.ok) expect(applyFail.code).toBe('NOT_OWNED');
+
+		const pubMap = await getEquippedDecorationsMap(['u-studio']);
+		expect(pubMap['u-studio']?.frame?.id).toBe('frame_neon_ring');
+		expect(pubMap['u-studio']?.background?.id).toBe('bg_midnight_grid');
+		expect(pubMap['u-studio']?.effect).toBeNull();
+
+		// Slot mismatch rejected
+		const mismatch = await applyEquippedDecorations({
+			userId: 'u-studio',
+			loadout: {name: 'bg_midnight_grid'},
+		});
+		expect(mismatch.ok).toBe(false);
+		if (!mismatch.ok) expect(mismatch.code).toBe('SLOT_MISMATCH');
 	});
 });
