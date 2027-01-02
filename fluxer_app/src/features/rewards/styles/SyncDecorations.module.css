@@ -28,6 +28,7 @@
 	content: '';
 	position: absolute;
 	inset: -5px;
+	border: 0;
 	border-radius: 9999px;
 	pointer-events: none;
 	box-sizing: border-box;
@@ -39,12 +40,23 @@
 	content: '';
 	position: absolute;
 	inset: -3px !important;
+	border: 0;
 	border-radius: 9999px;
 	pointer-events: none;
 	box-sizing: border-box;
 	will-change: transform, opacity;
 	padding: 2px !important;
+}
+
+/* Tighten border thickness ONLY on solid-border rings (never force border-width on conic-gradient rings!) */
+.frameCompact.frame-neon-ring::before,
+.frameCompact.frame-amber-orbit::before,
+.frameCompact.frame-frost-border::before,
+.frameCompact.anim-cyber-pulse::before,
+.frameCompact.anim-cyber-pulse::after,
+.frameCompact.anim-prism-sweep::before {
 	border-width: 2px !important;
+	padding: 0 !important;
 }
 
 .frame::before,
