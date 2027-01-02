@@ -290,9 +290,9 @@
 }
 
 .previewStage {
-	height: 82px;
+	height: 92px;
 	border-radius: 0.65rem;
-	background: rgba(0, 0, 0, 0.32);
+	background: radial-gradient(circle at center, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.42));
 	border: 1px solid var(--background-header-secondary);
 	display: flex;
 	align-items: center;
@@ -302,8 +302,8 @@
 }
 
 .previewAvatar {
-	width: 44px;
-	height: 44px;
+	width: 50px;
+	height: 50px;
 	border-radius: 999px;
 	background: linear-gradient(135deg, #27272a, #52525b);
 	display: flex;
@@ -311,7 +311,9 @@
 	justify-content: center;
 	font-weight: 900;
 	color: #fff;
-	font-size: 0.95rem;
+	font-size: 1rem;
+	position: relative;
+	z-index: 1;
 }
 
 .previewName {

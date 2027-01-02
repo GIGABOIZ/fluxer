@@ -2,7 +2,10 @@
 
 import {useAnimatedImageUrl} from '@app/features/app/hooks/useAnimatedImageUrl';
 import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
-import decStyles from '@app/features/rewards/styles/SyncDecorations.module.css';
+import {
+	getDecorationFrameBaseClass,
+	resolveDecorationClass,
+} from '@app/features/rewards/utils/resolveDecorationClass';
 import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {clsx} from 'clsx';
 import {GifIndicator} from '@app/features/channel/components/embeds/media/GifIndicator';
@@ -67,8 +70,8 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 		const {i18n} = useLingui();
 		const direction = useDirection();
 		const equipped = useEquippedDecorations(user.id);
-		const effectClass = equipped?.effect ? decStyles[equipped.effect.css_key] : undefined;
-		const frameClass = equipped?.frame ? decStyles[equipped.frame.css_key] : undefined;
+		const effectClass = equipped?.effect ? resolveDecorationClass(equipped.effect.css_key) : undefined;
+		const frameClass = equipped?.frame ? resolveDecorationClass(equipped.frame.css_key) : undefined;
 		const {
 			hoverRef: bannerHoverRef,
 			imageUrl: activeBannerUrl,
@@ -303,7 +306,7 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 						<div
 							className={clsx(
 								userProfileModalStyles.avatarContainer,
-								frameClass && decStyles.frame,
+								frameClass && getDecorationFrameBaseClass(),
 								frameClass,
 							)}
 							style={avatarContainerStyle}

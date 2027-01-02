@@ -6,7 +6,10 @@ import {
 	getClientRewardedAdAdapter,
 	getSyncPlatformLabel,
 } from '@app/features/rewards/adapters/RewardedAdAdapters';
-import decStyles from '@app/features/rewards/styles/SyncDecorations.module.css';
+import {
+	getDecorationFrameBaseClass,
+	resolveDecorationClass,
+} from '@app/features/rewards/utils/resolveDecorationClass';
 import {
 	type AdSessionHistoryItem,
 	equipShopDecoration,
@@ -24,6 +27,7 @@ import {
 import {Button} from '@app/features/ui/button/Button';
 import styles from '@app/features/user/components/modals/tabs/RewardsShopTab.module.css';
 import Users from '@app/features/user/state/Users';
+import {getUserAvatarURL} from '@app/features/user/utils/AvatarUtils';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -64,15 +68,33 @@ function formatDate(iso: string): string {
 	return d.toLocaleString();
 }
 
-function DecorationPreview({item, displayName}: {item: ShopDecorationItem; displayName: string}) {
+function DecorationPreview({
+	item,
+	displayName,
+	avatarUrl,
+}: {
+	item: ShopDecorationItem;
+	displayName: string;
+	avatarUrl?: string | null;
+}) {
 	const initial = (displayName.trim().slice(0, 1) || 'S').toUpperCase();
-	const cssClass = decStyles[item.css_key] ?? '';
+	const cssClass = resolveDecorationClass(item.css_key);
+	const avatarNode = avatarUrl ? (
+		<img
+			src={avatarUrl}
+			alt=""
+			className={styles.previewAvatar}
+			style={{objectFit: 'cover'}}
+		/>
+	) : (
+		<div className={styles.previewAvatar}>{initial}</div>
+	);
 
 	if (item.slot === 'frame') {
 		return (
 			<div className={styles.previewStage}>
-				<div className={clsx(decStyles.frame, cssClass)}>
-					<div className={styles.previewAvatar}>{initial}</div>
+				<div className={clsx(getDecorationFrameBaseClass(), cssClass)}>
+					{avatarNode}
 				</div>
 			</div>
 		);
@@ -80,7 +102,7 @@ function DecorationPreview({item, displayName}: {item: ShopDecorationItem; displ
 	if (item.slot === 'effect') {
 		return (
 			<div className={clsx(styles.previewStage, cssClass)}>
-				<div className={styles.previewAvatar}>{initial}</div>
+				{avatarNode}
 			</div>
 		);
 	}
@@ -94,7 +116,9 @@ function DecorationPreview({item, displayName}: {item: ShopDecorationItem; displ
 export const RewardsShopTab: React.FC = observer(() => {
 	const platform = useMemo(() => detectSyncPlatform(), []);
 	const userId = Authentication.isAuthenticated ? Authentication.currentUserId : null;
-	const displayName = Users.currentUser?.globalName || Users.currentUser?.username || 'SYNC User';
+	const currentUser = Users.currentUser;
+	const displayName = currentUser?.globalName || currentUser?.username || 'SYNC User';
+	const avatarUrl = currentUser ? getUserAvatarURL({id: currentUser.id, avatar: currentUser.avatar}, true) : null;
 
 	const [subTab, setSubTab] = useState<SubTab>('wallet');
 	const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
@@ -399,7 +423,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 										key={item.id}
 										className={clsx(styles.shopCard, item.owned && styles.shopCardOwned)}
 									>
-										<DecorationPreview item={item} displayName={displayName} />
+										<DecorationPreview item={item} displayName={displayName} avatarUrl={avatarUrl} />
 										<div className={styles.shopMeta}>
 											<span className={styles.rarityPill}>{item.rarity}</span>
 											<div className={styles.shopName}>{item.name}</div>
@@ -515,7 +539,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 				<div className={styles.modalBackdrop} onClick={() => busyItemId === null && setConfirmItem(null)}>
 					<div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
 						<h3 className={styles.cardTitle}>Confirm Purchase</h3>
-						<DecorationPreview item={confirmItem} displayName={displayName} />
+						<DecorationPreview item={confirmItem} displayName={displayName} avatarUrl={avatarUrl} />
 						<p className={styles.cardDesc}>
 							Purchase <strong>{confirmItem.name}</strong> for <strong>{confirmItem.price_uranium} Uranium</strong>?
 							Your new balance will be <strong>{(wallet?.balance ?? 0) - confirmItem.price_uranium} Uranium</strong>.
