@@ -498,9 +498,9 @@ html:not(.reduced-motion) [class*='mobileFab']:active {
 
 /* ---- Reduced Motion Accessibility Safety ---- */
 @media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
+	*:not([data-sync-deco='true']),
+	*:not([data-sync-deco='true'])::before,
+	*:not([data-sync-deco='true'])::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;

@@ -285,7 +285,7 @@ function DemoProfileShowcase({
 
 			<div className={styles.demoLayout}>
 				<div className={clsx(styles.demoBackdrop, themeObj.className)}>
-					<div className={styles.demoCard}>
+					<div className={clsx(styles.demoCard, bgClass && styles.demoCardHasDarkBg)}>
 						{bgClass && (
 							<div
 								aria-hidden="true"

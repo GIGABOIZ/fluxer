@@ -455,6 +455,23 @@
 	z-index: 1;
 }
 
+/* Ensure crisp high-contrast ink whenever an animated dark profile background is layered over a light/punk theme */
+.demoCardHasDarkBg {
+	--demo-text: #f8fafc;
+	--demo-muted: #cbd5e1;
+	--demo-ring-cutout: #0b111c;
+	--demo-chip-bg: rgba(0, 0, 0, 0.45);
+	--demo-chip-border: rgba(255, 255, 255, 0.28);
+}
+
+.demoCardHasDarkBg .demoRoleChip {
+	color: #f8fafc;
+}
+
+.demoCardHasDarkBg .demoDisplayName {
+	filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.75));
+}
+
 .saveBar {
 	display: flex;
 	align-items: center;
