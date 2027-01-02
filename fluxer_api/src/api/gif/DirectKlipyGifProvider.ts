@@ -21,7 +21,7 @@ const DEFAULT_CONTENT_FILTER = 'low';
 const GIF_PROVIDER_META: GifProviderMeta = {
 	name: 'klipy',
 	displayName: 'Klipy',
-	attributionRequired: false,
+	attributionRequired: true,
 };
 
 function normalizeLocale(locale: string): string {

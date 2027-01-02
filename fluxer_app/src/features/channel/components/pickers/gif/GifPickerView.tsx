@@ -10,6 +10,7 @@ import {GifPickerHeader} from '@app/features/channel/components/pickers/gif/GifP
 import {GifPickerLoadingSkeletonGrid} from '@app/features/channel/components/pickers/gif/GifPickerLoadingSkeletonGrid';
 import {GifPickerState} from '@app/features/channel/components/pickers/gif/GifPickerState';
 import {ImportFavoriteGifsModal} from '@app/features/channel/components/pickers/gif/ImportFavoriteGifsModal';
+import {KlipySearchBarAttribution} from '@app/features/channel/components/pickers/gif/KlipyAttribution';
 import {useScrollerViewport} from '@app/features/channel/components/pickers/shared/useScrollerViewport';
 import {PickerEmptyState} from '@app/features/channel/components/shared/PickerEmptyState';
 import * as FavoriteGifCommands from '@app/features/expressions/commands/FavoriteGifCommands';
@@ -130,6 +131,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 				>
 					<Spinner size="large" data-flx="channel.pickers.gif.gif-picker-view.spinner" />
 				</div>
+				<KlipySearchBarAttribution />
 			</div>
 		);
 	}
@@ -146,6 +148,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 						data-flx="channel.pickers.gif.gif-picker-view.gif-picker-loading-skeleton-grid"
 					/>
 				</div>
+				<KlipySearchBarAttribution />
 			</div>
 		);
 	}
@@ -161,6 +164,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 						data-flx="channel.pickers.gif.gif-picker-view.picker-empty-state"
 					/>
 				</div>
+				<KlipySearchBarAttribution />
 			</div>
 		);
 	}
@@ -179,6 +183,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 						data-flx="channel.pickers.gif.gif-picker-view.error-state"
 					/>
 				</div>
+				<KlipySearchBarAttribution />
 			</div>
 		);
 	}
@@ -194,6 +199,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 						data-flx="channel.pickers.gif.gif-picker-view.picker-empty-state--2"
 					/>
 				</div>
+				<KlipySearchBarAttribution />
 			</div>
 		);
 	}
@@ -230,6 +236,7 @@ export const GifPickerView = observer(({onClose, selectGif}: GifPickerProps = {}
 					</Scroller>
 				</div>
 			</div>
+			<KlipySearchBarAttribution />
 		</div>
 	);
 });

@@ -9,6 +9,7 @@ import {deriveDefaultNameFromMessage} from '@app/features/channel/components/emb
 import {MatureMediaBlurOverlay} from '@app/features/channel/components/embeds/MatureMediaBlurOverlay';
 import styles from '@app/features/channel/components/embeds/media/EmbedGifv.module.css';
 import {GifIndicator} from '@app/features/channel/components/embeds/media/GifIndicator';
+import {isKlipyMediaUrl, KlipyCardWatermark} from '@app/features/channel/components/pickers/gif/KlipyAttribution';
 import {useGifViewportGate} from '@app/features/channel/components/embeds/media/GifViewportGate';
 import {getMediaButtonVisibility} from '@app/features/channel/components/embeds/media/MediaButtonUtils';
 import {MediaContainer} from '@app/features/channel/components/embeds/media/MediaContainer';
@@ -541,6 +542,7 @@ const GifEmbedShell = observer(
 				data-flx="channel.embeds.media.embed-gifv.embed-gif.media-container.context-menu"
 			>
 				{showGifIndicator && <GifIndicator data-flx="channel.embeds.media.embed-gifv.embed-gif.gif-indicator" />}
+				{(isKlipyMediaUrl(embedURL) || isKlipyMediaUrl(thumbnailProxyURL)) && <KlipyCardWatermark />}
 				<ImagePreviewHandler
 					{...previewProps}
 					data-flx="channel.embeds.media.embed-gifv.gif-embed-shell.image-preview-handler"

@@ -494,14 +494,16 @@ export class SyncRuntime {
 		setInjectedMessageResponseDataService(new RepositoryBackedMessageResponseDataService());
 		setInjectedGifService(
 			new DirectKlipyGifProvider(async () => {
+				const envKey = process.env.FLUXER_KLIPY_API_KEY?.trim();
+				if (envKey) return envKey;
 				try {
 					const effective = await getInstanceConfigRepository().getEffectiveGifConfig();
 					const active = effective.active_api_key?.trim();
 					if (active) return active;
 				} catch {
-					// Fall back to environment default when instance config is unavailable
+					// Ignore instance config fallback error
 				}
-				return process.env.FLUXER_KLIPY_API_KEY?.trim() || null;
+				return null;
 			}),
 		);
 

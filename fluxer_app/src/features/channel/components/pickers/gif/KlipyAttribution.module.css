@@ -1,0 +1,101 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.footerBar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 6px 12px;
+	border-top: 1px solid var(--background-header-secondary, rgba(255, 255, 255, 0.08));
+	background: var(--background-secondary, rgba(0, 0, 0, 0.25));
+	flex-shrink: 0;
+}
+
+.brandLink {
+	display: inline-flex;
+	align-items: center;
+	line-height: 0;
+	opacity: 0.92;
+	transition: opacity 120ms ease;
+	text-decoration: none;
+}
+
+.brandLink:hover {
+	opacity: 1;
+}
+
+.logoDark {
+	display: block;
+	height: 16px;
+	width: auto;
+}
+
+.logoLight {
+	display: none;
+	height: 16px;
+	width: auto;
+}
+
+:global(.theme-light) .logoDark,
+:global(.theme-punk) .logoDark,
+:global(.liquid-glass-light) .logoDark {
+	display: none;
+}
+
+:global(.theme-light) .logoLight,
+:global(.theme-punk) .logoLight,
+:global(.liquid-glass-light) .logoLight {
+	display: block;
+}
+
+.compactWrap {
+	display: inline-flex;
+	align-items: center;
+	margin-left: auto;
+}
+
+.compactLogoDark,
+.compactLogoLight {
+	height: 14px;
+	width: auto;
+}
+
+.compactLogoDark {
+	display: block;
+}
+
+.compactLogoLight {
+	display: none;
+}
+
+:global(.theme-light) .compactLogoDark,
+:global(.theme-punk) .compactLogoDark,
+:global(.liquid-glass-light) .compactLogoDark {
+	display: none;
+}
+
+:global(.theme-light) .compactLogoLight,
+:global(.theme-punk) .compactLogoLight,
+:global(.liquid-glass-light) .compactLogoLight {
+	display: block;
+}
+
+.cardWatermark {
+	position: absolute;
+	right: 6px;
+	bottom: 6px;
+	z-index: 3;
+	pointer-events: none;
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 5px;
+	border-radius: 4px;
+	background: rgba(0, 0, 0, 0.42);
+	line-height: 0;
+}
+
+.watermarkImg {
+	height: 11px;
+	width: auto;
+	display: block;
+	opacity: 0.92;
+}

@@ -4,6 +4,7 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import styles from '@app/features/channel/components/GifPicker.module.css';
 import {useGifVideoPool} from '@app/features/channel/components/GifVideoPool';
 import {resolvesToVideo} from '@app/features/channel/components/pickers/gif/GifPickerMediaKind';
+import {isKlipyMediaUrl, KlipyCardWatermark} from '@app/features/channel/components/pickers/gif/KlipyAttribution';
 import type {GifPickerGridItemData} from '@app/features/channel/components/pickers/gif/GifPickerTypes';
 import {PickerThumbnail} from '@app/features/channel/components/pickers/shared/PickerThumbnail';
 import {usePooledVideo} from '@app/features/channel/components/pickers/shared/usePooledVideo';
@@ -420,6 +421,7 @@ export const GifPickerGridItem = observer(function GifPickerGridItem({
 					className={styles.gridItemBackdrop}
 					data-flx="channel.pickers.gif.gif-picker-grid-item.grid-item-backdrop--2"
 				/>
+				{(isKlipyMediaUrl(gif.url) || isKlipyMediaUrl(gif.proxy_src)) && <KlipyCardWatermark />}
 				{selectGif == null && (
 					<div
 						className={styles.hoverActionButtons}

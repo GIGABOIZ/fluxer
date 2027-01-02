@@ -5,6 +5,7 @@ import {useShouldAnimate} from '@app/features/app/hooks/useShouldAnimate';
 import styles from '@app/features/channel/components/AutocompleteGif.module.css';
 import type {AutocompleteListProps} from '@app/features/channel/components/AutocompleteTypes';
 import {isGif} from '@app/features/channel/components/AutocompleteTypes';
+import {KlipySearchBarAttribution} from '@app/features/channel/components/pickers/gif/KlipyAttribution';
 import * as KlipyUtils from '@app/features/expressions/utils/KlipyUtils';
 import {GIFS_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {buildStaticGifPreviewURL} from '@app/features/messaging/utils/MediaProxyUtils';
@@ -109,8 +110,9 @@ export const AutocompleteGif = observer(
 		}
 		return (
 			<div className={styles.container} data-flx="channel.autocomplete-gif.container">
-				<div className={styles.heading} data-flx="channel.autocomplete-gif.heading">
+				<div className={styles.heading} data-flx="channel.autocomplete-gif.heading" style={{display: 'flex', alignItems: 'center'}}>
 					<span data-flx="channel.autocomplete-gif.span">{i18n._(GIFS_DESCRIPTOR)}</span>
+					<KlipySearchBarAttribution compact />
 				</div>
 				<Scroller
 					ref={scrollerRef}
