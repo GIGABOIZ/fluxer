@@ -3,7 +3,7 @@
 import {useAnimatedImageUrl} from '@app/features/app/hooks/useAnimatedImageUrl';
 import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
 import {
-	getDecorationFrameBaseClass,
+	getDecorationProfileFrameClass,
 	resolveDecorationClass,
 } from '@app/features/rewards/utils/resolveDecorationClass';
 import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
@@ -285,8 +285,18 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 						{effectClass && (
 							<div
 								aria-hidden="true"
+								data-sync-deco="true"
 								className={effectClass}
-								style={{position: 'absolute', inset: 0, pointerEvents: 'none'}}
+								style={{
+									position: 'absolute',
+									inset: 0,
+									pointerEvents: 'none',
+									zIndex: 1,
+									maskImage: bannerMaskImage,
+									WebkitMaskImage: bannerMaskImage,
+									maskRepeat: 'no-repeat',
+									WebkitMaskRepeat: 'no-repeat',
+								}}
 							/>
 						)}
 						{showGifIndicator && <GifIndicator data-flx="user.user-profile-modal.profile-media-header.gif-indicator" />}
@@ -304,9 +314,10 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 						{/* biome-ignore lint/a11y/noStaticElementInteractions: the avatar frame only takes role="button"/tabIndex when an image menu exists, and the element stays mounted either way so the avatar is never refetched. */}
 						{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is set only alongside role="button". */}
 						<div
+							data-sync-deco={frameClass ? 'true' : undefined}
 							className={clsx(
 								userProfileModalStyles.avatarContainer,
-								frameClass && getDecorationFrameBaseClass(),
+								frameClass && getDecorationProfileFrameClass(),
 								frameClass,
 							)}
 							style={avatarContainerStyle}

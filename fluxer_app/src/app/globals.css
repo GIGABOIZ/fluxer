@@ -780,9 +780,9 @@ body {
 	background-color: var(--background-primary, #0b0b10);
 }
 
-html.reduced-motion *,
-html.reduced-motion *::before,
-html.reduced-motion *::after {
+html.reduced-motion *:not([data-sync-deco='true']),
+html.reduced-motion *:not([data-sync-deco='true'])::before,
+html.reduced-motion *:not([data-sync-deco='true'])::after {
 	animation-duration: 0.01ms !important;
 	animation-iteration-count: 1 !important;
 	transition-duration: 0.01ms !important;

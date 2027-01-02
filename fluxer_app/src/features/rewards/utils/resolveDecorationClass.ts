@@ -15,3 +15,10 @@ export function resolveDecorationClass(cssKey: string | null | undefined): strin
 export function getDecorationFrameBaseClass(): string {
 	return decStyles.frame ?? '';
 }
+
+/**
+ * Safe base class for already-positioned profile avatar containers (keeps `position: absolute`).
+ */
+export function getDecorationProfileFrameClass(): string {
+	return decStyles.frameOnProfile ?? '';
+}

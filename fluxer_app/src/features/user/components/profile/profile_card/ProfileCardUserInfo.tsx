@@ -78,7 +78,7 @@ export const ProfileCardUserInfo: React.FC<ProfileCardUserInfoProps> = observer(
 				) : isRgbDecorated ? (
 					<span className="syncRgbUsername">{displayName}</span>
 				) : nameDecClass ? (
-					<span className={nameDecClass}>{displayName}</span>
+					<span data-sync-deco="true" className={nameDecClass}>{displayName}</span>
 				) : (
 					displayName
 				)}

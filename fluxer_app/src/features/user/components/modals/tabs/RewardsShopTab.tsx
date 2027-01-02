@@ -43,6 +43,16 @@ type CategoryFilter =
 	| 'name_decoration'
 	| 'exclusive';
 
+type DemoThemeId = 'dark' | 'light' | 'glass_dark' | 'glass_light' | 'punk';
+
+const DEMO_THEMES: Array<{id: DemoThemeId; label: string; className: string}> = [
+	{id: 'dark', label: 'Dark', className: styles.demoThemeDark},
+	{id: 'light', label: 'Light', className: styles.demoThemeLight},
+	{id: 'glass_dark', label: 'Glass Dark', className: styles.demoThemeGlassDark},
+	{id: 'glass_light', label: 'Glass Light', className: styles.demoThemeGlassLight},
+	{id: 'punk', label: 'SYNC Punk', className: styles.demoThemePunk},
+];
+
 const TX_LABELS: Record<string, string> = {
 	ad_reward: 'Ad Reward',
 	decoration_purchase: 'Decoration Purchase',
@@ -93,23 +103,209 @@ function DecorationPreview({
 	if (item.slot === 'frame') {
 		return (
 			<div className={styles.previewStage}>
-				<div className={clsx(getDecorationFrameBaseClass(), cssClass)}>
+				<span className={styles.animBadge}>Live</span>
+				<div data-sync-deco="true" className={clsx(getDecorationFrameBaseClass(), cssClass)}>
 					{avatarNode}
 				</div>
 			</div>
 		);
 	}
 	if (item.slot === 'effect') {
+		const miniAvatar = avatarUrl ? (
+			<img src={avatarUrl} alt="" className={styles.previewMiniAvatar} />
+		) : (
+			<div className={styles.previewMiniAvatar}>{initial}</div>
+		);
 		return (
-			<div className={clsx(styles.previewStage, cssClass)}>
-				{avatarNode}
+			<div className={styles.previewStage}>
+				<span className={styles.animBadge}>Live</span>
+				<div className={styles.previewMiniProfile}>
+					<div className={styles.previewMiniBanner}>
+						<div
+							aria-hidden="true"
+							data-sync-deco="true"
+							className={cssClass}
+							style={{position: 'absolute', inset: 0, pointerEvents: 'none'}}
+						/>
+					</div>
+					<div className={styles.previewMiniInfo}>
+						{miniAvatar}
+						<span className={styles.previewMiniName}>{displayName || 'SYNC User'}</span>
+					</div>
+				</div>
 			</div>
 		);
 	}
 	return (
 		<div className={styles.previewStage}>
-			<span className={clsx(styles.previewName, cssClass)}>{displayName || 'SYNC User'}</span>
+			<span className={styles.animBadge}>Live</span>
+			<span data-sync-deco="true" className={clsx(styles.previewName, cssClass)}>
+				{displayName || 'SYNC User'}
+			</span>
 		</div>
+	);
+}
+
+function DemoProfileShowcase({
+	shopItems,
+	displayName,
+	handle,
+	avatarUrl,
+	previewFrame,
+	previewEffect,
+	previewName,
+	demoTheme,
+	onThemeChange,
+	onShuffle,
+	onReset,
+	onClearSlot,
+}: {
+	shopItems: Array<ShopDecorationItem>;
+	displayName: string;
+	handle: string;
+	avatarUrl?: string | null;
+	previewFrame: ShopDecorationItem | null;
+	previewEffect: ShopDecorationItem | null;
+	previewName: ShopDecorationItem | null;
+	demoTheme: DemoThemeId;
+	onThemeChange: (t: DemoThemeId) => void;
+	onShuffle: () => void;
+	onReset: () => void;
+	onClearSlot: (slot: 'frame' | 'effect' | 'name') => void;
+}) {
+	const themeObj = DEMO_THEMES.find((t) => t.id === demoTheme) ?? DEMO_THEMES[0];
+	const initial = (displayName.trim().slice(0, 1) || 'S').toUpperCase();
+	const frameClass = previewFrame ? resolveDecorationClass(previewFrame.css_key) : '';
+	const effectClass = previewEffect ? resolveDecorationClass(previewEffect.css_key) : '';
+	const nameClass = previewName ? resolveDecorationClass(previewName.css_key) : '';
+	const avatarNode = avatarUrl ? (
+		<img src={avatarUrl} alt="" className={styles.demoAvatarImg} />
+	) : (
+		<div className={styles.demoAvatarImg}>{initial}</div>
+	);
+
+	return (
+		<section className={styles.demoSection} data-flx="rewards.demo-profile-showcase">
+			<div className={styles.demoHeader}>
+				<div className={styles.demoTitleWrap}>
+					<div className={styles.demoTitleRow}>
+						<span className={styles.liveDot} data-sync-deco="true" aria-hidden="true" />
+						<h3 className={styles.cardTitle}>Live Demo Profile Preview</h3>
+					</div>
+					<p className={styles.cardDesc}>
+						Test animated frames, banner effects, and name styles across every SYNC theme before you buy.
+					</p>
+				</div>
+				<div className={styles.demoControls}>
+					<Button size="sm" variant="secondary" disabled={shopItems.length === 0} onClick={onShuffle}>
+						Shuffle Look
+					</Button>
+					<Button size="sm" variant="secondary" onClick={onReset}>
+						Reset
+					</Button>
+				</div>
+			</div>
+
+			<div className={styles.themeBar} role="group" aria-label="Demo profile theme">
+				{DEMO_THEMES.map((t) => (
+					<button
+						key={t.id}
+						type="button"
+						className={clsx(styles.themeChip, demoTheme === t.id && styles.themeChipActive)}
+						onClick={() => onThemeChange(t.id)}
+					>
+						{t.label}
+					</button>
+				))}
+			</div>
+
+			<div className={styles.demoLayout}>
+				<div className={clsx(styles.demoBackdrop, themeObj.className)}>
+					<div className={styles.demoCard}>
+						<div className={styles.demoBanner}>
+							{effectClass && (
+								<div
+									aria-hidden="true"
+									data-sync-deco="true"
+									className={clsx(styles.demoBannerFx, effectClass)}
+								/>
+							)}
+							<span className={styles.demoBannerBadge}>{themeObj.label}</span>
+						</div>
+						<div className={styles.demoBody}>
+							<div className={styles.demoAvatarRow}>
+								<div className={styles.demoAvatarCutout}>
+									<div
+										data-sync-deco="true"
+										className={clsx(frameClass && getDecorationFrameBaseClass(), frameClass)}
+									>
+										{avatarNode}
+									</div>
+									<span className={styles.demoStatusDot} aria-hidden="true" />
+								</div>
+								<span className={styles.demoActionPill}>Message</span>
+							</div>
+							<div className={styles.demoNameRow}>
+								<span
+									data-sync-deco={nameClass ? 'true' : undefined}
+									className={clsx(styles.demoDisplayName, nameClass)}
+								>
+									{displayName || 'SYNC User'}
+								</span>
+							</div>
+							<div className={styles.demoHandle}>@{handle} · Online</div>
+							<p className={styles.demoBio}>
+								Previewing live SYNC cosmetics — animated rings, flowing banners, and shimmering nameplates at 60fps.
+							</p>
+							<div className={styles.demoMetaRow}>
+								<span className={styles.demoRoleChip}>Live Preview</span>
+								<span className={styles.demoRoleChip}>Uranium Cosmetics</span>
+								<span className={styles.demoRoleChip}>Member since 2027</span>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div className={styles.demoSlotPanel}>
+					<div className={styles.demoSlotCard}>
+						<div className={styles.demoSlotMeta}>
+							<span className={styles.demoSlotLabel}>Avatar Frame</span>
+							<span className={styles.demoSlotName}>{previewFrame?.name ?? 'None selected'}</span>
+						</div>
+						{previewFrame && (
+							<Button size="sm" variant="secondary" onClick={() => onClearSlot('frame')}>
+								Clear
+							</Button>
+						)}
+					</div>
+					<div className={styles.demoSlotCard}>
+						<div className={styles.demoSlotMeta}>
+							<span className={styles.demoSlotLabel}>Profile Effect</span>
+							<span className={styles.demoSlotName}>{previewEffect?.name ?? 'None selected'}</span>
+						</div>
+						{previewEffect && (
+							<Button size="sm" variant="secondary" onClick={() => onClearSlot('effect')}>
+								Clear
+							</Button>
+						)}
+					</div>
+					<div className={styles.demoSlotCard}>
+						<div className={styles.demoSlotMeta}>
+							<span className={styles.demoSlotLabel}>Name Decoration</span>
+							<span className={styles.demoSlotName}>{previewName?.name ?? 'None selected'}</span>
+						</div>
+						{previewName && (
+							<Button size="sm" variant="secondary" onClick={() => onClearSlot('name')}>
+								Clear
+							</Button>
+						)}
+					</div>
+					<p className={styles.demoTip}>
+						Hover or click <strong>Try</strong> on any item below to stack it live onto the demo profile. Every decoration stays animated even when OS reduced motion is active.
+					</p>
+				</div>
+			</div>
+		</section>
 	);
 }
 
@@ -118,9 +314,10 @@ export const RewardsShopTab: React.FC = observer(() => {
 	const userId = Authentication.isAuthenticated ? Authentication.currentUserId : null;
 	const currentUser = Users.currentUser;
 	const displayName = currentUser?.globalName || currentUser?.username || 'SYNC User';
+	const handle = currentUser?.username || 'sync_member';
 	const avatarUrl = currentUser ? getUserAvatarURL({id: currentUser.id, avatar: currentUser.avatar}, true) : null;
 
-	const [subTab, setSubTab] = useState<SubTab>('wallet');
+	const [subTab, setSubTab] = useState<SubTab>('shop');
 	const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
 	const [shopItems, setShopItems] = useState<Array<ShopDecorationItem>>([]);
 	const [transactions, setTransactions] = useState<Array<UraniumTransaction>>([]);
@@ -132,6 +329,16 @@ export const RewardsShopTab: React.FC = observer(() => {
 	const [busyItemId, setBusyItemId] = useState<string | null>(null);
 	const [confirmItem, setConfirmItem] = useState<ShopDecorationItem | null>(null);
 	const [notice, setNotice] = useState<{kind: 'info' | 'success' | 'error'; text: string} | null>(null);
+
+	// Interactive Demo Profile Preview state
+	const [demoTheme, setDemoTheme] = useState<DemoThemeId>('dark');
+	const [pinnedPreview, setPinnedPreview] = useState<{
+		frame: string | null;
+		effect: string | null;
+		name: string | null;
+	}>({frame: null, effect: null, name: null});
+	const [hoveredItem, setHoveredItem] = useState<ShopDecorationItem | null>(null);
+	const [demoSeeded, setDemoSeeded] = useState(false);
 
 	const loadAll = useCallback(async () => {
 		setLoading(true);
@@ -153,6 +360,84 @@ export const RewardsShopTab: React.FC = observer(() => {
 		if (!userId) return;
 		void loadAll();
 	}, [userId, loadAll]);
+
+	// Pre-populate the Demo Profile Preview with a vibrant animated trio on first load
+	useEffect(() => {
+		if (demoSeeded || shopItems.length === 0) return;
+		const equippedFrame = shopItems.find((i) => i.slot === 'frame' && i.equipped)?.id ?? null;
+		const equippedEffect = shopItems.find((i) => i.slot === 'effect' && i.equipped)?.id ?? null;
+		const equippedName = shopItems.find((i) => i.slot === 'name' && i.equipped)?.id ?? null;
+		const fallbackFrame =
+			equippedFrame ??
+			shopItems.find((i) => i.id === 'excl_uranium_halo')?.id ??
+			shopItems.find((i) => i.slot === 'frame')?.id ??
+			null;
+		const fallbackEffect =
+			equippedEffect ??
+			shopItems.find((i) => i.id === 'fx_aurora_drift')?.id ??
+			shopItems.find((i) => i.slot === 'effect')?.id ??
+			null;
+		const fallbackName =
+			equippedName ??
+			shopItems.find((i) => i.id === 'name_solar_flare')?.id ??
+			shopItems.find((i) => i.slot === 'name')?.id ??
+			null;
+		setPinnedPreview({frame: fallbackFrame, effect: fallbackEffect, name: fallbackName});
+		setDemoSeeded(true);
+	}, [shopItems, demoSeeded]);
+
+	const itemById = useMemo(() => new Map(shopItems.map((i) => [i.id, i])), [shopItems]);
+
+	const activePreviewFrame =
+		hoveredItem?.slot === 'frame'
+			? hoveredItem
+			: pinnedPreview.frame
+				? (itemById.get(pinnedPreview.frame) ?? null)
+				: null;
+	const activePreviewEffect =
+		hoveredItem?.slot === 'effect'
+			? hoveredItem
+			: pinnedPreview.effect
+				? (itemById.get(pinnedPreview.effect) ?? null)
+				: null;
+	const activePreviewName =
+		hoveredItem?.slot === 'name'
+			? hoveredItem
+			: pinnedPreview.name
+				? (itemById.get(pinnedPreview.name) ?? null)
+				: null;
+
+	const handleTryItem = (item: ShopDecorationItem) => {
+		setPinnedPreview((prev) => ({
+			...prev,
+			[item.slot]: prev[item.slot] === item.id ? null : item.id,
+		}));
+	};
+
+	const handleShuffleLook = () => {
+		const frames = shopItems.filter((i) => i.slot === 'frame');
+		const effects = shopItems.filter((i) => i.slot === 'effect');
+		const names = shopItems.filter((i) => i.slot === 'name');
+		const pick = (arr: Array<ShopDecorationItem>, current: string | null) => {
+			if (arr.length === 0) return null;
+			const others = arr.filter((i) => i.id !== current);
+			const pool = others.length > 0 ? others : arr;
+			return pool[Math.floor(Math.random() * pool.length)].id;
+		};
+		setPinnedPreview((prev) => ({
+			frame: pick(frames, prev.frame),
+			effect: pick(effects, prev.effect),
+			name: pick(names, prev.name),
+		}));
+	};
+
+	const handleResetPreview = () => {
+		setPinnedPreview({
+			frame: shopItems.find((i) => i.slot === 'frame' && i.equipped)?.id ?? null,
+			effect: shopItems.find((i) => i.slot === 'effect' && i.equipped)?.id ?? null,
+			name: shopItems.find((i) => i.slot === 'name' && i.equipped)?.id ?? null,
+		});
+	};
 
 	const handleWatchAd = async () => {
 		setBusyAd(true);
@@ -185,7 +470,6 @@ export const RewardsShopTab: React.FC = observer(() => {
 				kind: playRes.status === 'submitted_for_verification' ? 'success' : 'info',
 				text: playRes.message,
 			});
-			// Refresh wallet after provider S2S callback settles (never credits client-side)
 			if (playRes.status === 'submitted_for_verification') {
 				window.setTimeout(() => {
 					void loadAll();
@@ -253,7 +537,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 				<div>
 					<h2 className={styles.title}>SYNC Rewards &amp; Decoration Shop</h2>
 					<p className={styles.subtitle}>
-						Manage your Uranium wallet, watch optional rewarded ads when available, and unlock cosmetic profile decorations.
+						Manage your Uranium wallet, watch optional rewarded ads when available, and preview animated profile decorations across every theme.
 					</p>
 				</div>
 				<span className={styles.platformPill}>{getSyncPlatformLabel(platform)}</span>
@@ -263,20 +547,20 @@ export const RewardsShopTab: React.FC = observer(() => {
 				<button
 					type="button"
 					role="tab"
-					aria-selected={subTab === 'wallet'}
-					className={clsx(styles.subTab, subTab === 'wallet' && styles.subTabActive)}
-					onClick={() => setSubTab('wallet')}
-				>
-					Rewards &amp; Wallet
-				</button>
-				<button
-					type="button"
-					role="tab"
 					aria-selected={subTab === 'shop'}
 					className={clsx(styles.subTab, subTab === 'shop' && styles.subTabActive)}
 					onClick={() => setSubTab('shop')}
 				>
 					Decoration Shop ({shopItems.length})
+				</button>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={subTab === 'wallet'}
+					className={clsx(styles.subTab, subTab === 'wallet' && styles.subTabActive)}
+					onClick={() => setSubTab('wallet')}
+				>
+					Rewards &amp; Wallet
 				</button>
 				<button
 					type="button"
@@ -304,7 +588,7 @@ export const RewardsShopTab: React.FC = observer(() => {
 
 			{loading && !wallet ? (
 				<div className={styles.card}>
-					<p className={styles.cardDesc}>Loading your Uranium wallet…</p>
+					<p className={styles.cardDesc}>Loading your Uranium wallet &amp; decoration previews…</p>
 				</div>
 			) : subTab === 'wallet' ? (
 				<>
@@ -358,11 +642,11 @@ export const RewardsShopTab: React.FC = observer(() => {
 							<div>
 								<h3 className={styles.cardTitle}>Decoration Shop</h3>
 								<p className={styles.cardDesc}>
-									Spend Uranium on cosmetic profile frames, animated rings, profile effects, and name styles. You own {wallet?.owned_count ?? 0} items.
+									Spend Uranium on animated profile frames, orbiting rings, banner effects, and flowing name styles. You own {wallet?.owned_count ?? 0} items.
 								</p>
 							</div>
 							<Button variant="secondary" onClick={() => setSubTab('shop')}>
-								Browse Shop
+								Open Shop &amp; Demo
 							</Button>
 						</div>
 					</section>
@@ -392,6 +676,21 @@ export const RewardsShopTab: React.FC = observer(() => {
 				</>
 			) : subTab === 'shop' ? (
 				<>
+					<DemoProfileShowcase
+						shopItems={shopItems}
+						displayName={displayName}
+						handle={handle}
+						avatarUrl={avatarUrl}
+						previewFrame={activePreviewFrame}
+						previewEffect={activePreviewEffect}
+						previewName={activePreviewName}
+						demoTheme={demoTheme}
+						onThemeChange={setDemoTheme}
+						onShuffle={handleShuffleLook}
+						onReset={handleResetPreview}
+						onClearSlot={(slot) => setPinnedPreview((prev) => ({...prev, [slot]: null}))}
+					/>
+
 					<div className={styles.adRow}>
 						<div className={styles.categoryRow}>
 							{CATEGORY_FILTERS.map((cat) => (
@@ -418,14 +717,24 @@ export const RewardsShopTab: React.FC = observer(() => {
 								const busy = busyItemId === item.id;
 								const canAfford = (wallet?.balance ?? 0) >= item.price_uranium;
 								const unavailable = !item.available || item.locked;
+								const isPinned = pinnedPreview[item.slot] === item.id;
 								return (
 									<article
 										key={item.id}
-										className={clsx(styles.shopCard, item.owned && styles.shopCardOwned)}
+										className={clsx(
+											styles.shopCard,
+											item.owned && styles.shopCardOwned,
+											isPinned && styles.shopCardPreviewing,
+										)}
+										onMouseEnter={() => setHoveredItem(item)}
+										onMouseLeave={() => setHoveredItem((cur) => (cur?.id === item.id ? null : cur))}
 									>
 										<DecorationPreview item={item} displayName={displayName} avatarUrl={avatarUrl} />
 										<div className={styles.shopMeta}>
-											<span className={styles.rarityPill}>{item.rarity}</span>
+											<div className={styles.badgeRow}>
+												<span className={styles.rarityPill}>{item.rarity}</span>
+												<span className={styles.rarityPill}>{item.slot}</span>
+											</div>
 											<div className={styles.shopName}>{item.name}</div>
 											<div className={styles.shopDesc}>{item.description}</div>
 										</div>
@@ -433,29 +742,38 @@ export const RewardsShopTab: React.FC = observer(() => {
 											<span className={styles.priceTag}>
 												{item.owned ? (item.equipped ? 'Equipped' : 'Owned') : `${item.price_uranium} U`}
 											</span>
-											{item.owned ? (
+											<div className={styles.shopFooterBtns}>
 												<Button
 													size="sm"
-													variant={item.equipped ? 'secondary' : 'primary'}
-													disabled={busy}
-													onClick={() => void handleEquip(item)}
+													variant="secondary"
+													onClick={() => handleTryItem(item)}
 												>
-													{busy ? 'Saving…' : item.equipped ? 'Unequip' : 'Equip'}
+													{isPinned ? 'Pinned' : 'Try'}
 												</Button>
-											) : unavailable ? (
-												<Button size="sm" variant="secondary" disabled>
-													{item.locked ? 'Locked' : 'Unavailable'}
-												</Button>
-											) : (
-												<Button
-													size="sm"
-													variant="primary"
-													disabled={busy || !canAfford}
-													onClick={() => setConfirmItem(item)}
-												>
-													{canAfford ? 'Buy' : 'Need Uranium'}
-												</Button>
-											)}
+												{item.owned ? (
+													<Button
+														size="sm"
+														variant={item.equipped ? 'secondary' : 'primary'}
+														disabled={busy}
+														onClick={() => void handleEquip(item)}
+													>
+														{busy ? 'Saving…' : item.equipped ? 'Unequip' : 'Equip'}
+													</Button>
+												) : unavailable ? (
+													<Button size="sm" variant="secondary" disabled>
+														{item.locked ? 'Locked' : 'Unavailable'}
+													</Button>
+												) : (
+													<Button
+														size="sm"
+														variant="primary"
+														disabled={busy || !canAfford}
+														onClick={() => setConfirmItem(item)}
+													>
+														{canAfford ? 'Buy' : 'Need U'}
+													</Button>
+												)}
+											</div>
 										</div>
 									</article>
 								);
