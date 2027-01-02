@@ -15,6 +15,12 @@
 	isolation: isolate;
 }
 
+/* Compact ring scale for small avatars (Home UserArea, Chat messages, Member list, Friends/DMs) */
+.frameCompact {
+	position: relative;
+	isolation: isolate;
+}
+
 .frame::before,
 .frame::after,
 .frameOnProfile::before,
@@ -28,13 +34,28 @@
 	will-change: transform, opacity;
 }
 
+.frameCompact::before,
+.frameCompact::after {
+	content: '';
+	position: absolute;
+	inset: -3px !important;
+	border-radius: 9999px;
+	pointer-events: none;
+	box-sizing: border-box;
+	will-change: transform, opacity;
+	padding: 2px !important;
+	border-width: 2px !important;
+}
+
 .frame::before,
-.frameOnProfile::before {
+.frameOnProfile::before,
+.frameCompact::before {
 	z-index: 1;
 }
 
 .frame::after,
-.frameOnProfile::after {
+.frameOnProfile::after,
+.frameCompact::after {
 	z-index: 2;
 }
 

@@ -212,6 +212,7 @@ export const ProfileCardBanner: React.FC<ProfileCardBannerProps> = observer(
 							hoverAvatarUrl={hoverAvatarUrl}
 							disablePresence={disablePresence}
 							isClickable={isClickable}
+							disableDecorationFrame
 							forceAnimate
 							forceAnimateIgnoringSettings
 							data-flx="user.profile.profile-card.profile-card-banner.status-aware-avatar"

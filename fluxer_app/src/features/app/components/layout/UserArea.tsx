@@ -48,6 +48,8 @@ import {
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {resolveDecorationClass} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {
 	isSyncFounderUser,
 	isSyncRgbNameplateUser,
@@ -58,6 +60,26 @@ import {GearIcon, MicrophoneIcon, MicrophoneSlashIcon, SpeakerHighIcon, SpeakerS
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import {useEffect, useRef} from 'react';
+
+const UserAreaDisplayName = observer(
+	({user, displayName, className}: {user: User; displayName: string; className: string}) => {
+		const equipped = useEquippedDecorations(user.system ? null : user.id);
+		const nameDecClass = equipped?.name ? resolveDecorationClass(equipped.name.css_key) : undefined;
+		return (
+			<div
+				data-sync-deco={nameDecClass ? 'true' : undefined}
+				className={clsx(
+					className,
+					nameDecClass ||
+						(isSyncFounderUser(user) ? 'syncFounderUsername' : isSyncRgbNameplateUser(user) && 'syncRgbUsername'),
+				)}
+				data-flx="app.user-area.user-area-inner.user-name"
+			>
+				{displayName}
+			</div>
+		);
+	},
+);
 
 const PUSH_TO_TALK_IS_ON_HOLD_TO_SPEAK_DESCRIPTOR = msg({
 	message: 'Push to talk is on. Hold {pushToTalkHint} to speak.',
@@ -288,17 +310,7 @@ const UserAreaInner = observer(
 								<StatusAwareAvatar user={user} size={32} data-flx="app.user-area.user-area-inner.status-aware-avatar" />
 								<div className={styles.userInfoText} data-flx="app.user-area.user-area-inner.user-info-text">
 									<div className="syncNameWithBadge">
-										<div
-											className={clsx(
-												styles.userName,
-												isSyncFounderUser(user)
-													? 'syncFounderUsername'
-													: isSyncRgbNameplateUser(user) && 'syncRgbUsername',
-											)}
-											data-flx="app.user-area.user-area-inner.user-name"
-										>
-											{displayName}
-										</div>
+										<UserAreaDisplayName user={user} displayName={displayName} className={styles.userName} />
 										{isSyncFounderUser(user) && <SyncFounderBadge size={15} />}
 										{isSyncVerifiedUser(user) && <SyncVerifiedBadge size={14} />}
 									</div>

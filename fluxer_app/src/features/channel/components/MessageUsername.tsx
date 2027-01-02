@@ -14,6 +14,8 @@ import KeyboardMode from '@app/features/ui/state/KeyboardMode';
 import type {User} from '@app/features/user/models/User';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {resolveDecorationClass} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {
 	isSyncFounderUser,
 	isSyncRgbNameplateUser,
@@ -60,16 +62,19 @@ export const MessageUsername = observer(
 		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbNameplateUser(user);
 		const isVerified = isSyncVerifiedUser(user);
+		const equipped = useEquippedDecorations(message.webhookId != null || user.system ? null : user.id);
+		const nameDecClass = equipped?.name ? resolveDecorationClass(equipped.name.css_key) : undefined;
 		const usernameNode = (
 			<span className="syncNameWithBadge">
 				<FocusRing data-flx="channel.message-username.focus-ring">
 					<span
+						data-sync-deco={nameDecClass ? 'true' : undefined}
 						className={clsx(
 							className,
 							contextMenuOpen && styles.contextMenuUnderline,
-							isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername',
+							nameDecClass || (isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername'),
 						)}
-						style={isFounder || isRgbDecorated ? undefined : {color}}
+						style={nameDecClass || isFounder || isRgbDecorated ? undefined : {color}}
 						data-user-id={user.id}
 						data-guild-id={guild?.id}
 						tabIndex={keyboardModeEnabled ? 0 : undefined}

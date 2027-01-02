@@ -28,6 +28,7 @@ export interface StatusAwareAvatarProps {
 	status?: string | null;
 	isMobile?: boolean;
 	animateStatusCutout?: boolean;
+	disableDecorationFrame?: boolean;
 }
 
 function getStatusWithTransientFallback(userId: string): StatusType {
@@ -57,6 +58,7 @@ export const StatusAwareAvatar: React.FC<StatusAwareAvatarProps> = observer(
 		status: externalStatus,
 		isMobile: externalIsMobile,
 		animateStatusCutout,
+		disableDecorationFrame = false,
 	}) => {
 		if (!user) {
 			return null;
@@ -87,6 +89,7 @@ export const StatusAwareAvatar: React.FC<StatusAwareAvatarProps> = observer(
 				guildId={guildId}
 				mediaSize={mediaSize}
 				animateStatusCutout={animateStatusCutout}
+				disableDecorationFrame={disableDecorationFrame}
 				data-flx="ui.status-aware-avatar.avatar"
 			/>
 		);

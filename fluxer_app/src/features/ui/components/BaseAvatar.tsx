@@ -109,6 +109,7 @@ interface BaseAvatarProps {
 	customStatusBadgeMaxSizeRatio?: number;
 	customStatusBadgeCutoutPaddingScale?: number;
 	title?: never;
+	'data-sync-deco'?: string;
 	[themeAttr: `data-flx-${string}`]: string | undefined;
 }
 

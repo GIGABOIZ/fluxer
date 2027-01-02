@@ -6,6 +6,12 @@ import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
 import {useShouldAnimate} from '@app/features/app/hooks/useShouldAnimate';
 import GuildMembers from '@app/features/member/state/GuildMembers';
 import * as ImageCacheUtils from '@app/features/messaging/utils/ImageCacheUtils';
+import {
+	getDecorationCompactFrameClass,
+	getDecorationProfileFrameClass,
+	resolveDecorationClass,
+} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {BaseAvatar} from '@app/features/ui/components/BaseAvatar';
 import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
@@ -37,6 +43,7 @@ interface AvatarProps {
 	guildId?: string | null;
 	mediaSize?: MediaProxyImageSize;
 	animateStatusCutout?: boolean;
+	disableDecorationFrame?: boolean;
 	title?: never;
 }
 
@@ -59,6 +66,7 @@ const AvatarComponent = React.forwardRef<HTMLDivElement, AvatarProps>(
 			guildId,
 			mediaSize,
 			animateStatusCutout = false,
+			disableDecorationFrame = false,
 			...props
 		},
 		ref,
@@ -174,6 +182,13 @@ const AvatarComponent = React.forwardRef<HTMLDivElement, AvatarProps>(
 		const mergedRef = useMergeRefs(avatarRefs);
 		const isFounder = isSyncFounderUser(user);
 		const isRgbDecorated = isSyncRgbNameplateUser(user);
+		const equipped = useEquippedDecorations(disableDecorationFrame || user.system ? null : userId);
+		const frameClass = !disableDecorationFrame && equipped?.frame ? resolveDecorationClass(equipped.frame.css_key) : '';
+		const frameBaseClass = frameClass
+			? size <= 44
+				? getDecorationCompactFrameClass()
+				: getDecorationProfileFrameClass()
+			: '';
 		return (
 			<BaseAvatar
 				ref={mergedRef}
@@ -188,9 +203,12 @@ const AvatarComponent = React.forwardRef<HTMLDivElement, AvatarProps>(
 				forceAnimatedPlayback={inlineAutoplayAllowed}
 				isTyping={isTyping}
 				showOffline={showOffline}
+				data-sync-deco={frameClass ? 'true' : undefined}
 				className={clsx(
 					className,
-					isFounder ? 'syncFounderAvatarGlow' : isRgbDecorated && 'syncRgbAvatarGlow',
+					frameBaseClass,
+					frameClass,
+					!frameClass && (isFounder ? 'syncFounderAvatarGlow' : isRgbDecorated && 'syncRgbAvatarGlow'),
 				)}
 				isClickable={isClickable}
 				userTag={NicknameUtils.formatTagForStreamerMode(user.tag)}

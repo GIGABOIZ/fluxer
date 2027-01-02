@@ -257,6 +257,7 @@ export const ProfileMediaHeader: React.FC<ProfileMediaHeaderProps> = observer(
 				user={user}
 				avatarUrl={avatarUrl}
 				hoverAvatarUrl={hoverAvatarUrl}
+				disableDecorationFrame
 				forceAnimate
 				forceAnimateIgnoringSettings
 				data-flx="user.user-profile-modal.profile-media-header.status-aware-avatar"

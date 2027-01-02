@@ -298,6 +298,44 @@ export function invalidateEquippedCache(userId: string): void {
 	getSyncChannel()?.postMessage({type: 'invalidate', userId});
 }
 
+const batchQueue = new Set<string>();
+let batchTimer: number | null = null;
+
+function flushEquippedBatch(): void {
+	batchTimer = null;
+	if (batchQueue.size === 0) return;
+	const ids = Array.from(batchQueue).slice(0, 100);
+	for (const id of ids) batchQueue.delete(id);
+	if (batchQueue.size > 0 && typeof window !== 'undefined') {
+		batchTimer = window.setTimeout(flushEquippedBatch, 30);
+	}
+	void (async () => {
+		const res = await apiRequest<{equipped: Record<string, EquippedDecorationsPublic>}>(
+			`/api/v1/sync/rewards/equipped?user_ids=${encodeURIComponent(ids.join(','))}`,
+			{auth: false},
+		);
+		const now = Date.now();
+		if (!res.ok) {
+			for (const id of ids) equippedInFlight.delete(id);
+			return;
+		}
+		for (const id of ids) {
+			const raw = res.data.equipped[id];
+			const val: EquippedDecorationsPublic = raw
+				? {
+						frame: raw.frame ?? null,
+						effect: raw.effect ?? null,
+						name: raw.name ?? null,
+						background: raw.background ?? null,
+					}
+				: EMPTY_EQUIPPED;
+			equippedCache.set(id, {value: val, fetchedAt: now});
+			equippedInFlight.delete(id);
+		}
+		for (const cb of listeners) cb();
+	})();
+}
+
 export async function loadEquippedDecorations(
 	userId: string,
 	force = false,
@@ -307,31 +345,18 @@ export async function loadEquippedDecorations(
 	if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
 		return cached.value;
 	}
-	const pending = equippedInFlight.get(userId);
-	if (!force && pending) return pending;
-	const req = (async () => {
-		const res = await apiRequest<{equipped: Record<string, EquippedDecorationsPublic>}>(
-			`/api/v1/sync/rewards/equipped?user_ids=${encodeURIComponent(userId)}`,
-			{auth: false},
-		);
-		if (!res.ok) return null;
-		const raw = res.data.equipped[userId];
-		const val: EquippedDecorationsPublic = raw
-			? {
-					frame: raw.frame ?? null,
-					effect: raw.effect ?? null,
-					name: raw.name ?? null,
-					background: raw.background ?? null,
-				}
-			: EMPTY_EQUIPPED;
-		equippedCache.set(userId, {value: val, fetchedAt: Date.now()});
-		for (const cb of listeners) cb();
-		return val;
-	})().finally(() => {
-		equippedInFlight.delete(userId);
-	});
-	equippedInFlight.set(userId, req);
-	return req;
+	if (!force && equippedInFlight.has(userId)) {
+		return equippedInFlight.get(userId) ?? null;
+	}
+	if (typeof window === 'undefined') return null;
+	// Mark in-flight and enqueue into 25ms micro-batch so 40 avatars fire 1 HTTP request
+	batchQueue.add(userId);
+	const marker = Promise.resolve(null as EquippedDecorationsPublic | null);
+	equippedInFlight.set(userId, marker);
+	if (batchTimer === null) {
+		batchTimer = window.setTimeout(flushEquippedBatch, 25);
+	}
+	return marker;
 }
 
 export function useEquippedDecorations(userId: string | null | undefined): EquippedDecorationsPublic | null {

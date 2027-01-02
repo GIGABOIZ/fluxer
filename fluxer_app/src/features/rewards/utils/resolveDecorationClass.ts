@@ -23,6 +23,10 @@ export function getDecorationProfileFrameClass(): string {
 	return decStyles.frameOnProfile ?? '';
 }
 
+export function getDecorationCompactFrameClass(): string {
+	return decStyles.frameCompact ?? '';
+}
+
 export function getDecorationCardBgClass(): string {
 	return decStyles.cardBgLayer ?? '';
 }

@@ -28,6 +28,8 @@ import type {StatusType} from '@fluxer/constants/src/StatusConstants';
 import {isOfflineStatus} from '@fluxer/constants/src/StatusConstants';
 import {msg} from '@lingui/core/macro';
 import {SyncFounderBadge, SyncVerifiedBadge} from '@app/features/user/components/SyncVerifiedBadge';
+import {resolveDecorationClass} from '@app/features/rewards/utils/resolveDecorationClass';
+import {useEquippedDecorations} from '@app/features/rewards/SyncRewardsClient';
 import {
 	isSyncFounderUser,
 	isSyncRgbNameplateUser,
@@ -188,15 +190,18 @@ export const MemberListItem: React.FC<MemberListItemProps> = observer((props) =>
 	const isFounder = isSyncFounderUser(user);
 	const isRgbDecorated = isSyncRgbNameplateUser(user);
 	const isVerified = isSyncVerifiedUser(user);
+	const equipped = useEquippedDecorations(user.system ? null : user.id);
+	const nameDecClass = equipped?.name ? resolveDecorationClass(equipped.name.css_key) : undefined;
 	const nameContent = (
 		<span
 			ref={nameRef}
+			data-sync-deco={nameDecClass ? 'true' : undefined}
 			className={clsx(
 				styles.name,
 				roleColor && styles.nameRoleColored,
-				isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername',
+				nameDecClass || (isFounder ? 'syncFounderUsername' : isRgbDecorated && 'syncRgbUsername'),
 			)}
-			style={isFounder || isRgbDecorated ? undefined : nameStyle}
+			style={nameDecClass || isFounder || isRgbDecorated ? undefined : nameStyle}
 			data-flx="channel.member-list-item.name"
 		>
 			{nickname}
